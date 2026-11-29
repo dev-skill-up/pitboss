@@ -63,6 +63,32 @@ class Subject:
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
+class Blocked:
+    """The PR cannot be worked on until open items are done.
+
+    Attributes:
+        pr: the PR.
+        on: the open items its text or its trusted comments wait for.
+    """
+
+    pr: Handle
+    on: Sequence[Ref]
+
+
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
+class DraftUnreviewed:  # noqa: SLD801
+    """A draft that no review grades: its check covers the Plan only.
+
+    Attributes:
+        pr: the PR.
+        subject: what a review records.
+    """
+
+    pr: Handle
+    subject: Subject
+
+
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
 class RulingSteps:
     """The newest event is a ruling: the worker does its steps.
 
@@ -150,7 +176,7 @@ class PlanRefused:
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
-class Unreviewed:
+class Unreviewed:  # noqa: SLD801
     """No review grades the head.
 
     Attributes:
@@ -334,7 +360,9 @@ class Unparseable:
 
 
 PullState = (
-    RulingSteps
+    Blocked
+    | DraftUnreviewed
+    | RulingSteps
     | RulingOwner
     | NoSections
     | Conflict

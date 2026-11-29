@@ -46,7 +46,10 @@ class TestActions(unittest.TestCase):
         """Push."""
         _, wrote = ran(Verb.PUSH, s.Rejected(pr=PR, reasons=[]))
         assert_that(
-            wrote, equal_to([actions.Write(do=Verb.PUSH, number=3, branch="br")])
+            wrote,
+            equal_to(
+                [actions.Write(do=Verb.PUSH, number=3, branch="br", head=PR.head)]
+            ),
         )
 
     def test_ruling(self) -> None:

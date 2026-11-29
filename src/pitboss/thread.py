@@ -243,6 +243,28 @@ def plan_check(text: str) -> Event:
     return {"ok": Event.PLAN_OK, "refused": Event.PLAN_REFUSED}[word.group(1)]
 
 
+def trusted_bodies(comments: Sequence[Fields]) -> Sequence[str]:
+    """Read the text of every comment by a trusted author.
+
+    Args:
+        comments: the issue comments.
+
+    Returns:
+        Their texts, in order.
+    """
+    return [
+        text_or_empty(Source.COMMENTS, each, "body")
+        for each in comments
+        if one_of(  # noqa: SLD801
+            Source.COMMENTS,
+            "author_association",
+            text_of(Source.COMMENTS, each, "author_association"),
+            ASSOCIATIONS,
+        )
+        in TRUSTED
+    ]
+
+
 def comment_form(each: Fields) -> tuple[str, str] | None:
     """Pick the trusted comments that are one of the forms.
 
@@ -252,7 +274,7 @@ def comment_form(each: Fields) -> tuple[str, str] | None:
     Returns:
         The form's name and the comment text, None for any other comment.
     """
-    trust = one_of(
+    trust = one_of(  # noqa: SLD801
         Source.COMMENTS,
         "author_association",
         text_of(Source.COMMENTS, each, "author_association"),

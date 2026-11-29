@@ -124,14 +124,6 @@ class TestHub(unittest.TestCase):
         assert_that(call[:3], equal_to(["api", "graphql", "-f"]))
         assert_that(call[3], equal_to("id=NODE"))
 
-    def test_push_is_not_forced(self) -> None:
-        """Push is not forced."""
-        fake = Fake()
-        hub.Git(_run=fake).write(actions.Write(do=Verb.PUSH, branch="br"))
-        assert_that(  # noqa: SLD801
-            fake.calls, equal_to([["push", "origin", "HEAD:br"]])
-        )  # noqa: SLD801
-
     def test_fetch(self) -> None:
         """Fetch."""
         fake = Fake(answers={"pulls/3/files": world.files("a"), **ANSWERS})

@@ -41,6 +41,28 @@ def brief_check(state: s.PullState) -> str:
             return f"PR #{pr.number}: check the Plan"
         case s.PlanRefused(pr=pr, grounds=grounds):
             return f"PR #{pr.number}: the plan check refused the Plan: {grounds}"
+        case _:
+            return brief_waiting(state)
+
+
+def brief_waiting(state: s.PullState) -> str:
+    """Say what to do about a PR that waits for something or for a review.
+
+    Args:
+        state: the state.
+
+    Returns:
+        One line.
+    """
+    match state:
+        case s.Blocked(pr=pr, on=on):
+            waits = ", ".join(f"{r.repo}#{r.number}" for r in on)
+            return f"PR #{pr.number}: cannot be worked on until {waits}"
+        case s.DraftUnreviewed(pr=pr):
+            return (
+                f"PR #{pr.number}: review the Plan of head {pr.head}; "
+                "the Execution waits until it leaves draft"
+            )
         case s.Unreviewed(pr=pr):
             return f"PR #{pr.number}: review head {pr.head}"
         case _:

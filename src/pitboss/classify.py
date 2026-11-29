@@ -43,7 +43,7 @@ def steps_state(r: Seen, said: str) -> s.PullState:
         bool(body) and body != r.subject.body_digest,
     ]
     if any(moved):
-        return s.Unreviewed(pr=r.pr, subject=r.subject)  # noqa: SLD801
+        return unreviewed(r)
     return s.RulingSteps(pr=r.pr, steps=said)
 
 
@@ -88,7 +88,7 @@ def graded(r: Seen, last: ReviewNote) -> s.PullState:
     if last.execution != "approved":
         if last.plan == "approved":
             return s.PlanApproved(pr=r.pr, issues=[last.grounds])
-        return s.Unreviewed(pr=r.pr, subject=r.subject)  # noqa: SLD801
+        return unreviewed(r)
     return approved(r)
 
 
@@ -153,6 +153,35 @@ def gated(r: Seen) -> s.PullState | None:
     return next((x for x, on in zip(states, holds, strict=True) if on), None)
 
 
+def blocked(r: Seen) -> s.PullState | None:
+    """Name the state when the PR waits for an item that is still open.
+
+    Args:
+        r: what was read.
+
+    Returns:
+        ``Blocked`` with the open items, None when it waits for none.
+    """
+    return s.Blocked(pr=r.pr, on=r.blocked) if r.blocked else None
+
+
+def unreviewed(r: Seen) -> s.PullState:
+    """Name the state of a PR no review grades.
+
+    A draft's check covers the Plan only (quire's ``ci.md``, keyword: draft), so
+    a draft gets a Plan review and its Execution is reviewed once it is ready.
+
+    Args:
+        r: what was read.
+
+    Returns:
+        ``DraftUnreviewed`` for a draft, else ``Unreviewed``.
+    """
+    if r.flags.draft:
+        return s.DraftUnreviewed(pr=r.pr, subject=r.subject)
+    return s.Unreviewed(pr=r.pr, subject=r.subject)
+
+
 def named(r: Seen) -> s.PullState:
     """Name the state of a PR.
 
@@ -167,11 +196,11 @@ def named(r: Seen) -> s.PullState:
         for x in r.reviews
         if r.pr.head.startswith(x.sha) or x.sha.startswith(r.pr.head)
     ]
-    first = ruled(r) or gated(r) or planned(r)
+    first = blocked(r) or ruled(r) or gated(r) or planned(r)
     if first is not None:
         return first
     if not mine:
-        return s.Unreviewed(pr=r.pr, subject=r.subject)  # noqa: SLD801
+        return unreviewed(r)
     if mine[-1].digest and mine[-1].digest not in r.flags.digests:
         return s.PlanEdited(pr=r.pr, subject=r.subject, pinned=mine[-1].digest)
     return graded(r, mine[-1])
