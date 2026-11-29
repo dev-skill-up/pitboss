@@ -202,5 +202,6 @@ def named(r: Seen) -> s.PullState:
     if not mine:
         return unreviewed(r)
     if mine[-1].digest and mine[-1].digest not in r.flags.digests:
-        return s.PlanEdited(pr=r.pr, subject=r.subject, pinned=mine[-1].digest)
+        edited = s.DraftPlanEdited if r.flags.draft else s.PlanEdited
+        return edited(pr=r.pr, subject=r.subject, pinned=mine[-1].digest)
     return graded(r, mine[-1])

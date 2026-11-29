@@ -215,7 +215,9 @@ def review(state: s.Unreviewed | s.PlanEdited, ask: Ask, hub: Hub) -> Outcome:
     return written(hub, Write(do=Verb.REVIEW, number=state.pr.number, text=text))
 
 
-def review_plan(state: s.DraftUnreviewed, ask: Ask, hub: Hub) -> Outcome:
+def review_plan(
+    state: s.DraftUnreviewed | s.DraftPlanEdited, ask: Ask, hub: Hub
+) -> Outcome:
     """Post a review of the Plan of a draft, which grades no Execution.
 
     Args:

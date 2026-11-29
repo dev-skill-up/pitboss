@@ -41,7 +41,10 @@ REVIEWED = (s.Rejected, s.DraftApproved, s.DraftNeedsE2E, s.Mergeable)
 
 RULES: Mapping[type, Rule] = {
     s.Blocked: then_do(Verb.REPORT, s.Blocked),
-    s.DraftUnreviewed: then_do(
+    s.DraftPlanEdited: then_do(  # noqa: SLD801
+        Verb.REVIEW_PLAN, s.Rejected, s.DraftApproved, s.DraftNeedsE2E, s.Held
+    ),
+    s.DraftUnreviewed: then_do(  # noqa: SLD801
         Verb.REVIEW_PLAN, s.Rejected, s.DraftApproved, s.DraftNeedsE2E, s.Held
     ),
     s.RulingSteps: then_do(Verb.PUSH, *WORKED),

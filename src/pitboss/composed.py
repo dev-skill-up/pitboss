@@ -28,7 +28,7 @@ def ticket_lines(subject: s.Subject) -> Sequence[str]:
 
 def review_text(
     ask: asks.Ask,
-    state: s.Unreviewed | s.PlanEdited | s.DraftUnreviewed,  # noqa: SLD801
+    state: s.Unreviewed | s.PlanEdited | s.DraftUnreviewed | s.DraftPlanEdited,
 ) -> str:
     """Compose a review comment in the form the queue reads.
 

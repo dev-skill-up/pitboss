@@ -200,7 +200,22 @@ class Unreviewed:  # noqa: SLD801
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
-class PlanEdited:
+class DraftPlanEdited:  # noqa: SLD801
+    """The Plan of a draft changed since the newest review pinned it.
+
+    Attributes:
+        pr: the PR.
+        subject: what a review records.
+        pinned: the digest the review recorded.
+    """
+
+    pr: Handle
+    subject: Subject
+    pinned: str
+
+
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
+class PlanEdited:  # noqa: SLD801
     """The Plan changed since the newest review pinned it.
 
     Attributes:
@@ -370,6 +385,7 @@ PullState = (
     | PlanRefused
     | Unreviewed
     | PlanEdited
+    | DraftPlanEdited
     | Rejected
     | RejectedAgain
     | DraftNeedsE2E
