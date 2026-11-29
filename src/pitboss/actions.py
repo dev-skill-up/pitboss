@@ -1,256 +1,342 @@
-"""Actions: each checks the item is at one of the steps it acts for, then writes."""
+"""Actions: each acts on one kind of state and does not branch. What it would branch on
+is already in the state the parser gave. They read only a state's fields."""
 
 import dataclasses
-from collections.abc import Mapping, Sequence, Set
-from typing import Protocol
+from collections.abc import Mapping, Sequence
+from typing import Never, Protocol, cast
 
-from . import machine, parse
+from . import briefs
+from . import states as s
+from .states import Action as A
 
-
-class Hub(Protocol):
-    """The writes: one method, the verb says which."""
-
-    def write(self, ask: "Ask", number: int) -> None:
-        """Write one verb on one PR.
-
-        Args:
-            ask: the verb and its text.
-            number: the PR.
-        """
+GRADE_TEXT = {s.Grade.APPROVED: "approved", s.Grade.CHANGES_NEEDED: "changes needed"}
+VERDICT_TEXT = {s.Verdict.OK: "ok", s.Verdict.REFUSED: "refused"}
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
 class Ask:
-    """A verb asked for.
+    """What the caller gives besides the state.
 
     Attributes:
-        verb: a key of ``STEPS``.
-        text: a comment body, a label name or the grounds of a review.
-        verdict: ``ok`` or ``refused`` for a plan check.
-        plan: the grade of a review of the Plan, ``approved`` or ``changes needed``.
-        execution: the grade of a review of the Execution, empty for none.
-        tickets: the ``Ticket: <ref> <digest>`` lines a review records.
+        text: a comment or the grounds of a review.
+        verdict: what a plan check says.
+        plan: the grade of a review of the Plan.
+        execution: the grade of the Execution, none when the review does not grade it.
+        branch: the branch a PR is opened from.
     """
 
-    verb: str
     text: str = ""
-    verdict: str = ""
-    plan: str = ""
-    execution: str = ""
-    tickets: Sequence[str] = ()
+    verdict: s.Verdict = s.Verdict.OK
+    plan: s.Grade = s.Grade.APPROVED
+    execution: Sequence[s.Grade] = ()
+    branch: str = ""
+
+
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
+class Write:
+    """One write, with what the edge needs.
+
+    Attributes:
+        do: the action.
+        number: the PR or ticket, 0 for a new ticket.
+        text: the comment or title.
+        branch: the PR's branch.
+        node: the PR's node id.
+        head: the PR's head sha.
+    """
+
+    do: A
+    number: int = 0
+    text: str = ""
+    branch: str = ""
+    node: str = ""
+    head: str = ""
+
+
+class Hub(Protocol):
+    """The edge that writes."""
+
+    def write(self, w: Write) -> None:
+        """Write one action.
+
+        Args:
+            w: the write.
+        """
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
 class Done:
-    """The action ran.
+    """The action wrote.
 
     Attributes:
-        verb: the verb that ran.
+        do: the action.
     """
 
-    verb: str
+    do: A
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
-class Refused:
-    """The item is not at a step the action is for.
+class Reported:
+    """The brief of the state, written nowhere.
 
     Attributes:
-        wanted: the steps the verb is for.
-        found: the step the item is at.
+        brief: the brief.
     """
 
-    wanted: Set[machine.Step]
-    found: machine.Step
+    brief: str
 
 
-@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
-class Invalid:
-    """The verb was given a verdict it does not take.
+Outcome = Done | Reported
 
-    Attributes:
-        verb: the verb.
-        allowed: the verdicts it takes.
+
+class Act(Protocol):
+    """An action: it takes the kind of state it acts for."""
+
+    def __call__(self, state: Never, ask: "Ask", hub: Hub) -> Outcome:
+        """Act on a state.
+
+        Args:
+            state: the state.
+            ask: what the caller gives.
+            hub: the edge that writes.
+
+        Returns:
+            What happened.
+        """
+
+
+def written(hub: Hub, w: Write) -> Done:
+    """Write and say so.
+
+    Args:
+        hub: the edge that writes.
+        w: the write.
+
+    Returns:
+        ``Done``.
     """
-
-    verb: str
-    allowed: Set[str]
-
-
-Outcome = Done | Refused | Invalid
+    hub.write(w)
+    return Done(do=w.do)
 
 
-GIT = {"push"}
-CITES = {"review"}
-GRADES = {"approved", "changes needed"}
-VERDICTS: Mapping[str, Set[str]] = {"plan-check": {"ok", "refused"}}
+def merge(state: s.Mergeable, ask: Ask, hub: Hub) -> Outcome:
+    """Merge the PR.
 
-STEPS: Mapping[str, Set[machine.Step]] = {
-    "merge": {machine.Step.MERGE},
-    "undraft": {machine.Step.UNDRAFT},
-    "update-branch": {machine.Step.FIX_CONFLICT},
-    "rerun": {machine.Step.FIX_CI},
-    "dispatch": {machine.Step.RUN_E2E},
-    "close": set(),
-    "label": set(),
-    "comment": set(),
-    "push": {
-        machine.Step.WORKER,
-        machine.Step.FIX_CI,
-        machine.Step.FIX_CONFLICT,
-        machine.Step.RULING_STEPS,
-        machine.Step.PLAN_EDITED,
-    },
-    "review": {machine.Step.REVIEW},
-    "plan-check": {machine.Step.PLAN_CHECK},
-    "ruling": {machine.Step.OPUS_RULING},
-}
-TICKET_STEPS: Mapping[str, Set[machine.Step]] = {
-    "pr-create": {machine.Step.OPEN_PR},
-}
-NEW = "file-ticket"
+    Args:
+        state: the PR.
+        ask: unused.
+        hub: the edge that writes.
+
+    Returns:
+        ``Done``.
+    """
+    return written(hub, Write(do=A.MERGE, number=state.pr.number))
 
 
-def settle(
-    ask: Ask, hub: Hub, at: tuple[int, machine.Step], wanted: Set[machine.Step]
+def undraft(state: s.DraftApproved, ask: Ask, hub: Hub) -> Outcome:
+    """Mark the PR ready.
+
+    Args:
+        state: the PR.
+        ask: unused.
+        hub: the edge that writes.
+
+    Returns:
+        ``Done``.
+    """
+    return written(hub, Write(do=A.UNDRAFT, number=state.pr.number, node=state.pr.node))
+
+
+def update_branch(state: s.Conflict, ask: Ask, hub: Hub) -> Outcome:
+    """Merge the base into the PR's branch.
+
+    Args:
+        state: the PR.
+        ask: unused.
+        hub: the edge that writes.
+
+    Returns:
+        ``Done``.
+    """
+    return written(hub, Write(do=A.UPDATE_BRANCH, number=state.pr.number))
+
+
+def dispatch(state: s.DraftNeedsE2E, ask: Ask, hub: Hub) -> Outcome:
+    """Start the checks on the PR's branch.
+
+    Args:
+        state: the PR.
+        ask: unused.
+        hub: the edge that writes.
+
+    Returns:
+        ``Done``.
+    """
+    return written(hub, Write(do=A.DISPATCH, branch=state.pr.branch))
+
+
+def push(
+    state: s.RulingSteps | s.NoSections | s.CheckRed | s.PlanApproved | s.Rejected,
+    ask: Ask,
+    hub: Hub,
 ) -> Outcome:
-    """Write when the item is at a wanted step; an empty set wants any.
+    """Push the checked-out head to the PR's branch.
 
     Args:
-        ask: the verb and its text.
-        hub: the writes.
-        at: the item's number and its step.
-        wanted: the steps the verb is for.
+        state: the PR.
+        ask: unused.
+        hub: the edge that pushes.
 
     Returns:
-        ``Done``, or ``Refused`` with nothing written.
+        ``Done``.
     """
-    number, found = at
-    if wanted and found not in wanted:
-        return Refused(wanted=wanted, found=found)
-    hub.write(ask, number)
-    return Done(verb=ask.verb)
+    return written(
+        hub, Write(do=A.PUSH, number=state.pr.number, branch=state.pr.branch)
+    )
 
 
-def plan_check_text(ask: Ask, pr: parse.Pull) -> str:
-    """The comment of a plan check.
+def review_text(ask: Ask, state: s.Unreviewed | s.PlanEdited) -> str:
+    """Compose a review comment in the form the queue reads.
 
     Args:
-        ask: the verb and its verdict.
-        pr: the PR.
+        ask: the grades and the grounds.
+        state: the PR and what the review records.
 
     Returns:
-        ``Plan check`` and its verdict line.
+        The comment.
     """
-    return f"Plan check\nPlan check: {ask.verdict}"
-
-
-def review_text(ask: Ask, pr: parse.Pull) -> str:
-    """The comment of a review, in the form the queue reads.
-
-    Args:
-        ask: the grades, the ticket lines and the grounds.
-        pr: the PR.
-
-    Returns:
-        The comment: head and verdict, grades, digests, tickets, then the grounds.
-    """
-    who = "a separate reviewer agent, not the author"
-    graded = {ask.plan, ask.execution or ask.plan}
-    overall = "approved" if graded == {"approved"} else "changes needed"
-    execution = [f"Execution: {ask.execution}"] if ask.execution else []
-    plan = pr.body.digests[0] if pr.body.digests else ""
+    overall = GRADE_TEXT[min([ask.plan, *ask.execution])]
+    mine = state.subject
     lines = [
-        f"Independent review ({who}) of head {pr.head}: {overall}",
-        f"Plan: {ask.plan}",
-        *execution,
-        f"Verdict: {overall}",
-        f"Body: {pr.body.whole}",
-        f"Plan-digest: {plan}",
-        *ask.tickets,
+        f"Independent review (a separate reviewer agent, not the author) of head "
+        f"{state.pr.head}: {overall}",
+        f"Plan: {GRADE_TEXT[ask.plan]}",
+        *[f"Execution: {GRADE_TEXT[g]}" for g in ask.execution],
+        *[f"Verdict: {overall}" for _ in ask.execution],
+        f"Body: {mine.body_digest}",
+        f"Plan-digest: {mine.plan_digest}",
+        *[
+            f"Ticket: {r.repo}#{r.number} {digest}"
+            for r, digest in sorted(
+                mine.tickets, key=lambda t: (t[0].repo, t[0].number)
+            )
+        ],
         "",
         ask.text,
     ]
     return "\n".join(lines)
 
 
-TEXTS = {"review": review_text, "plan-check": plan_check_text}
-
-
-def composed(ask: Ask, pr: parse.Pull) -> Ask:
-    """Write the comment a review or a plan check posts.
+def review(state: s.Unreviewed | s.PlanEdited, ask: Ask, hub: Hub) -> Outcome:
+    """Post a review of the head.
 
     Args:
-        ask: the verb and what it carries.
-        pr: the PR.
-
-    Returns:
-        The ask with the comment as its text; other verbs are as they are.
-    """
-    make = TEXTS.get(ask.verb)
-    return dataclasses.replace(ask, text=make(ask, pr)) if make else ask
-
-
-def graded(ask: Ask) -> bool:
-    """Say whether a review's grades are grades.
-
-    Args:
-        ask: the verb and its grades.
-
-    Returns:
-        True when the Plan grade is one and the Execution grade is one or empty.
-    """
-    return ask.plan in GRADES and (not ask.execution or ask.execution in GRADES)
-
-
-def run(ask: Ask, hub: Hub, pr: parse.Pull, gates: machine.Gates) -> Outcome:
-    """Run a verb on a PR when the PR is at a step the verb is for.
-
-    Args:
-        ask: the verb and its text; an empty set of steps in ``STEPS`` is any step.
-        hub: the writes.
-        pr: the PR.
-        gates: holds and pressure.
-
-    Returns:
-        ``Done``, or ``Refused`` with nothing written.
-    """
-    allowed = VERDICTS.get(ask.verb, {ask.verdict})
-    if ask.verdict not in allowed:
-        return Invalid(verb=ask.verb, allowed=allowed)
-    if ask.verb in CITES and not graded(ask):
-        return Invalid(verb=ask.verb, allowed=GRADES)
-    at = (pr.number, machine.pull_step(pr, gates))
-    return settle(composed(ask, pr), hub, at, STEPS[ask.verb])
-
-
-def run_ticket(
-    ask: Ask, hub: Hub, ticket: parse.Ticket, pulls: Sequence[parse.Pull]
-) -> Outcome:
-    """Run a verb on a ticket when the ticket is at a step the verb is for.
-
-    Args:
-        ask: the verb and its text.
-        hub: the writes.
-        ticket: the ticket.
-        pulls: the open PRs.
-
-    Returns:
-        ``Done``, or ``Refused`` with nothing written.
-    """
-    found = machine.ticket_step(ticket, pulls)
-    return settle(ask, hub, (ticket.number, found), TICKET_STEPS[ask.verb])
-
-
-def file_ticket(ask: Ask, hub: Hub) -> Outcome:
-    """File a new ticket: nothing exists yet, so there is no state to check.
-
-    Args:
-        ask: the verb and the title.
-        hub: the writes.
+        state: the PR.
+        ask: the grades and the grounds.
+        hub: the edge that writes.
 
     Returns:
         ``Done``.
     """
-    hub.write(ask, 0)
-    return Done(verb=ask.verb)
+    text = review_text(ask, state)
+    return written(hub, Write(do=A.REVIEW, number=state.pr.number, text=text))
+
+
+def plan_check(state: s.PlanUnchecked | s.PlanRefused, ask: Ask, hub: Hub) -> Outcome:
+    """Post a plan check.
+
+    Args:
+        state: the PR.
+        ask: what the check says.
+        hub: the edge that writes.
+
+    Returns:
+        ``Done``.
+    """
+    text = f"Plan check\nPlan check: {VERDICT_TEXT[ask.verdict]}"
+    return written(hub, Write(do=A.PLAN_CHECK, number=state.pr.number, text=text))
+
+
+def ruling(state: s.RejectedAgain, ask: Ask, hub: Hub) -> Outcome:
+    """Post the ruling.
+
+    Args:
+        state: the PR.
+        ask: the ruling.
+        hub: the edge that writes.
+
+    Returns:
+        ``Done``.
+    """
+    return written(hub, Write(do=A.RULING, number=state.pr.number, text=ask.text))
+
+
+def pr_create(state: s.TicketNeedsPr, ask: Ask, hub: Hub) -> Outcome:
+    """Open a draft PR for the ticket.
+
+    Args:
+        state: the ticket.
+        ask: the branch.
+        hub: the edge that writes.
+
+    Returns:
+        ``Done``.
+    """
+    w = Write(do=A.PR_CREATE, number=state.number, text=state.title, branch=ask.branch)
+    return written(hub, w)
+
+
+def report(state: s.State, ask: Ask, hub: Hub) -> Outcome:
+    """Say the brief of the state.
+
+    Args:
+        state: the state.
+        ask: unused.
+        hub: unused.
+
+    Returns:
+        The brief.
+    """
+    return Reported(brief=briefs.brief(state))
+
+
+def file_ticket(ask: Ask, hub: Hub) -> Outcome:
+    """File a new ticket: nothing exists yet, so there is no state.
+
+    Args:
+        ask: the title.
+        hub: the edge that writes.
+
+    Returns:
+        ``Done``.
+    """
+    return written(hub, Write(do=A.FILE_TICKET, text=ask.text))
+
+
+DO: Mapping[A, Act] = {
+    A.MERGE: merge,
+    A.UNDRAFT: undraft,
+    A.UPDATE_BRANCH: update_branch,
+    A.DISPATCH: dispatch,
+    A.PUSH: push,
+    A.REVIEW: review,
+    A.PLAN_CHECK: plan_check,
+    A.RULING: ruling,
+    A.PR_CREATE: pr_create,
+    A.REPORT: report,
+}
+
+
+def run(do: A, state: s.State, ask: Ask, hub: Hub) -> Outcome:
+    """Run the action the machine named, on the state it named it for.
+
+    Args:
+        do: the action.
+        state: the state.
+        ask: what the caller gives.
+        hub: the edge that writes.
+
+    Returns:
+        What happened.
+    """
+    return DO[do](cast(Never, state), ask, hub)

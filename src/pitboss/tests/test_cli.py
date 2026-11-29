@@ -1,174 +1,154 @@
-"""The commands and the ``gh`` edge, with a fake runner."""
+"""The commands, with gh and git injected."""
 
 import contextlib
 import io
+import json
 import unittest
 from collections.abc import Sequence
 
 from hamcrest import assert_that, contains_string, equal_to
 
-from .. import actions, cli, hub, parse
-from . import world
+from pitboss import cli, digests, hub
+from pitboss import states as s
+
+from . import world as w
+
+ISSUES = json.dumps(
+    [
+        [
+            {"number": 7, "state": "open", "title": "T"},
+            {"number": 8, "state": "open", "title": "U"},
+        ]
+    ]
+)
 
 
-def say(
-    argv: Sequence[str], call: hub.Runner, git: hub.Runner = world.Runner()
+class Fake:
+    def __init__(self, thread: Sequence[str] = (w.PLAN_OK, w.review())) -> None:
+        self.calls: list[Sequence[str]] = []
+        self.thread = thread
+
+    def __call__(self, args: Sequence[str]) -> str:
+        self.calls.append(args)
+        path = args[-1]
+        answers = {
+            "pulls?state=open": json.dumps([[{"number": 3}]]),
+            "issues?state=open": ISSUES,
+            "pulls/3/files": w.files("a"),
+            "issues/3/comments": w.comments(*self.thread),
+            "check-runs": w.checks(*w.GREEN),
+            "issues/7": json.dumps(
+                [{"number": 7, "state": "open", "title": "T", "body": "x"}]
+            ),
+            "issues/8": json.dumps([{"number": 8, "state": "open", "title": "U"}]),
+            "pulls/3": w.pull(),
+        }
+        return next((v for k, v in answers.items() if path.endswith(k)), "[]")
+
+
+def run(
+    *argv: str, call: hub.Runner | None = None, git: hub.Runner | None = None
 ) -> tuple[int, str]:
-    """Run a command and capture its output.
-
-    Args:
-        argv: the arguments.
-        call: the fake ``gh``.
-        git: the fake ``git``.
-
-    Returns:
-        The status and what was printed.
-    """
     out = io.StringIO()
     with contextlib.redirect_stdout(out):
-        status = cli.main(argv, call, git)
-    return status, out.getvalue()
-
-
-def posted(argv: Sequence[str]) -> tuple[int, str]:
-    """Run a command that posts a comment.
-
-    Args:
-        argv: the arguments.
-
-    Returns:
-        The status and the body of the last comment posted, empty for none.
-    """
-    call = world.Runner()
-    status = say(argv, call)[0]
-    sent = [c[-1] for c in call.seen() if c[-1].startswith("body=")]
-    return status, sent[-1][len("body=") :] if sent else ""
+        code = cli.main(list(argv), call or Fake(), git or Fake())
+    return code, out.getvalue()
 
 
 class TestCli(unittest.TestCase):
-    """``cli.main``."""
-
     def test_next(self) -> None:
-        """One line per PR and ticket."""
-        status, text = say(["next", "o/r"], world.Runner())
-        want = ["PR #7: MERGE", "ticket #3: WAIT_FOR_PR"]
-        assert_that((status, text.splitlines()), equal_to((0, want)))
+        code, out = run("next", "o/r")
+        assert_that(code, equal_to(0))
+        assert_that(out, contains_string("MERGE: PR #3: merge it"))
+        assert_that(out, contains_string("REPORT: ticket #7: wait for PR #3"))
+        assert_that(out, contains_string("PR_CREATE: ticket #8: open a PR for U"))
 
-    def test_merge_then_refused_undraft(self) -> None:
-        """A merge writes; an undraft of a ready PR is refused."""
-        call = world.Runner()
-        assert_that(say(["merge", "o/r", "7"], call)[0], equal_to(0))
-        assert_that(call.seen()[-1][:3], equal_to(["api", "-X", "PUT"]))
-        status, text = say(["undraft", "o/r", "7"], call)
-        assert_that(status, equal_to(1))
-        assert_that(text, contains_string("Refused"))
+    def test_next_of_one(self) -> None:
+        _, out = run("next", "o/r", "8")
+        assert_that(out.strip().count("\n"), equal_to(0))
+        assert_that(out, contains_string("ticket #8"))
 
-    def test_next_options(self) -> None:
-        """``next REPO NUMBER`` lists one item; ``--hold`` holds the merge."""
-        cases = [(["3"], "ticket #3: WAIT_FOR_PR"), (["--hold"], "PR #7: HELD")]
-        got = [say(["next", "o/r", *extra], world.Runner())[1] for extra, _ in cases]
-        for text, (_, line) in zip(got, cases, strict=True):
-            assert_that(text, contains_string(line))
+    def test_next_under_pressure(self) -> None:
+        _, out = run("next", "o/r", "3", "--pressure")
+        assert_that(out, contains_string("held by runner pressure"))
 
+    def test_next_with_an_unparseable_list(self) -> None:
+        class Broken(Fake):
+            def __call__(self, args: Sequence[str]) -> str:
+                return "x"
 
-class TestVerbs(unittest.TestCase):
-    """The queue's verbs: comment forms, a PR from a ticket, a new ticket."""
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            cli.main(["next", "o/r"], Broken(), Fake())
+        assert_that(out.getvalue(), contains_string("fix the parsing issue"))
+        assert_that(out.getvalue(), contains_string("#0"))
 
-    def test_statuses(self) -> None:
-        """Each verb is done or refused by the state of its subject."""
-        cases = [
-            (["file-ticket", "o/r", "--text", "t"], 0),
-            (["pr-create", "o/r", "4", "--text", "b"], 0),
-            (["pr-create", "o/r", "3", "--text", "b"], 1),
-            (["review", "o/r", "7", "--plan", "approved"], 1),
-            (["plan-check", "o/r", "7", "--verdict", "ok"], 1),
-            (["ruling", "o/r", "7"], 1),
-            (["review", "o/r", "10", "--plan", "ok"], 1),
-            (["review", "o/r", "10", "--plan", "approved"], 0),
-            (["plan-check", "o/r", "9", "--verdict", "ok"], 0),
-        ]
-        got = [say(argv, world.Runner())[0] for argv, _ in cases]
-        assert_that(got, equal_to([want for _, want in cases]))
+    def test_act_merges(self) -> None:
+        call = Fake()
+        code, out = run("act", "o/r", "3", call=call)
+        assert_that(code, equal_to(0))
+        assert_that(out, contains_string("Done"))
+        assert_that(call.calls[-1][-2:], equal_to(["-f", "merge_method=merge"]))
 
-    def test_composed_comments(self) -> None:
-        """A review and a plan check are posted in the form the queue reads."""
-        first = posted(["review", "o/r", "10", "--plan", "approved", "--text", "a\nb"])[
-            1
-        ]
-        check = posted(["plan-check", "o/r", "9", "--verdict", "ok"])[1]
-        who = "a separate reviewer agent, not the author"
-        want = f"Independent review ({who}) of head {world.SHA}: approved"
-        ticket = f"\nTicket: o/r#3 {parse.text_digest(world.BODY)}\n"
-        assert_that(first.startswith(want), equal_to(True))
-        assert_that(first, contains_string(ticket))
-        assert_that(first.endswith("\n\na\nb"), equal_to(True))
-        assert_that(check, equal_to("Plan check\nPlan check: ok"))
+    def test_act_held_writes_nothing(self) -> None:
+        call = Fake()
+        _, out = run("act", "o/r", "3", "--hold", call=call)
+        assert_that(out, contains_string("Reported"))
+        assert_that(all(c[1] != "-X" for c in call.calls), equal_to(True))
 
-    def test_plan_approved_execution_rejected(self) -> None:
-        """A review grades the Plan and the Execution apart; bad grades are Invalid."""
-        both = ["--plan", "approved", "--execution", "changes needed"]
-        status, text = posted(["review", "o/r", "10", *both])
-        grades = ["Plan: approved", "Execution: changes needed"]
-        assert_that(
-            (status, text.splitlines()[1:4]),
-            equal_to((0, [*grades, "Verdict: changes needed"])),
+    def test_act_pushes_through_git(self) -> None:
+        git = Fake()
+        bad = w.review(execution="changes needed")
+        run("act", "o/r", "3", call=Fake((w.PLAN_OK, bad)), git=git)
+        assert_that(git.calls, equal_to([["push", "origin", "HEAD:branch"]]))
+
+    def test_act_reviews_with_tickets(self) -> None:
+        call = Fake((w.PLAN_OK,))
+        run(
+            "act",
+            "o/r",
+            "3",
+            "--plan",
+            "approved",
+            "--execution",
+            "changes-needed",
+            "--text",
+            "why",
+            call=call,
         )
-        bad = ["review", "o/r", "10", "--plan", "approved", "--execution", "fine"]
-        assert_that(posted(bad)[0], equal_to(1))
+        body = call.calls[-1][-1]
+        assert_that(body, contains_string("Execution: changes needed"))
+        assert_that(body, contains_string("Ticket: o/r#7 " + digests.text_digest("x")))
+
+    def test_act_plan_check(self) -> None:
+        call = Fake(())
+        run("act", "o/r", "3", "--verdict", "refused", call=call)
         assert_that(
-            posted(["plan-check", "o/r", "9", "--verdict", "x"])[0], equal_to(1)
+            call.calls[-1][-1], equal_to("body=Plan check\nPlan check: refused")
         )
 
-    def test_pr_create_fields(self) -> None:
-        """A PR is made as a draft from the branch named."""
-        call = world.Runner()
-        say(["pr-create", "o/r", "4", "--text", "b"], call)
-        assert_that(call.seen()[-1][-2:], equal_to(["-f", "draft=true"]))
+    def test_act_ticket(self) -> None:
+        call = Fake()
+        code, out = run("act-ticket", "o/r", "8", "--branch", "work", call=call)
+        assert_that(out, contains_string("PR_CREATE"))
+        assert_that("title=U" in call.calls[-1], equal_to(True))
+        assert_that("head=work" in call.calls[-1], equal_to(True))
 
+    def test_act_ticket_with_a_pr_is_reported(self) -> None:
+        _, out = run("act-ticket", "o/r", "7")
+        assert_that(out, contains_string("wait for PR #3"))
 
-class TestPush(unittest.TestCase):
-    """``push``: only where the state says the worker pushes."""
+    def test_file_ticket(self) -> None:
+        call = Fake()
+        code, out = run("file-ticket", "o/r", "--text", "New", call=call)
+        assert_that(code, equal_to(0))
+        assert_that(call.calls[-1][-1], equal_to("title=New"))
 
-    def test_push_at_worker(self) -> None:
-        """A PR at WORKER is pushed, never forced; one at MERGE is refused."""
-        git = world.Runner()
-        sent = [
-            say(["push", "o/r", n, "--text", "b"], world.Runner(), git)[0]
-            for n in ("8", "7")
-        ]
-        assert_that(sent, equal_to([0, 1]))
-        assert_that(git.seen(), equal_to([["push", "origin", "HEAD:b"]]))
+    def test_number_of(self) -> None:
+        pr = s.Handle(number=4, head="h", branch="b", node="n", fixes=())
+        assert_that(cli.number_of(s.Mergeable(pr=pr)), equal_to(4))
+        assert_that(cli.number_of(s.TicketClosed(number=5)), equal_to(5))
 
-    def test_git_runs_a_process(self) -> None:
-        """The real git runner returns what the program printed."""
-        assert_that(hub.call_git(["--version"]), contains_string("git version"))
-
-
-class TestHub(unittest.TestCase):
-    """``hub.Github`` writes."""
-
-    def test_writes(self) -> None:
-        """Each verb is one REST call, or the few it needs."""
-        call = world.Runner()
-        github = hub.Github(_repo="o/r", _run=call)
-        for verb in [v for v in actions.STEPS if v != "push"]:
-            github.write(actions.Ask(verb=verb, text="t"), 7)
-        paths = [c[3] for c in call.seen() if c[:2] == ["api", "-X"]]
-        want = [
-            "pulls/7/merge",
-            "pulls/7/update-branch",
-            "actions/runs/5/rerun-failed-jobs",
-            "actions/workflows/check.yml/dispatches",
-            "pulls/7",
-            "issues/7/labels",
-            "issues/7/comments",
-            "issues/7/comments",
-            "issues/7/comments",
-            "issues/7/comments",
-        ]
-        assert_that(paths, equal_to([f"repos/o/r/{x}" for x in want]))
-        assert_that(any("graphql" in c for c in call.seen()), equal_to(True))
-
-    def test_gh_runs_a_process(self) -> None:
-        """The real runner returns what the program printed."""
-        assert_that(hub.call_gh(["--version"]), contains_string("gh version"))
+    def test_number_of_unparseable(self) -> None:
+        bad = s.Unparseable(number=6, source=s.Source.LIST, field="x", value="y")
+        assert_that(cli.number_of(bad), equal_to(6))

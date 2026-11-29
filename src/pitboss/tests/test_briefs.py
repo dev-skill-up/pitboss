@@ -1,0 +1,49 @@
+"""Briefs: one for each state, from its fields only."""
+
+import unittest
+from collections.abc import Sequence
+
+from hamcrest import assert_that, contains_string
+
+from pitboss import briefs
+from pitboss import states as s
+
+PR = s.Handle(number=3, head="hh", branch="br", node="n", fixes=())
+SUBJECT = s.Subject(body_digest="b", plan_digest="p", tickets=())
+BAD = s.Unparseable(number=3, source=s.Source.PULL, field="draft", value="'x'")
+
+CASES: Sequence[tuple[s.State, str]] = [
+    (s.RulingSteps(pr=PR, steps="do it"), "do it"),
+    (s.RulingOwner(pr=PR, words="escalate"), "escalate"),
+    (s.NoSections(pr=PR, missing=["Plan"]), "Plan"),
+    (s.Conflict(pr=PR), "br"),
+    (s.CheckRed(pr=PR, failed=["ci"]), "ci"),
+    (s.PlanUnchecked(pr=PR), "Plan"),
+    (s.PlanRefused(pr=PR, grounds="thin"), "thin"),
+    (s.Unreviewed(pr=PR, subject=SUBJECT), "hh"),
+    (s.PlanEdited(pr=PR, subject=SUBJECT, pinned="old"), "old"),
+    (s.PlanApproved(pr=PR, issues=["bad"]), "bad"),
+    (s.Rejected(pr=PR, reasons=["no"]), "no"),
+    (s.RejectedAgain(pr=PR, reasons=["no", "never"]), "never"),
+    (s.DraftNeedsE2E(pr=PR), "e2e"),
+    (s.DraftApproved(pr=PR), "ready"),
+    (s.ChecksPending(pr=PR, pending=["ci"]), "ci"),
+    (s.Mergeable(pr=PR), "merge"),
+    (s.Held(pr=PR, waiting="merge", why="hold label"), "hold label"),
+    (s.TicketClosed(number=7), "closed"),
+    (s.TicketNeedsPr(number=7, title="Do"), "Do"),
+    (s.TicketHasPr(number=7, pull=3), "#3"),
+    (BAD, "fix the parsing issue"),
+]
+
+
+class TestBriefs(unittest.TestCase):
+    def test_each_state_has_a_brief_with_its_fields(self) -> None:
+        for state, word in CASES:
+            assert_that(briefs.brief(state), contains_string(word))
+
+    def test_unparseable_names_its_reason(self) -> None:
+        text = briefs.brief(BAD)
+        assert_that(text, contains_string("PULL"))
+        assert_that(text, contains_string("draft"))
+        assert_that(text, contains_string("'x'"))

@@ -1,0 +1,60 @@
+"""The brief of each state, read from the state's fields only."""
+
+from . import states as s
+
+
+def brief(state: s.State) -> str:
+    """Say what to do about a state.
+
+    Args:
+        state: the state.
+
+    Returns:
+        One line: the instruction, with what the state carries.
+    """
+    match state:
+        case s.RulingSteps(pr=pr, steps=steps):
+            return f"PR #{pr.number}: do the steps of the ruling: {steps}"
+        case s.RulingOwner(pr=pr, words=words):
+            return f"PR #{pr.number}: the ruling goes to the owner: {words}"
+        case s.NoSections(pr=pr, missing=missing):
+            return f"PR #{pr.number}: add the sections {', '.join(missing)} to the body"
+        case s.Conflict(pr=pr):
+            return f"PR #{pr.number}: resolve the conflict on {pr.branch}"
+        case s.CheckRed(pr=pr, failed=failed):
+            return f"PR #{pr.number}: fix the failed checks {', '.join(failed)}"
+        case s.PlanUnchecked(pr=pr):
+            return f"PR #{pr.number}: check the Plan"
+        case s.PlanRefused(pr=pr, grounds=grounds):
+            return f"PR #{pr.number}: the plan check refused the Plan: {grounds}"
+        case s.Unreviewed(pr=pr):
+            return f"PR #{pr.number}: review head {pr.head}"
+        case s.PlanEdited(pr=pr, pinned=pinned):
+            return f"PR #{pr.number}: the Plan changed since the review pinned {pinned}"
+        case s.PlanApproved(pr=pr, issues=issues):
+            return f"PR #{pr.number}: the Plan is approved, fix the Execution: {issues}"
+        case s.Rejected(pr=pr, reasons=reasons):
+            return f"PR #{pr.number}: answer the review: {reasons}"
+        case s.RejectedAgain(pr=pr, reasons=reasons):
+            return f"PR #{pr.number}: rejected twice, rule on: {reasons}"
+        case s.DraftNeedsE2E(pr=pr):
+            return f"PR #{pr.number}: run the e2e checks"
+        case s.DraftApproved(pr=pr):
+            return f"PR #{pr.number}: mark it ready"
+        case s.ChecksPending(pr=pr, pending=pending):
+            return f"PR #{pr.number}: wait for the checks {', '.join(pending)}"
+        case s.Held(pr=pr, waiting=waiting, why=why):
+            return f"PR #{pr.number}: {waiting} is held by {why}"
+        case s.Mergeable(pr=pr):
+            return f"PR #{pr.number}: merge it"
+        case s.TicketClosed(number=number):
+            return f"ticket #{number}: closed"
+        case s.TicketNeedsPr(number=number, title=title):
+            return f"ticket #{number}: open a PR for {title}"
+        case s.TicketHasPr(number=number, pull=pull):
+            return f"ticket #{number}: wait for PR #{pull}"
+        case _:
+            return (
+                f"#{state.number}: fix the parsing issue: {state.source.name} "
+                f"field {state.field} held {state.value}"
+            )

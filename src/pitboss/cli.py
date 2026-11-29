@@ -1,160 +1,148 @@
-"""Commands: ``next`` and one command for each action verb."""
+"""Commands: ``next``, ``act`` (a PR), ``act-ticket`` and ``file-ticket``."""
 
 import argparse
-import dataclasses
 import sys
 from collections.abc import Sequence
 
-from . import actions, hub, machine, parse
-from . import jsonish as j
+from . import actions, briefs, hub, machine, parse, tickets
+from . import states as s
 
-TRUSTED = frozenset({"OWNER", "MEMBER", "COLLABORATOR"})
-
-
-def rows_at(call: hub.Runner, path: str) -> Sequence[j.JsonObject]:
-    """Read a REST path as a list of objects.
-
-    Args:
-        call: runs ``gh``.
-        path: the path.
-
-    Returns:
-        The objects.
-    """
-    return j.rows(hub.get(call, path))
+GRADES = {"approved": s.Grade.APPROVED, "changes-needed": s.Grade.CHANGES_NEEDED}
+VERDICTS = {"ok": s.Verdict.OK, "refused": s.Verdict.REFUSED}
 
 
-def read_pull(call: hub.Runner, repo: str, number: int) -> parse.Pull:
-    """Read one PR.
+def read_pull(
+    run: hub.Runner, repo: str, number: int, gates: parse.Gates
+) -> s.PullState | s.Unparseable:
+    """Read one PR into its state.
 
     Args:
-        call: runs ``gh``.
+        run: runs ``gh``.
         repo: ``owner/name``.
         number: the PR.
+        gates: holds and pressure.
 
     Returns:
-        The parsed PR.
+        Its state.
     """
-    root = f"repos/{repo}"
-    data = j.obj(hub.get(call, f"{root}/pulls/{number}"))
-    sha = j.text(j.obj(data.get("head")).get("sha"))
-    comments = rows_at(call, f"{root}/issues/{number}/comments")
-    paths = [
-        j.text(f.get("filename")) for f in rows_at(call, f"{root}/pulls/{number}/files")
-    ]
-    thread = parse.thread_of(comments, TRUSTED)
-    return parse.pull_from(
-        data, rows_at(call, f"{root}/commits/{sha}/check-runs"), thread, paths
-    )
+    return parse.pull(hub.fetch(run, repo, number), repo, number, gates)
 
 
-def lines(call: hub.Runner, repo: str, gates: machine.Gates) -> Sequence[str]:
-    """One line per open PR and open ticket: its number and its step.
+def read_pulls(
+    run: hub.Runner, repo: str, gates: parse.Gates
+) -> Sequence[s.PullState | s.Unparseable]:
+    """Read every open PR into its state.
 
     Args:
-        call: runs ``gh``.
+        run: runs ``gh``.
         repo: ``owner/name``.
         gates: holds and pressure.
 
     Returns:
-        The lines.
+        Their states.
     """
-    listed = rows_at(call, f"repos/{repo}/pulls?state=open")
-    pulls = [read_pull(call, repo, j.number(p)) for p in listed]
-    out = [f"PR #{p.number}: {machine.pull_step(p, gates).name}" for p in pulls]
-    for issue in rows_at(call, f"repos/{repo}/issues?state=open"):
-        if "pull_request" not in issue:
-            t = parse.ticket_from(issue)
-            out.append(f"ticket #{t.number}: {machine.ticket_step(t, pulls).name}")
-    return out
+    found = parse.open_numbers(hub.get(run, f"repos/{repo}/pulls?state=open"))
+    return (
+        [found]
+        if isinstance(found, s.Unparseable)
+        else [read_pull(run, repo, n, gates) for n in found]
+    )
 
 
-def act(
-    ask: actions.Ask,
-    runners: tuple[hub.Runner, hub.Runner],
-    target: tuple[str, int, machine.Gates],
-) -> actions.Outcome:
-    """Run one verb on its subject: a new ticket, a ticket or a PR.
+def listing(run: hub.Runner, repo: str, gates: parse.Gates) -> Sequence[s.State]:
+    """Read every open PR and ticket into its state.
 
     Args:
-        ask: the verb and its text.
-        runners: runs ``gh`` and runs ``git``.
-        target: the repository, the number of the ticket or PR, and the gates.
+        run: runs ``gh``.
+        repo: ``owner/name``.
+        gates: holds and pressure.
 
     Returns:
-        What happened.
+        Their states.
     """
-    call, git = runners
-    repo, number, gates = target
-    github = hub.Github(_repo=repo, _run=call)
-    if ask.verb in actions.GIT:
-        return actions.run(ask, hub.Git(_run=git), read_pull(call, repo, number), gates)
-    if ask.verb == actions.NEW:
-        return actions.file_ticket(ask, github)
-    if ask.verb in actions.TICKET_STEPS:
-        issue = j.obj(hub.get(call, f"repos/{repo}/issues/{number}"))
-        listed = rows_at(call, f"repos/{repo}/pulls?state=open")
-        pulls = [read_pull(call, repo, j.number(p)) for p in listed]
-        return actions.run_ticket(ask, github, parse.ticket_from(issue), pulls)
-    pr = read_pull(call, repo, number)
-    if ask.verb in actions.CITES:
-        ask = dataclasses.replace(ask, tickets=ticket_lines(call, repo, pr.body.refs))
-    return actions.run(ask, github, pr, gates)
+    pulls = read_pulls(run, repo, gates)
+    text = hub.get(run, f"repos/{repo}/issues?state=open")
+    return [*pulls, *tickets.ticket_states(text, repo, pulls)]
 
 
-def ticket_lines(call: hub.Runner, repo: str, refs: Sequence[str]) -> Sequence[str]:
-    """The ``Ticket: <ref> <digest>`` lines of a review, in the order of the refs.
+def read_ticket(run: hub.Runner, repo: str, number: int, gates: parse.Gates) -> s.State:
+    """Read one ticket into its state.
 
     Args:
-        call: runs ``gh``.
-        repo: ``owner/name`` of the PR.
-        refs: the tickets its body fixes, as written.
+        run: runs ``gh``.
+        repo: ``owner/name``.
+        number: the ticket.
+        gates: holds and pressure.
 
     Returns:
-        One line for each ticket: its ref in full and the digest of its body.
+        Its state.
     """
-    full = sorted(f"{repo}{r}" if r.startswith("#") else r for r in refs)
-    out = []
-    for each in full:
-        slug, number = each.split("#")
-        issue = j.obj(hub.get(call, f"repos/{slug}/issues/{number}"))
-        out.append(f"Ticket: {each} {parse.text_digest(j.text(issue.get('body')))}")
-    return out
+    text = hub.get(run, f"repos/{repo}/issues/{number}")
+    return tickets.issue(text, repo, number, read_pulls(run, repo, gates))
+
+
+READS = {"act": read_pull, "act-ticket": read_ticket}
+
+
+def number_of(state: s.State) -> int:
+    """Say which PR or ticket a state is of.
+
+    Args:
+        state: the state.
+
+    Returns:
+        Its number.
+    """
+    match state:
+        case (
+            s.TicketClosed(number=n)
+            | s.TicketNeedsPr(number=n)
+            | s.TicketHasPr(number=n)
+        ):
+            return n
+        case s.Unparseable(number=n):
+            return n
+        case _:
+            return state.pr.number
+
+
+def lines(found: Sequence[s.State], number: int) -> str:
+    """Say each state's next action and brief, or those of one number.
+
+    Args:
+        found: the states.
+        number: the item, 0 for all.
+
+    Returns:
+        One line for each.
+    """
+    return "\n".join(
+        f"{machine.next_rule(x).do.name}: {briefs.brief(x)}"
+        for x in found
+        if not number or number_of(x) == number
+    )
 
 
 def command_line() -> argparse.ArgumentParser:
     """Build the command line.
 
     Returns:
-        The parser: ``next`` and one command for each verb.
+        The parser.
     """
     top = argparse.ArgumentParser(prog="pitboss")
     sub = top.add_subparsers(dest="command", required=True)
-    for word in ("next", *actions.STEPS, *actions.TICKET_STEPS, actions.NEW):
+    for word in ("next", "act", "act-ticket", "file-ticket"):
         one = sub.add_parser(word)
         one.add_argument("repo")
+        one.add_argument("number", type=int, nargs="?", default=0)
         one.add_argument("--hold", action="store_true")
         one.add_argument("--pressure", action="store_true")
-        one.add_argument("number", type=int, nargs="?", default=0)
-        if word != "next":
-            one.add_argument("--text", default="")
-            one.add_argument("--verdict", default="")
-            one.add_argument("--plan", default="")
-            one.add_argument("--execution", default="")
+        one.add_argument("--text", default="")
+        one.add_argument("--branch", default="")
+        one.add_argument("--verdict", choices=VERDICTS, default="ok")
+        one.add_argument("--plan", choices=GRADES, default="approved")
+        one.add_argument("--execution", choices=GRADES, action="append", default=[])
     return top
-
-
-def show(shown: Sequence[str], number: int) -> str:
-    """Pick the lines of one item, or all of them for number 0.
-
-    Args:
-        shown: the lines of ``lines``.
-        number: the item, 0 for all.
-
-    Returns:
-        The lines, one on each line.
-    """
-    return "\n".join(x for x in shown if f"#{number}:" in x or not number)
 
 
 def main(
@@ -172,21 +160,27 @@ def main(
     Returns:
         The exit status.
     """
-    options = command_line().parse_args(argv)
-    gates = machine.Gates(hold=options.hold, pressure=options.pressure)
-    if options.command == "next":
-        print(show(lines(call, options.repo, gates), options.number))
-        return 0
+    o = command_line().parse_args(argv)
+    gates = parse.Gates(hold=o.hold, pressure=o.pressure)
     ask = actions.Ask(
-        verb=options.command,
-        text=options.text,
-        verdict=options.verdict,
-        plan=options.plan,
-        execution=options.execution,
+        text=o.text,
+        verdict=VERDICTS[o.verdict],
+        plan=GRADES[o.plan],
+        execution=[GRADES[g] for g in o.execution],
+        branch=o.branch,
     )
-    result = act(ask, (call, git), (options.repo, options.number, gates))
-    print(result)
-    return 0 if isinstance(result, actions.Done) else 1
+    github = hub.Github(_repo=o.repo, _run=call)
+    if o.command == "next":
+        print(lines(listing(call, o.repo, gates), o.number))
+        return 0
+    if o.command == "file-ticket":
+        print(actions.file_ticket(ask, github))
+        return 0
+    state = READS[o.command](call, o.repo, o.number, gates)
+    do = machine.next_rule(state).do
+    edge = {s.Action.PUSH: hub.Git(_run=git)}.get(do, github)
+    print(actions.run(do, state, ask, edge))
+    return 0
 
 
 if __name__ == "__main__":  # pragma: no cover
