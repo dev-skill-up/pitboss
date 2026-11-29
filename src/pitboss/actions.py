@@ -13,6 +13,10 @@ from .states import Action as Verb
 
 GRADE_TEXT = {s.Grade.APPROVED: "approved", s.Grade.CHANGES_NEEDED: "changes needed"}
 VERDICT_TEXT = {s.Verdict.OK: "ok", s.Verdict.REFUSED: "refused"}
+RULING_TEXT = {
+    s.Ruling.STEPS: "do these steps",
+    s.Ruling.ESCALATE: "escalate to the owner",
+}
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
@@ -25,6 +29,7 @@ class Ask:
         plan: the grade of a review of the Plan.
         execution: the grade of the Execution, none when the review does not grade it.
         branch: the branch a PR is opened from.
+        ruling: what a ruling says.
     """
 
     text: str = ""
@@ -32,6 +37,7 @@ class Ask:
     plan: s.Grade = s.Grade.APPROVED
     execution: Sequence[s.Grade] = ()
     branch: str = ""
+    ruling: s.Ruling = s.Ruling.STEPS
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
@@ -265,7 +271,7 @@ def plan_check(state: s.PlanUnchecked | s.PlanRefused, ask: Ask, hub: Hub) -> Ou
     Returns:
         ``Done``.
     """
-    text = f"Plan check\nPlan check: {VERDICT_TEXT[ask.verdict]}"
+    text = f"Plan check\nPlan check: {VERDICT_TEXT[ask.verdict]}\n\n{ask.text}".rstrip()
     return written(hub, Write(do=Verb.PLAN_CHECK, number=state.pr.number, text=text))
 
 
@@ -280,7 +286,16 @@ def ruling(state: s.RejectedAgain, ask: Ask, hub: Hub) -> Outcome:
     Returns:
         ``Done``.
     """
-    return written(hub, Write(do=Verb.RULING, number=state.pr.number, text=ask.text))
+    text = "\n".join(
+        [
+            f"Opus ruling at head {state.pr.head}.",
+            f"Ruling: {RULING_TEXT[ask.ruling]}",
+            f"Body: {state.subject.body_digest}",
+            "",
+            ask.text,
+        ]
+    )
+    return written(hub, Write(do=Verb.RULING, number=state.pr.number, text=text))
 
 
 def pr_create(state: s.TicketNeedsPr, ask: Ask, hub: Hub) -> Outcome:

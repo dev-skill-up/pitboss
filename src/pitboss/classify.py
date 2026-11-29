@@ -1,8 +1,9 @@
 """The state of a PR: the first rule that holds, over what was read."""
 
 from . import states as s
-from .seen import Light, Seen
-from .thread import Event, RULING, ReviewNote, grounds
+from .lights import Light
+from .seen import Seen
+from .thread import Event, ReviewNote, grounds, ruling_marks, ruling_words
 
 
 def ruled(r: Seen) -> s.PullState | None:
@@ -16,13 +17,34 @@ def ruled(r: Seen) -> s.PullState | None:
     """
     if not r.events:
         return None
-    words = RULING.search(r.texts[-1])
-    said = words.group(1) if words else ""  # noqa: SLD801
+    said = " ".join(x for x in (ruling_words(r.texts[-1]), grounds(r.texts[-1])) if x)
     kinds: dict[Event, s.PullState] = {
-        Event.RULING_STEPS: s.RulingSteps(pr=r.pr, steps=said),
+        Event.RULING_STEPS: steps_state(r, said),
         Event.RULING_OWNER: s.RulingOwner(pr=r.pr, words=said),
     }
     return kinds.get(r.events[-1])
+
+
+def steps_state(r: Seen, said: str) -> s.PullState:
+    """Name the state after a ruling that gives steps.
+
+    The steps are done once the head or the body is not the one the ruling names.
+
+    Args:
+        r: what was read.
+        said: the words of the ruling.
+
+    Returns:
+        ``RulingSteps`` while the PR is as the ruling saw it, else ``Unreviewed``.
+    """
+    head, body = ruling_marks(r.texts[-1])
+    moved = [
+        bool(head) and not r.pr.head.startswith(head),
+        bool(body) and body != r.subject.body_digest,
+    ]
+    if any(moved):
+        return s.Unreviewed(pr=r.pr, subject=r.subject)  # noqa: SLD801
+    return s.RulingSteps(pr=r.pr, steps=said)
 
 
 def planned(r: Seen) -> s.PullState | None:
@@ -61,7 +83,7 @@ def graded(r: Seen, last: ReviewNote) -> s.PullState:
             x.grounds for x in r.reviews if "changes needed" in (x.plan, x.execution)
         ]
         if len(why) >= 2:
-            return s.RejectedAgain(pr=r.pr, reasons=why)
+            return s.RejectedAgain(pr=r.pr, reasons=why, subject=r.subject)
         return s.Rejected(pr=r.pr, reasons=why)
     if last.execution != "approved":
         if last.plan == "approved":

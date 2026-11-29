@@ -54,8 +54,11 @@ def checks(*each: tuple[str, str, str | None]) -> str:
     Returns:
         The slurped text.
     """
-    runs = [{"name": n, "status": s, "conclusion": c} for n, s, c in each]
-    return json.dumps([{"check_runs": runs}])
+    runs = [
+        {"id": i, "name": n, "status": s, "conclusion": c}
+        for i, (n, s, c) in enumerate(each, 1)
+    ]
+    return json.dumps([{"check_runs": runs}])  # noqa: SLD801
 
 
 def files(*names: str) -> str:
@@ -111,16 +114,19 @@ def texts(
         thread: its trusted comments.
         run: its check runs.
         changed: its files.
-        **over: fields of the PR to replace.
+        **over: fields of the PR to replace; ``checks`` and ``statuses`` are the
+            text of those answers.
 
     Returns:
         The texts.
     """
+    extra = {k: str(over.pop(k)) for k in ("statuses", "checks") if k in over}
     return parse.Texts(
         pull=pull(**over),
         comments=comments(*thread),
-        checks=checks(*run),
+        checks=extra.get("checks", checks(*run)),
         files=files(*changed),
+        statuses=extra.get("statuses", "[]"),
     )
 
 

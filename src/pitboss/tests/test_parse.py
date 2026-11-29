@@ -110,7 +110,7 @@ class TestHeld(unittest.TestCase):
         found = world.state(
             thread=[world.review(), "Opus ruling\nRuling: do these steps first"]
         )
-        assert_that(found, instance_of(s.RulingSteps))
+        assert_that(found, instance_of(s.RulingSteps))  # noqa: SLD801
 
 
 class TestGated(unittest.TestCase):
@@ -163,7 +163,7 @@ class TestGated(unittest.TestCase):
 
     def test_unreviewed(self) -> None:
         """Unreviewed."""
-        found = world.state(thread=[world.PLAN_OK])
+        found = world.state(thread=[world.PLAN_OK])  # noqa: SLD801
         assert isinstance(found, s.Unreviewed)
         assert_that(found.subject.plan_digest, equal_to(world.PLAN))
 
@@ -174,12 +174,12 @@ class TestGated(unittest.TestCase):
         )  # noqa: SLD801
         assert_that(found, instance_of(s.Unreviewed))  # noqa: SLD801
 
-    def test_abbreviated_head(self) -> None:
+    def test_abbreviated_head(self) -> None:  # noqa: SLD801
         """Abbreviated head."""
         found = world.state(  # noqa: SLD801
             thread=[world.PLAN_OK, world.review(head="aaaaaaa")]
         )  # noqa: SLD801
-        assert_that(found, instance_of(s.Mergeable))
+        assert_that(found, instance_of(s.Mergeable))  # noqa: SLD801
 
 
 class TestGraded(unittest.TestCase):

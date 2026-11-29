@@ -10,6 +10,7 @@ from collections.abc import Sequence
 
 from .kinds import Action as Action  # noqa: F401
 from .kinds import Grade as Grade  # noqa: F401
+from .kinds import Ruling as Ruling  # noqa: F401
 from .kinds import Source as Source
 from .kinds import Verdict as Verdict  # noqa: F401
 
@@ -209,10 +210,12 @@ class RejectedAgain:  # noqa: SLD801
     Attributes:
         pr: the PR.
         reasons: what each rejecting review says.
+        subject: what a ruling records.
     """
 
     pr: Handle
     reasons: Sequence[str]
+    subject: Subject
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)

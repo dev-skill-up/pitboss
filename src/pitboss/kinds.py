@@ -14,6 +14,7 @@ class Source(enum.Enum):
         FILES: the files a PR changes.
         ISSUE: a ticket.
         RUNS: the workflow runs of a head.
+        STATUSES: the commit statuses of a head.
     """
 
     LIST = enum.auto()
@@ -23,6 +24,7 @@ class Source(enum.Enum):
     FILES = enum.auto()
     ISSUE = enum.auto()
     RUNS = enum.auto()
+    STATUSES = enum.auto()
 
 
 class Action(enum.Enum):
@@ -77,3 +79,15 @@ class Verdict(enum.Enum):
 
     OK = enum.auto()
     REFUSED = enum.auto()
+
+
+class Ruling(enum.Enum):
+    """What a ruling says.
+
+    Attributes:
+        STEPS: the worker does the steps.
+        ESCALATE: the owner decides.
+    """
+
+    STEPS = enum.auto()
+    ESCALATE = enum.auto()
