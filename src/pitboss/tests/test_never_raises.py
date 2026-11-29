@@ -1,0 +1,268 @@
+"""Whatever GitHub answers, the parser gives a state; it never raises."""
+
+import copy
+import dataclasses
+import json
+import unittest
+from collections.abc import Iterator, Sequence
+
+from hamcrest import assert_that, empty
+
+from pitboss import actions, cli, hub, parse
+from pitboss import states as s
+from pitboss.handles import Input
+
+from . import world
+
+JUNK: Sequence[object] = (
+    None,
+    1,
+    -1,
+    1.5,
+    True,
+    "x",
+    "",
+    [],
+    {},
+    [None],
+    [[]],
+    {"a": 1},
+    10**30,
+)
+RAW = ("", "x", "null", "[]", "{}", "[1]", '"x"', "[null]", "[[1]]", '[{"a":1}]')
+URL = "https://github.com/o/r/actions/runs/77/job/88"
+WHEN = "2026-11-29T20:10:00Z"
+RED = {"id": 1, "name": "cf", "status": "completed", "conclusion": "failure"}
+RED |= {"started_at": WHEN, "completed_at": WHEN, "details_url": URL}
+CHECKS = json.dumps([{"check_runs": [RED]}])
+GATE = {"id": 1, "context": "adversarial-review", "state": "pending"}
+GATE |= {"description": "d", "updated_at": WHEN}
+STATUSES = json.dumps([{"statuses": [GATE]}])
+RULES = json.dumps([[{"type": "merge_queue", "ruleset_id": 1}]])
+TREE = json.dumps([{"tree": [{"path": "a/b.txt"}]}])
+NOTES = json.dumps([[{"message": "a/b.txt is wrong"}]])  # noqa: SLD801
+COMMITS = json.dumps([{"commit": {"committer": {"date": WHEN}}}])
+TICKET = '[{"body": "t", "state": "open"}]'
+LEARNED = Input(
+    check="cf", repo="o/x", commits=COMMITS, tree=TREE, own="[]", notes=NOTES
+)
+
+
+def places(value: object, path: Sequence[object] = ()) -> Iterator[Sequence[object]]:
+    """Walk every place of a decoded answer.
+
+    Args:
+        value: the answer.
+        path: where ``value`` is.
+
+    Yields:
+        The path of each place.
+    """
+    yield path
+    children = (
+        value.items()
+        if isinstance(value, dict)
+        else enumerate(value) if isinstance(value, list) else ()
+    )
+    for key, child in children:
+        yield from places(child, (*path, key))
+
+
+def put(value: object, path: Sequence[object], junk: object) -> object:
+    """Replace one place of a decoded answer.
+
+    Args:
+        value: the answer.
+        path: the place.
+        junk: what to put there.
+
+    Returns:
+        A copy with the place replaced.
+    """
+    copied = copy.deepcopy(value)
+    if not path:
+        return junk
+    holder = copied
+    for key in path[:-1]:
+        holder = holder[key]  # type: ignore[index]
+    holder[path[-1]] = junk  # type: ignore[index]
+    return copied
+
+
+def known(found: object) -> bool:
+    """Say whether a value is a state.
+
+    Args:
+        found: what the parser gave.
+
+    Returns:
+        Whether it is.
+    """
+    return isinstance(found, (*s.PullState.__args__, s.Unparseable))
+
+
+def base() -> parse.Texts:
+    """Texts that read as a failed check with a branch of another repository.
+
+    Returns:
+        The texts.
+    """
+    texts = world.texts(
+        checks=CHECKS, statuses=STATUSES, rules=RULES, auto_merge={"x": 1}
+    )
+    ticket = (s.Ref(repo="o/r", number=7), TICKET)  # noqa: SLD801
+    return dataclasses.replace(
+        texts,
+        learned=[LEARNED],
+        tickets=[ticket],
+        blockers=[(s.Ref(repo="o/r", number=9), TICKET)],  # noqa: SLD801
+    )
+
+
+def swapped(texts: parse.Texts, name: str, value: str) -> parse.Texts:
+    """Replace one answer of the texts.
+
+    Args:
+        texts: what was read.
+        name: the answer.
+        value: what it says instead.
+
+    Returns:
+        The texts.
+    """
+    return dataclasses.replace(texts, **{name: value})  # type: ignore[arg-type]
+
+
+def misread(cases: Iterator[tuple[str, parse.Texts]]) -> Sequence[str]:
+    """Run the parser over texts and name each that raised or gave no state.
+
+    Args:
+        cases: a label and the texts.
+
+    Returns:
+        The labels that failed.
+    """
+    return [label for label, texts in cases if not known(parse.pull(texts, "o/r", 3))]
+
+
+def damaged() -> Iterator[tuple[str, parse.Texts]]:
+    """Make texts with one answer replaced by junk, at every place of every answer.
+
+    Yields:
+        A label and the texts.
+    """
+    start = base()
+    for name in ("pull", "comments", "checks", "files", "statuses", "rules"):
+        for raw in RAW:
+            yield f"{name} {raw!r}", swapped(start, name, raw)
+        value = json.loads(getattr(start, name))
+        for path in places(value):
+            for junk in JUNK:
+                text = json.dumps(put(value, path, junk))
+                yield f"{name} {path} {junk!r}", swapped(start, name, text)
+
+
+def damaged_inputs() -> Iterator[tuple[str, parse.Texts]]:
+    """Make texts with the edge's other answers replaced by junk.
+
+    Yields:
+        A label and the texts.
+    """
+    start = base()
+    for raw in (*RAW, '[{"commit": 1}]', '[{"commit": {"committer": 1}}]'):
+        for field in ("commits", "tree", "own", "notes"):
+            learned = dataclasses.replace(LEARNED, **{field: raw})
+            yield f"learned {field} {raw!r}", dataclasses.replace(
+                start, learned=[learned]
+            )
+        ref = s.Ref(repo="o/r", number=7)
+        yield f"tickets {raw!r}", dataclasses.replace(  # noqa: SLD801
+            start, tickets=[(ref, raw)]
+        )  # noqa: SLD801
+        yield f"blockers {raw!r}", dataclasses.replace(  # noqa: SLD801
+            start, blockers=[(ref, raw)]
+        )  # noqa: SLD801
+
+
+class TestParserNeverRaises(unittest.TestCase):
+    """Every reader."""
+
+    def test_every_place_of_every_answer(self) -> None:
+        """Junk at any place of an answer is a state."""
+        assert_that(misread(damaged()), empty())
+
+    def test_every_answer_the_edge_adds(self) -> None:
+        """Junk in what the edge read of other repositories is a state."""
+        assert_that(misread(damaged_inputs()), empty())
+
+
+GOOD = {
+    "pulls/3": world.pull(),
+    "issues/3/comments": world.comments("x"),
+    "check-runs": CHECKS,
+    "pulls/3/files": world.files("a"),
+    "actions/runs/77": json.dumps(
+        [{"path": ".github/workflows/cf.yml", "head_sha": "s"}]
+    ),
+}
+
+
+def good(path: str) -> str:
+    """Answer one read well.
+
+    Args:
+        path: the REST path.
+
+    Returns:
+        Its answer.
+    """
+    return next((v for k, v in GOOD.items() if k in path), "[]")
+
+
+def answering(key: str, mode: str) -> hub.Runner:
+    """A ``gh`` that answers well, except one read, which fails or answers junk.
+
+    Args:
+        key: the part of the path whose answer is replaced.
+        mode: ``fail`` to exit non-zero, else the text to answer.
+
+    Returns:
+        The runner.
+    """
+
+    def run(args: Sequence[str]) -> str:
+        """Answer one call.
+
+        Args:
+            args: the arguments of ``gh``.
+
+        Returns:
+            The answer.
+
+        Raises:
+            actions.Failure: when this is the read that fails.
+        """
+        path = args[-1]
+        if key in path and mode == "fail":
+            raise actions.Failure(status=1, message="gh: Not Found (HTTP 404)")
+        return mode if key in path else good(path)
+
+    return run
+
+
+OTHER = ("git/trees", "status", "rules/branches", "annotations")
+ODD = ('[{"content": 1}]', '[{"path": 1}]')
+
+
+class TestEdgeNeverRaises(unittest.TestCase):
+    """Every read the edge makes."""
+
+    def test_a_read_that_fails_or_is_junk_is_a_state(self) -> None:
+        """A failed ``gh`` and a junk answer give a state, for every read."""
+        reads = [(k, m) for k in (*GOOD, *OTHER) for m in ("fail", *RAW, *ODD)]
+        bad = [
+            f"{key} {mode!r}"
+            for key, mode in reads
+            if not known(cli.read_pull(answering(key, mode), "o/r", 3, parse.Gates()))
+        ]
+        assert_that(bad, empty())

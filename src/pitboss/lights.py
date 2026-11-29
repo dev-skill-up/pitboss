@@ -2,14 +2,13 @@
 
 import datetime
 import enum
-import re
 from collections.abc import Mapping, Sequence
 
 from . import states as s
 from .bad import Fields
 from .fields import moment, one_of, text_of, text_or_empty, whole
 from .kinds import Form
-from .reading import joined, object_of
+from .reading import joined
 
 STATUS_LIGHTS = {
     "success": "GREEN",
@@ -317,56 +316,13 @@ def e2e_succeeded(checks: str) -> bool:
     )
 
 
-JOB = re.compile(r"/actions/runs/(\d+)/job/(\d+)")
-EPOCH = datetime.datetime.min.replace(tzinfo=datetime.UTC)
-
-
-def changed_at(answer: str) -> datetime.datetime:
-    """Read when the newest commit of an answer was made.
+def red_runs(checks: str) -> Sequence[Fields]:
+    """Read the newest run of each check that failed.
 
     Args:
-        answer: the commits of a branch, or one commit.
+        checks: the check runs.
 
     Returns:
-        The newest committer date.
+        The runs.
     """
-    dates = [
-        moment(
-            s.Source.COMMITS,
-            object_of(
-                s.Source.COMMITS,
-                "committer",
-                object_of(s.Source.COMMITS, "commit", c.get("commit")).get("committer"),
-            ),
-            "date",
-        )
-        for c in joined(s.Source.COMMITS, answer)
-    ]
-    return max(dates, default=EPOCH)
-
-
-def moved_jobs(checks: str, inputs: Sequence[tuple[str, str]]) -> Sequence[s.Job]:
-    """Name the failed jobs that started before an input they read changed.
-
-    Args:
-        checks: the check runs of the head.
-        inputs: the name of a check and the newest commits of an input it reads.
-
-    Returns:
-        Each such job, with its number from the run's address; a run with no job
-        address cannot be run again by itself and is not one.
-    """
-    moved: dict[str, datetime.datetime] = {}
-    for name, answer in inputs:
-        moved[name] = max(moved.get(name, EPOCH), changed_at(answer))
-    out: list[s.Job] = []
-    for row in newest_checks(checks):
-        name = named_by(s.Source.CHECKS, row, "name")
-        found = JOB.search(text_or_empty(s.Source.CHECKS, row, "details_url"))
-        if (
-            found
-            and check_light(row) is Light.RED
-            and moment(s.Source.CHECKS, row, "started_at") < moved.get(name, EPOCH)
-        ):
-            out.append(s.Job(name=name, id=int(found.group(2))))
-    return out
+    return [c for c in newest_checks(checks) if check_light(c) is Light.RED]

@@ -1,8 +1,11 @@
 """What the parser reads of a PR answer before the rest of it is asked for."""
 
+import re
+from collections.abc import Sequence
+
 from . import states as s
 from .bad import Bad, Fields
-from .fields import text_of
+from .fields import text_of, text_or_empty
 from .reading import joined, object_of, one
 
 
@@ -80,3 +83,38 @@ def base_of(text: str) -> str:
         The branch, empty when it cannot be read.
     """
     return ref_field(text, "base", "ref")
+
+
+CLOSES = re.compile(r"\b(?:fixes|closes|resolves) ([\w.-]+/[\w.-]+)?#(\d+)", re.I)
+
+
+def refs(body: str, repo: str) -> Sequence[s.Ref]:
+    """Read the tickets a body says it fixes.
+
+    Args:
+        body: the PR body.
+        repo: ``owner/name`` of the PR, for a bare ``#N``.
+
+    Returns:
+        Each ticket once, in the order of its address.
+    """
+    found = {(slug or repo, int(n)) for slug, n in CLOSES.findall(body)}
+    return [s.Ref(repo=r, number=n) for r, n in sorted(found)]  # noqa: SLD801
+
+
+def refs_of(text: str, repo: str) -> Sequence[s.Ref]:
+    """Read the tickets a PR answer says it fixes, for the caller to read them.
+
+    Args:
+        text: the answer.
+        repo: ``owner/name``.
+
+    Returns:
+        The tickets, none when the answer cannot be read (``pull`` then says why).
+    """
+    try:
+        return refs(
+            text_or_empty(s.Source.PULL, one(s.Source.PULL, text), "body"), repo
+        )
+    except Bad:
+        return []

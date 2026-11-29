@@ -45,6 +45,26 @@ def brief_stale(state: s.PullState) -> str:
             gate_says = gate or "no gate"
             return f"PR #{pr.number}: update {pr.branch} from its base; {gate_says}"
         case _:
+            return brief_crossed(state)
+
+
+def brief_crossed(state: s.PullState) -> str:
+    """Say what to do about a PR whose check fails on a file of another repository.
+
+    Args:
+        state: the state.
+
+    Returns:
+        One line.
+    """
+    match state:
+        case s.CrossRepo(pr=pr, causes=causes):
+            why = "; ".join(
+                f"{c.check} fails on {c.path} of {c.repo}: {c.message}" for c in causes
+            )
+            how = "fix it in the other repository, then run the check again"
+            return f"PR #{pr.number}: {how}: {why}"
+        case _:
             return brief_check(state)
 
 

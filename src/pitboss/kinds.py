@@ -19,6 +19,8 @@ class Source(enum.Enum):
         RULES: the rules that apply to a branch.
         WORKFLOW: a workflow file.
         COMMITS: a commit of a branch.
+        TREE: the files of a branch.
+        ANNOTATIONS: what a check run says of the lines that failed.
     """
 
     LIST = enum.auto()
@@ -32,6 +34,8 @@ class Source(enum.Enum):
     RULES = enum.auto()
     WORKFLOW = enum.auto()
     COMMITS = enum.auto()
+    TREE = enum.auto()
+    ANNOTATIONS = enum.auto()
 
 
 class Action(enum.Enum):
