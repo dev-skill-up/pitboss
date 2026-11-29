@@ -37,7 +37,7 @@ def then_do(do: Verb, *then: type) -> Rule:
 
 
 WORKED = (s.Conflict, s.CheckRed, s.PlanUnchecked, s.Unreviewed)
-REVIEWED = (s.Rejected, s.DraftApproved, s.DraftNeedsE2E, s.Mergeable)
+REVIEWED = (s.Rejected, s.DraftApproved, s.DraftNeedsE2E, s.Mergeable, s.Queueable)
 
 RULES: Mapping[type, Rule] = {
     s.Blocked: then_do(Verb.REPORT, s.Blocked),
@@ -53,7 +53,7 @@ RULES: Mapping[type, Rule] = {
     s.ReviewRefused: then_do(  # noqa: SLD801
         Verb.REVIEW, s.RejectedAgain, s.ChecksPending, *REVIEWED
     ),
-    s.Ungated: then_do(Verb.REVIEW, s.ChecksPending, s.Mergeable, s.Held),
+    s.Ungated: then_do(Verb.REVIEW, s.ChecksPending, s.Mergeable, s.Queueable, s.Held),
     s.RulingSteps: then_do(Verb.PUSH, *WORKED),
     s.RulingOwner: then_do(Verb.REPORT, s.RulingOwner),
     s.NoSections: then_do(Verb.PUSH, s.NoSections, *WORKED),
@@ -75,9 +75,12 @@ RULES: Mapping[type, Rule] = {
     s.Rejected: then_do(Verb.PUSH, *WORKED),
     s.RejectedAgain: then_do(Verb.RULING, s.RulingSteps, s.RulingOwner),
     s.DraftNeedsE2E: then_do(Verb.DISPATCH, s.DraftApproved, s.DraftNeedsE2E),
-    s.DraftApproved: then_do(Verb.UNDRAFT, s.ChecksPending, s.Mergeable),
-    s.ChecksPending: then_do(Verb.REPORT, s.ChecksPending, s.CheckRed, s.Mergeable),
+    s.DraftApproved: then_do(Verb.UNDRAFT, s.ChecksPending, s.Mergeable, s.Queueable),
+    s.ChecksPending: then_do(
+        Verb.REPORT, s.ChecksPending, s.CheckRed, s.Mergeable, s.Queueable
+    ),
     s.Mergeable: then_do(Verb.MERGE),
+    s.Queueable: then_do(Verb.ENQUEUE),
     s.Held: then_do(Verb.REPORT, s.Held),
     s.TicketClosed: then_do(Verb.REPORT, s.TicketClosed),
     s.TicketNeedsPr: then_do(Verb.PR_CREATE, s.TicketHasPr),

@@ -11,6 +11,7 @@ from .fields import one_of, text_of, text_or_empty, truth, whole
 from .reading import items, joined, object_of, one
 from .blocking import still_open
 from .lights import Light, e2e_succeeded, forms_of, lights_of, refused_by
+from .pulls import ready_of
 from .thread import Event, ReviewNote, thread
 
 MERGEABLE = {
@@ -144,7 +145,8 @@ class Seen:
         refusal: what the lint said of the newest review comment, empty when it
             refused none.
         blocked: the open items it waits for.
-        merge: how its base branch takes it.
+        ready: the state it is in once approved and green: a plain merge, or a
+            queue when its base branch requires one.
     """
 
     pr: s.Handle
@@ -156,7 +158,7 @@ class Seen:
     flags: Flags
     refusal: str
     blocked: Sequence[s.Ref]
-    merge: s.Merge
+    ready: s.Mergeable | s.Queueable
 
 
 def handle_of(pull: Fields, body: str, repo: str) -> s.Handle:
@@ -309,8 +311,9 @@ def look(texts: Texts, repo: str, gates: Gates) -> Seen:
     body = text_or_empty(s.Source.PULL, pull, "body")
     events, said, reviews = thread(joined(s.Source.COMMENTS, texts.comments))
     digests = plan_digests(body)
+    handle = handle_of(pull, body, repo)
     return Seen(
-        pr=handle_of(pull, body, repo),
+        pr=handle,
         subject=subject_of(body, digests, texts.tickets, written_forms(texts, pull)),
         events=events,
         texts=said,
@@ -319,64 +322,8 @@ def look(texts: Texts, repo: str, gates: Gates) -> Seen:
         flags=flags_of(texts, pull, body, gates),
         refusal=refused_by(texts.statuses),
         blocked=still_open(texts.blockers),
-        merge=merge_of(texts.rules),
+        ready=ready_of(handle, repo, texts.rules),
     )
-
-
-def ref_field(text: str, ref: str, field: str) -> str:
-    """Read one field of the head or the base of a PR answer.
-
-    Args:
-        text: the answer.
-        ref: ``head`` or ``base``.
-        field: the field of that object.
-
-    Returns:
-        The text, empty when it cannot be read (``pull`` then says why).
-    """
-    try:
-        data = one(s.Source.PULL, text)
-        side = object_of(s.Source.PULL, ref, data.get(ref))
-        return text_of(s.Source.PULL, side, field)
-    except Bad:
-        return ""
-
-
-def head_of(text: str) -> str:
-    """Read the head sha of a PR answer, for the caller to ask for its checks.
-
-    Args:
-        text: the answer.
-
-    Returns:
-        The sha, empty when it cannot be read.
-    """
-    return ref_field(text, "head", "sha")
-
-
-def merge_of(rules: str) -> s.Merge:
-    """Read how the base branch takes a PR.
-
-    Args:
-        rules: the rules of the branch, every page.
-
-    Returns:
-        ``QUEUE`` when a rule is the merge queue, else ``DIRECT``.
-    """
-    found = {text_of(s.Source.RULES, r, "type") for r in joined(s.Source.RULES, rules)}
-    return s.Merge.QUEUE if "merge_queue" in found else s.Merge.DIRECT
-
-
-def base_of(text: str) -> str:
-    """Read the base branch of a PR answer, for the caller to ask for its rules.
-
-    Args:
-        text: the answer.
-
-    Returns:
-        The branch, empty when it cannot be read.
-    """
-    return ref_field(text, "base", "ref")
 
 
 def refs_of(text: str, repo: str) -> Sequence[s.Ref]:
