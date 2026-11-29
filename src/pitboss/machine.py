@@ -86,6 +86,7 @@ RULES: Mapping[type, Rule] = {
     s.Queued: then_do(Verb.REPORT, s.Queued),
     s.Held: then_do(Verb.REPORT, s.Held),
     s.TicketClosed: then_do(Verb.REPORT, s.TicketClosed),
+    s.Unprioritized: then_do(Verb.REPORT, s.Unprioritized),
     s.TicketNeedsPr: then_do(Verb.PR_CREATE, s.TicketHasPr),
     s.TicketHasPr: then_do(Verb.REPORT, s.TicketHasPr),
     s.Unparseable: then_do(Verb.REPORT, s.Unparseable),

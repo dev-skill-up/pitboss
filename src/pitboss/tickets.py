@@ -5,12 +5,13 @@ from collections.abc import Mapping, Sequence
 
 from . import states as s
 from .refusal import unparseable
+from .ticketed import LABELS
 from .bad import Bad, Fields
 from .fields import one_of, text_of, text_or_empty, whole
 from .reading import items, joined, one
 
 STATES = {"open", "closed"}
-PRIORITIES = {label: p for p, label in s.LABELS.items()}
+PRIORITIES = {label: p for p, label in LABELS.items()}
 HEADING = "## Done when"
 MARKER = re.compile(r"(?:[-*]|\d+\.)\s+")
 EVIDENCE = re.compile(r"(?P<claim>.+?) \(evidence: `(?P<evidence>.+)`\)")
@@ -55,30 +56,46 @@ def ticket(
     if state == "closed":
         return s.TicketClosed(number=n)
     if fixed is None:
-        return s.TicketNeedsPr(number=n, form=form_of(data))
+        return unfixed(data, n)
     return s.TicketHasPr(number=n, pull=fixed)
 
 
-def priority_of(data: Mapping[str, object]) -> s.Priority:
+def unfixed(data: Mapping[str, object], n: int) -> s.TicketState:
+    """Read an open ticket that no PR fixes.
+
+    Args:
+        data: the issue.
+        n: its number.
+
+    Returns:
+        ``Unprioritized`` when it has no priority label, else ``TicketNeedsPr``.
+    """
+    priority = priority_of(data)
+    if priority is None:
+        return s.Unprioritized(number=n)
+    return s.TicketNeedsPr(number=n, form=form_of(data, priority))
+
+
+def priority_of(data: Mapping[str, object]) -> s.Priority | None:
     """Read the priority label of a ticket.
 
     Args:
         data: the issue.
 
     Returns:
-        The one priority label it carries.
+        The one priority label it carries, none when it carries none.
 
     Raises:
-        Bad: when it carries none or more than one.
+        Bad: when it carries more than one.
     """
     named = {
         text_of(s.Source.ISSUE, row, "name")  # noqa: SLD801
         for row in items(s.Source.ISSUE, "labels", data.get("labels"))
     }
     found = sorted(named & PRIORITIES.keys())
-    if len(found) != 1:
+    if len(found) > 1:
         raise Bad(s.Source.ISSUE, "labels", ",".join(sorted(named)))
-    return PRIORITIES[found[0]]
+    return PRIORITIES[found[0]] if found else None
 
 
 def claim_of(line: str) -> s.Claim:
@@ -121,11 +138,12 @@ def body_of(text: str) -> tuple[str, Sequence[s.Claim]]:
     return "\n".join(lines[:at]).strip(), [claim_of(x) for x in section if x.strip()]
 
 
-def form_of(data: Mapping[str, object]) -> s.TicketForm:
+def form_of(data: Mapping[str, object], priority: s.Priority) -> s.TicketForm:
     """Read what an open ticket says of itself.
 
     Args:
         data: the issue.
+        priority: the one it carries.
 
     Returns:
         Its title, priority, text and claims.
@@ -133,7 +151,7 @@ def form_of(data: Mapping[str, object]) -> s.TicketForm:
     text, claims = body_of(text_or_empty(s.Source.ISSUE, data, "body"))  # noqa: SLD801
     return s.TicketForm(
         title=text_or_empty(s.Source.ISSUE, data, "title"),  # noqa: SLD801
-        priority=priority_of(data),
+        priority=priority,
         body=text,
         done_when=claims,
     )

@@ -1,4 +1,4 @@
-"""The states of a ticket."""
+"""The states of a ticket, and what a ticket says of itself."""
 
 import dataclasses
 import enum
@@ -60,8 +60,21 @@ class TicketForm:
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
-class TicketClosed:
+class TicketClosed:  # noqa: SLD801
     """The ticket is closed.
+
+    Attributes:
+        number: the ticket.
+    """
+
+    number: int
+
+
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
+class Unprioritized:  # noqa: SLD801
+    """The ticket is open, no PR fixes it, and it carries no priority label.
+
+    Only the owner sets a priority, so nothing is done about it.
 
     Attributes:
         number: the ticket.

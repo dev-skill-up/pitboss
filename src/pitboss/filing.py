@@ -1,6 +1,7 @@
 """Filing a ticket: the form is composed here and read back by ``tickets``."""
 
 from . import composed
+from .ticketed import LABELS
 from . import states as s
 from .actions import Hub, Outcome, Write, written
 from .states import Action as Verb
@@ -20,6 +21,6 @@ def file_ticket(form: s.TicketForm, hub: Hub) -> Outcome:
         do=Verb.FILE_TICKET,
         text=form.title,
         body=composed.ticket_body(form),
-        label=s.LABELS[form.priority],
+        label=LABELS[form.priority],
     )
     return written(hub, w)

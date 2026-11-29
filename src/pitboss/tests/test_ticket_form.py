@@ -1,12 +1,11 @@
 """A ticket filed with a form is read back as the same form (keyword: ticket-form)."""
 
-import json
 import unittest
 from collections.abc import Sequence
 
 from hamcrest import assert_that, equal_to, instance_of
 
-from pitboss import actions, cli, filing, hub, tickets
+from pitboss import actions, cli, filing, hub
 from pitboss import states as s
 from pitboss.states import Action as Verb
 
@@ -34,38 +33,6 @@ FORMS = [
 ]
 
 
-def as_issue(w: actions.Write, **over: object) -> str:
-    """The issue GitHub gives back for what was written.
-
-    Args:
-        w: the write that filed it.
-        **over: fields to replace.
-
-    Returns:
-        The answer of the issues list.
-    """
-    issue = {
-        "number": 5,
-        "state": "open",
-        "title": w.text,
-        "body": w.body,
-        "labels": [{"name": w.label}],
-    }
-    return json.dumps([[{**issue, **over}]])
-
-
-def read_back(text: str) -> s.TicketState | s.Unparseable:
-    """Read an issues answer as the parser does.
-
-    Args:
-        text: the answer.
-
-    Returns:
-        The state of its one ticket.
-    """
-    return tickets.ticket_states(text, "o/r", [])[0]
-
-
 class TestRoundTrip(unittest.TestCase):
     """Compose, file, read."""
 
@@ -74,7 +41,7 @@ class TestRoundTrip(unittest.TestCase):
         for form in FORMS:
             edge = Spy()
             filing.file_ticket(form, edge)
-            found = read_back(as_issue(edge.recorded[0]))
+            found = world.read_back(world.as_issue(edge.recorded[0]))
             assert_that(found, equal_to(s.TicketNeedsPr(number=5, form=form)))
 
     def test_the_command_line_files_the_same_form(self) -> None:
@@ -102,7 +69,8 @@ class TestRoundTrip(unittest.TestCase):
             done_when=[s.Claim(claim="it holds", evidence="pytest -q")],
         )
         assert_that(
-            read_back(as_issue(write)), equal_to(s.TicketNeedsPr(number=5, form=form))
+            world.read_back(world.as_issue(write)),
+            equal_to(s.TicketNeedsPr(number=5, form=form)),
         )
 
     def test_the_route_sends_title_body_and_label(self) -> None:
@@ -127,18 +95,10 @@ class TestUnreadable(unittest.TestCase):
         """
         edge = Spy()
         filing.file_ticket(FORMS[1], edge)
-        found = read_back(as_issue(edge.recorded[0], **over))
+        found = world.read_back(world.as_issue(edge.recorded[0], **over))
         assert_that(found, instance_of(s.Unparseable))
         assert isinstance(found, s.Unparseable)
         return found
-
-    def test_no_priority_label(self) -> None:
-        """A ticket without a priority is not a state."""
-        found = self.unparseable(labels=[{"name": "bug"}])
-        assert_that(
-            (found.source, found.field),
-            equal_to((s.Source.ISSUE, "labels")),  # noqa: SLD801
-        )  # noqa: SLD801
 
     def test_two_priority_labels(self) -> None:
         """A ticket with two priorities is not a state."""
@@ -149,8 +109,8 @@ class TestUnreadable(unittest.TestCase):
         """A line of the Done-when with no evidence command is a claim with none."""
         body = "Text\n\n## Done when\n\n"
         body += "* it works\n1. it holds (evidence: `x`)\n- and so\n"
-        found = read_back(
-            as_issue(
+        found = world.read_back(
+            world.as_issue(
                 actions.Write(do=Verb.FILE_TICKET, label="p1"),  # noqa: SLD801
                 body=body + "\n---\n_Generated_\n",
             )
@@ -163,8 +123,8 @@ class TestUnreadable(unittest.TestCase):
 
     def test_a_null_body_has_no_text_and_no_claims(self) -> None:
         """GitHub gives null for an empty body."""
-        found = read_back(
-            as_issue(
+        found = world.read_back(
+            world.as_issue(
                 actions.Write(do=Verb.FILE_TICKET, label="p2"),  # noqa: SLD801
                 body=None,  # noqa: SLD801
             )  # noqa: SLD801
@@ -178,6 +138,6 @@ class TestUnreadable(unittest.TestCase):
 
     def test_a_closed_ticket_needs_no_form(self) -> None:
         """Only an open ticket's form is read."""
-        write = actions.Write(do=Verb.FILE_TICKET)
-        found = read_back(as_issue(write, state="closed", labels=[]))
+        write = actions.Write(do=Verb.FILE_TICKET)  # noqa: SLD801
+        found = world.read_back(world.as_issue(write, state="closed", labels=[]))
         assert_that(found, equal_to(s.TicketClosed(number=5)))

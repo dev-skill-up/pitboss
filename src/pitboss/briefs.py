@@ -202,6 +202,28 @@ def brief_merge(state: s.PullState) -> str:
             return f"PR #{state.pr.number}: merge it"
 
 
+def brief_ticket(state: s.PullState | s.TicketState) -> str:
+    """Say what to do about a ticket.
+
+    Args:
+        state: the state.
+
+    Returns:
+        One line.
+    """
+    match state:
+        case s.TicketClosed(number=number):
+            return f"ticket #{number}: closed"
+        case s.Unprioritized(number=number):
+            return f"ticket #{number}: no priority label; only the owner sets it, skip"
+        case s.TicketNeedsPr(number=number, form=form):
+            return f"ticket #{number}: open a PR for {form.title}"
+        case s.TicketHasPr(number=number, pull=pull):
+            return f"ticket #{number}: wait for PR #{pull}"
+        case _:
+            return brief_pull(state)
+
+
 def brief(state: s.State) -> str:
     """Say what to do about a state.
 
@@ -212,16 +234,10 @@ def brief(state: s.State) -> str:
         One line: the instruction, with what the state carries.
     """
     match state:
-        case s.TicketClosed(number=number):
-            return f"ticket #{number}: closed"
-        case s.TicketNeedsPr(number=number, form=form):
-            return f"ticket #{number}: open a PR for {form.title}"
-        case s.TicketHasPr(number=number, pull=pull):
-            return f"ticket #{number}: wait for PR #{pull}"
         case s.Unparseable(number=number, source=source, field=field, value=value):
             return (
                 f"#{number}: fix the parsing issue: {source.name} "
                 f"field {field} held {value}"
             )
         case _:
-            return brief_pull(state)
+            return brief_ticket(state)
