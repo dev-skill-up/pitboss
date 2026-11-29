@@ -3,7 +3,7 @@
 from . import states as s
 
 
-def brief(state: s.State) -> str:
+def brief_pull(state: s.PullState) -> str:
     """Say what to do about a state.
 
     Args:
@@ -27,6 +27,20 @@ def brief(state: s.State) -> str:
             return f"PR #{pr.number}: check the Plan"
         case s.PlanRefused(pr=pr, grounds=grounds):
             return f"PR #{pr.number}: the plan check refused the Plan: {grounds}"
+        case _:
+            return brief_review(state)
+
+
+def brief_review(state: s.PullState) -> str:
+    """Say what to do about a PR that waits for a review or a worker.
+
+    Args:
+        state: the state.
+
+    Returns:
+        One line.
+    """
+    match state:
         case s.Unreviewed(pr=pr):
             return f"PR #{pr.number}: review head {pr.head}"
         case s.PlanEdited(pr=pr, pinned=pinned):
@@ -37,6 +51,20 @@ def brief(state: s.State) -> str:
             return f"PR #{pr.number}: answer the review: {reasons}"
         case s.RejectedAgain(pr=pr, reasons=reasons):
             return f"PR #{pr.number}: rejected twice, rule on: {reasons}"
+        case _:
+            return brief_wait(state)
+
+
+def brief_wait(state: s.PullState) -> str:
+    """Say what to do about a PR that is approved.
+
+    Args:
+        state: the state.
+
+    Returns:
+        One line.
+    """
+    match state:
         case s.DraftNeedsE2E(pr=pr):
             return f"PR #{pr.number}: run the e2e checks"
         case s.DraftApproved(pr=pr):
@@ -45,16 +73,30 @@ def brief(state: s.State) -> str:
             return f"PR #{pr.number}: wait for the checks {', '.join(pending)}"
         case s.Held(pr=pr, waiting=waiting, why=why):
             return f"PR #{pr.number}: {waiting} is held by {why}"
-        case s.Mergeable(pr=pr):
-            return f"PR #{pr.number}: merge it"
+        case _:
+            return f"PR #{state.pr.number}: merge it"
+
+
+def brief(state: s.State) -> str:
+    """Say what to do about a state.
+
+    Args:
+        state: the state.
+
+    Returns:
+        One line: the instruction, with what the state carries.
+    """
+    match state:
         case s.TicketClosed(number=number):
             return f"ticket #{number}: closed"
         case s.TicketNeedsPr(number=number, title=title):
             return f"ticket #{number}: open a PR for {title}"
         case s.TicketHasPr(number=number, pull=pull):
             return f"ticket #{number}: wait for PR #{pull}"
-        case _:
+        case s.Unparseable(number=number, source=source, field=field, value=value):
             return (
-                f"#{state.number}: fix the parsing issue: {state.source.name} "
-                f"field {state.field} held {state.value}"
+                f"#{number}: fix the parsing issue: {source.name} "
+                f"field {field} held {value}"
             )
+        case _:
+            return brief_pull(state)

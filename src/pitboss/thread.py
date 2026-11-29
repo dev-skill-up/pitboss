@@ -6,7 +6,8 @@ import re
 from collections.abc import Sequence
 
 from . import states as s
-from .reading import Bad, Fields, one_of, text_of, text_or_empty
+from .reading import Bad, Fields
+from .fields import one_of, text_of, text_or_empty
 
 GRADES = {"approved", "changes needed"}
 
@@ -85,8 +86,6 @@ def grade_line(text: str, label: str) -> str | None:
     Returns:
         The grade, None with no such line.
 
-    Raises:
-        Bad: when the grade is not one.
     """
     found = re.search(rf"^{label}: (.*?)\s*$", text, re.M)
     if found is None:
@@ -178,6 +177,29 @@ def plan_check(text: str) -> Event:
     return kinds[said]
 
 
+def comment_form(each: Fields) -> tuple[str, str] | None:
+    """Pick the trusted comments that are one of the forms.
+
+    Args:
+        each: an issue comment.
+
+    Returns:
+        The form's name and the comment text, None for any other comment.
+    """
+    trust = one_of(
+        s.Source.COMMENTS,
+        "author_association",
+        text_of(s.Source.COMMENTS, each, "author_association"),
+        ASSOCIATIONS,
+    )
+    body = text_or_empty(s.Source.COMMENTS, each, "body")
+    names = [n for n in FORMS if body.startswith(n)]
+    return (names[0], body) if trust in TRUSTED and names else None
+
+
+FORMS = {"Independent review": None, "Opus ruling": ruling, "Plan check": plan_check}
+
+
 def thread(
     comments: Sequence[Fields],
 ) -> tuple[Sequence[Event], Sequence[str], Sequence[ReviewNote]]:
@@ -189,27 +211,10 @@ def thread(
     Returns:
         The events in order, what each says, and the reviews in order.
     """
-    events: list[Event] = []
-    texts: list[str] = []
-    reviews: list[ReviewNote] = []
-    forms = {
-        "Independent review": None,
-        "Opus ruling": ruling,
-        "Plan check": plan_check,
-    }
-    for each in comments:
-        trust = one_of(
-            s.Source.COMMENTS,
-            "author_association",
-            text_of(s.Source.COMMENTS, each, "author_association"),
-            ASSOCIATIONS,
-        )
-        body = text_or_empty(s.Source.COMMENTS, each, "body")
-        names = [n for n in forms if body.startswith(n)]
-        if trust in TRUSTED and names:
-            reader = forms[names[0]]
-            if reader is None:
-                reviews.append(read_review(body))
-            events.append(Event.REVIEW if reader is None else reader(body))
-            texts.append(body)
-    return events, texts, reviews
+    found = [f for f in map(comment_form, comments) if f is not None]
+    reviews = [read_review(b) for n, b in found if FORMS[n] is None]
+    events = [
+        Event.REVIEW if FORMS[n] is None else FORMS[n](b)  # type: ignore[misc]
+        for n, b in found
+    ]
+    return events, [b for _, b in found], reviews

@@ -199,6 +199,19 @@ def push(
     )
 
 
+def ticket_lines(subject: s.Subject) -> Sequence[str]:
+    """Say each ticket the PR fixes with the digest of its body.
+
+    Args:
+        subject: what a review records.
+
+    Returns:
+        One line for each ticket, in the order of its address.
+    """
+    ordered = sorted(subject.tickets, key=lambda t: (t[0].repo, t[0].number))
+    return [f"Ticket: {r.repo}#{r.number} {digest}" for r, digest in ordered]
+
+
 def review_text(ask: Ask, state: s.Unreviewed | s.PlanEdited) -> str:
     """Compose a review comment in the form the queue reads.
 
@@ -219,12 +232,7 @@ def review_text(ask: Ask, state: s.Unreviewed | s.PlanEdited) -> str:
         *[f"Verdict: {overall}" for _ in ask.execution],
         f"Body: {mine.body_digest}",
         f"Plan-digest: {mine.plan_digest}",
-        *[
-            f"Ticket: {r.repo}#{r.number} {digest}"
-            for r, digest in sorted(
-                mine.tickets, key=lambda t: (t[0].repo, t[0].number)
-            )
-        ],
+        *ticket_lines(mine),
         "",
         ask.text,
     ]

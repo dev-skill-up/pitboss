@@ -3,18 +3,10 @@
 from collections.abc import Mapping, Sequence
 
 from . import states as s
-from .reading import (
-    Bad,
-    Fields,
-    joined,
-    one,
-    one_of,
-    text_of,
-    text_or_empty,
-    unparseable,
-    whole,
-)
-from .parse import STATES
+from .reading import Bad, Fields, joined, one, unparseable
+from .fields import one_of, text_of, text_or_empty, whole
+
+STATES = {"open", "closed"}
 
 
 def fixes(pulls: Sequence[s.PullState]) -> Mapping[s.Ref, int]:
@@ -93,6 +85,9 @@ def one_ticket(
 
     Returns:
         Its state, or ``Unparseable``.
+
+    Raises:
+        Bad: when the open PRs cannot all be read.
     """
     bad_pulls = [p for p in pulls if isinstance(p, s.Unparseable)]
     good = [p for p in pulls if not isinstance(p, s.Unparseable)]

@@ -28,7 +28,7 @@ def read_pull(
     return parse.pull(hub.fetch(run, repo, number), repo, number, gates)
 
 
-def read_pulls(
+def read_open(
     run: hub.Runner, repo: str, gates: parse.Gates
 ) -> Sequence[s.PullState | s.Unparseable]:
     """Read every open PR into its state.
@@ -60,7 +60,7 @@ def listing(run: hub.Runner, repo: str, gates: parse.Gates) -> Sequence[s.State]
     Returns:
         Their states.
     """
-    pulls = read_pulls(run, repo, gates)
+    pulls = read_open(run, repo, gates)
     text = hub.get(run, f"repos/{repo}/issues?state=open")
     return [*pulls, *tickets.ticket_states(text, repo, pulls)]
 
@@ -78,7 +78,7 @@ def read_ticket(run: hub.Runner, repo: str, number: int, gates: parse.Gates) -> 
         Its state.
     """
     text = hub.get(run, f"repos/{repo}/issues/{number}")
-    return tickets.issue(text, repo, number, read_pulls(run, repo, gates))
+    return tickets.issue(text, repo, number, read_open(run, repo, gates))
 
 
 READS = {"act": read_pull, "act-ticket": read_ticket}
@@ -131,7 +131,7 @@ def command_line() -> argparse.ArgumentParser:
     """
     top = argparse.ArgumentParser(prog="pitboss")
     sub = top.add_subparsers(dest="command", required=True)
-    for word in ("next", "act", "act-ticket", "file-ticket"):
+    for word in COMMANDS:
         one = sub.add_parser(word)
         one.add_argument("repo")
         one.add_argument("number", type=int, nargs="?", default=0)
@@ -143,6 +143,76 @@ def command_line() -> argparse.ArgumentParser:
         one.add_argument("--plan", choices=GRADES, default="approved")
         one.add_argument("--execution", choices=GRADES, action="append", default=[])
     return top
+
+
+def next_command(
+    options: argparse.Namespace, call: hub.Runner, git: hub.Runner
+) -> None:
+    """Print the next action and brief of each open PR and ticket.
+
+    Args:
+        options: the command line.
+        call: runs ``gh``.
+        git: unused.
+    """
+    gates = parse.Gates(hold=options.hold, pressure=options.pressure)
+    print(lines(listing(call, options.repo, gates), options.number))
+
+
+def file_command(
+    options: argparse.Namespace, call: hub.Runner, git: hub.Runner
+) -> None:
+    """File a new ticket.
+
+    Args:
+        options: the command line.
+        call: runs ``gh``.
+        git: unused.
+    """
+    github = hub.Github(_repo=options.repo, _run=call)
+    print(actions.file_ticket(asked(options), github))
+
+
+def act_command(options: argparse.Namespace, call: hub.Runner, git: hub.Runner) -> None:
+    """Run the next action of a PR or a ticket.
+
+    Args:
+        options: the command line.
+        call: runs ``gh``.
+        git: runs ``git``.
+    """
+    gates = parse.Gates(hold=options.hold, pressure=options.pressure)
+    state = READS[options.command](call, options.repo, options.number, gates)
+    step = machine.next_rule(state).do
+    github = hub.Github(_repo=options.repo, _run=call)
+    edge = {s.Action.PUSH: hub.Git(_run=git)}.get(step, github)
+    print(actions.run(step, state, asked(options), edge))
+
+
+def asked(options: argparse.Namespace) -> actions.Ask:
+    """Read what the caller gives besides the state.
+
+    Args:
+        options: the command line.
+
+    Returns:
+        The ask.
+    """
+    return actions.Ask(
+        text=options.text,
+        verdict=VERDICTS[options.verdict],
+        plan=GRADES[options.plan],
+        execution=[GRADES[g] for g in options.execution],
+        branch=options.branch,
+    )
+
+
+COMMANDS = {
+    "next": next_command,
+    "file-ticket": file_command,
+    "act": act_command,
+    "act-ticket": act_command,
+}
 
 
 def main(
@@ -160,26 +230,8 @@ def main(
     Returns:
         The exit status.
     """
-    o = command_line().parse_args(argv)
-    gates = parse.Gates(hold=o.hold, pressure=o.pressure)
-    ask = actions.Ask(
-        text=o.text,
-        verdict=VERDICTS[o.verdict],
-        plan=GRADES[o.plan],
-        execution=[GRADES[g] for g in o.execution],
-        branch=o.branch,
-    )
-    github = hub.Github(_repo=o.repo, _run=call)
-    if o.command == "next":
-        print(lines(listing(call, o.repo, gates), o.number))
-        return 0
-    if o.command == "file-ticket":
-        print(actions.file_ticket(ask, github))
-        return 0
-    state = READS[o.command](call, o.repo, o.number, gates)
-    do = machine.next_rule(state).do
-    edge = {s.Action.PUSH: hub.Git(_run=git)}.get(do, github)
-    print(actions.run(do, state, ask, edge))
+    options = command_line().parse_args(argv)
+    COMMANDS[options.command](options, call, git)
     return 0
 
 
