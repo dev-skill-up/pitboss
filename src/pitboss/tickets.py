@@ -1,14 +1,19 @@
 """The state of a ticket: closed, needing a PR, or having one."""
 
+import re
 from collections.abc import Mapping, Sequence
 
 from . import states as s
 from .refusal import unparseable
 from .bad import Bad, Fields
 from .fields import one_of, text_of, text_or_empty, whole
-from .reading import joined, one
+from .reading import items, joined, one
 
 STATES = {"open", "closed"}
+PRIORITIES = {label: p for p, label in s.LABELS.items()}
+HEADING = "## Done when"
+MARKER = re.compile(r"(?:[-*]|\d+\.)\s+")
+EVIDENCE = re.compile(r"(?P<claim>.+?) \(evidence: `(?P<evidence>.+)`\)")
 
 
 def fixes(pulls: Sequence[s.PullState]) -> Mapping[s.Ref, int]:
@@ -41,15 +46,97 @@ def ticket(
     """
     n = whole(s.Source.ISSUE, data, "number")
     state = one_of(
-        s.Source.ISSUE, "state", text_of(s.Source.ISSUE, data, "state"), STATES
+        s.Source.ISSUE,
+        "state",
+        text_of(s.Source.ISSUE, data, "state"),  # noqa: SLD801
+        STATES,  # noqa: SLD801
     )
-    title = text_or_empty(s.Source.ISSUE, data, "title")
     fixed = by.get(s.Ref(repo=repo, number=n))
     if state == "closed":
         return s.TicketClosed(number=n)
     if fixed is None:
-        return s.TicketNeedsPr(number=n, title=title)
+        return s.TicketNeedsPr(number=n, form=form_of(data))
     return s.TicketHasPr(number=n, pull=fixed)
+
+
+def priority_of(data: Mapping[str, object]) -> s.Priority:
+    """Read the priority label of a ticket.
+
+    Args:
+        data: the issue.
+
+    Returns:
+        The one priority label it carries.
+
+    Raises:
+        Bad: when it carries none or more than one.
+    """
+    named = {
+        text_of(s.Source.ISSUE, row, "name")  # noqa: SLD801
+        for row in items(s.Source.ISSUE, "labels", data.get("labels"))
+    }
+    found = sorted(named & PRIORITIES.keys())
+    if len(found) != 1:
+        raise Bad(s.Source.ISSUE, "labels", ",".join(sorted(named)))
+    return PRIORITIES[found[0]]
+
+
+def claim_of(line: str) -> s.Claim:
+    """Read one line of the Done-when.
+
+    A line may open with a list marker, and ends with its evidence command in the
+    form the composer writes; a line with no evidence has none.
+
+    Args:
+        line: the line.
+
+    Returns:
+        The claim and its evidence command, empty when the line gives none.
+    """
+    text = MARKER.sub("", line.strip(), count=1)
+    found = EVIDENCE.fullmatch(text)
+    if found is None:
+        return s.Claim(claim=text, evidence="")
+    return s.Claim(claim=found["claim"], evidence=found["evidence"])
+
+
+def body_of(text: str) -> tuple[str, Sequence[s.Claim]]:
+    """Split a ticket's body into its text and its Done-when claims.
+
+    Args:
+        text: the body.
+
+    Returns:
+        The text before the Done-when and the claims under it, up to the next
+        heading or rule; none when it has no Done-when.
+    """
+    lines = text.splitlines()
+    marks = [i for i, line in enumerate(lines) if line == HEADING]
+    if not marks:
+        return text.strip(), []
+    at = marks[-1]
+    after = lines[at + 1 :]
+    ends = [i for i, line in enumerate(after) if line.startswith("#") or line == "---"]
+    section = after[: ends[0]] if ends else after
+    return "\n".join(lines[:at]).strip(), [claim_of(x) for x in section if x.strip()]
+
+
+def form_of(data: Mapping[str, object]) -> s.TicketForm:
+    """Read what an open ticket says of itself.
+
+    Args:
+        data: the issue.
+
+    Returns:
+        Its title, priority, text and claims.
+    """
+    text, claims = body_of(text_or_empty(s.Source.ISSUE, data, "body"))  # noqa: SLD801
+    return s.TicketForm(
+        title=text_or_empty(s.Source.ISSUE, data, "title"),  # noqa: SLD801
+        priority=priority_of(data),
+        body=text,
+        done_when=claims,
+    )
 
 
 def ticket_states(

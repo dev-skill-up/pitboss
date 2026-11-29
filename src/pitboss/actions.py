@@ -31,6 +31,8 @@ class Write:
         branch: the PR's branch.
         head: the PR's head sha.
         job: the job of a workflow run.
+        body: the text of a new ticket.
+        label: the label of a new ticket.
     """
 
     do: Verb
@@ -39,6 +41,8 @@ class Write:
     branch: str = ""
     head: str = ""
     job: int = 0
+    body: str = ""
+    label: str = ""
 
 
 class Hub(Protocol):
@@ -326,7 +330,7 @@ def pr_create(state: s.TicketNeedsPr, ask: Ask, hub: Hub) -> Outcome:
         ``Done``.
     """
     w = Write(
-        do=Verb.PR_CREATE, number=state.number, text=state.title, branch=ask.branch
+        do=Verb.PR_CREATE, number=state.number, text=state.form.title, branch=ask.branch
     )
     return written(hub, w)
 
@@ -343,19 +347,6 @@ def report(state: s.State, ask: Ask, hub: Hub) -> Outcome:
         The brief.
     """
     return Reported(brief=briefs.brief(state))
-
-
-def file_ticket(ask: Ask, hub: Hub) -> Outcome:
-    """File a new ticket: nothing exists yet, so there is no state.
-
-    Args:
-        ask: the title.
-        hub: the edge that writes.
-
-    Returns:
-        ``Done``.
-    """
-    return written(hub, Write(do=Verb.FILE_TICKET, text=ask.text))
 
 
 DO: Mapping[Verb, Act] = {

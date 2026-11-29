@@ -240,3 +240,17 @@ def blocked_text(on: Sequence[s.Ref]) -> str:
     """
     waits = ", ".join(f"{r.repo}#{r.number}" for r in on)  # noqa: SLD801
     return f"This cannot be worked on until {waits}."
+
+
+def ticket_body(form: s.TicketForm) -> str:
+    """Write a ticket's body in the form the parser reads back.
+
+    Args:
+        form: the ticket.
+
+    Returns:
+        Its text, then the Done-when heading and one bullet for each claim.
+    """
+    bullets = [f"- {c.claim} (evidence: `{c.evidence}`)" for c in form.done_when]
+    parts = [form.body.strip(), "## Done when", "\n".join(bullets)]
+    return "\n\n".join(x for x in parts if x) + "\n"

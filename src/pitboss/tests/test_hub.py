@@ -108,7 +108,11 @@ class TestHub(unittest.TestCase):
 
     def test_file_ticket(self) -> None:
         """File ticket."""
-        assert_that(write(Verb.FILE_TICKET, text="T")[0][-1], equal_to("title=T"))
+        sent = write(Verb.FILE_TICKET, text="T", body="B", label="p1")[0]
+        assert_that(
+            [x for x in sent if "=" in x],
+            equal_to(["title=T", "body=B", "labels[]=p1"]),
+        )
 
     def test_dispatch(self) -> None:
         """Dispatch."""

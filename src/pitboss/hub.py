@@ -193,7 +193,11 @@ ROUTES: Mapping[Verb, Route] = {
         "pulls",
         ("head={branch}", "base=main", "title={text}", "draft=true"),
     ),
-    Verb.FILE_TICKET: ("POST", "issues", ("title={text}",)),
+    Verb.FILE_TICKET: (
+        "POST",
+        "issues",
+        ("title={text}", "body={body}", "labels[]={label}"),
+    ),
     Verb.DISPATCH: (
         "POST",
         "actions/workflows/check.yml/dispatches",
@@ -213,7 +217,10 @@ def send(run: Runner, repo: str, route: Route, w: actions.Write) -> None:
     """
     method, path, fields = route
     base = ["api", "-X", method, f"repos/{repo}/{path.format(n=w.number, job=w.job)}"]
-    filled = [f.format(text=w.text, branch=w.branch) for f in fields]
+    filled = [
+        f.format(text=w.text, branch=w.branch, body=w.body, label=w.label)
+        for f in fields
+    ]
     run([*base, *[x for f in filled for x in ("-f", f)]])
 
 

@@ -15,11 +15,29 @@ from pitboss import states as s
 from . import world
 from .doubles import Git, mergeable
 
+HIGH_LABEL = [{"name": "p1"}]
+
+
+def one_issue(number: int, title: str, body: str = "") -> str:
+    """One open ticket with a priority.
+
+    Args:
+        number: the ticket.
+        title: its title.
+        body: its text.
+
+    Returns:
+        The answer for it.
+    """
+    row = {"number": number, "state": "open", "title": title, "labels": HIGH_LABEL}
+    return json.dumps([{**row, "body": body} if body else row])
+
+
 ISSUES = json.dumps(
     [
         [
-            {"number": 7, "state": "open", "title": "T"},
-            {"number": 8, "state": "open", "title": "U"},
+            {"number": 7, "state": "open", "title": "T", "labels": HIGH_LABEL},
+            {"number": 8, "state": "open", "title": "U", "labels": HIGH_LABEL},
         ]
     ]
 )
@@ -60,10 +78,8 @@ class Fake:
             "pulls/3/files": world.files("a"),
             "issues/3/comments": world.comments(*self.thread),
             "check-runs": world.checks(*world.GREEN),
-            "issues/7": json.dumps(
-                [{"number": 7, "state": "open", "title": "T", "body": "x"}]
-            ),
-            "issues/8": json.dumps([{"number": 8, "state": "open", "title": "U"}]),
+            "issues/7": one_issue(7, "T", "x"),
+            "issues/8": one_issue(8, "U"),
             "pulls/3": world.pull(),
         }
         return next((v for k, v in answers.items() if path.endswith(k)), "[]")
@@ -214,9 +230,11 @@ class TestCli(unittest.TestCase):
     def test_file_ticket(self) -> None:
         """File ticket."""
         call = Fake()
-        code, out = run("file-ticket", "o/r", "--text", "New", call=call)
+        args = ("file-ticket", "o/r", "--title", "New", "--priority", "p2")
+        code, out = run(*args, call=call)
         assert_that(code, equal_to(0))
-        assert_that(call.calls[-1][-1], equal_to("title=New"))  # noqa: SLD801
+        assert_that("title=New" in call.calls[-1], equal_to(True))  # noqa: SLD801
+        assert_that("labels[]=p2" in call.calls[-1], equal_to(True))  # noqa: SLD801
 
     def test_number_of(self) -> None:
         """Number of."""

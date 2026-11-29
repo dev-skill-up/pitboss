@@ -5,7 +5,7 @@ import pathlib
 import sys
 from collections.abc import Sequence
 
-from . import actions, blocking, briefs, expansion, hub, machine, parse, tickets
+from . import actions, blocking, briefs, expansion, filing, hub, machine, parse, tickets
 from . import states as s
 
 GRADES = {"approved": s.Grade.APPROVED, "changes-needed": s.Grade.CHANGES_NEEDED}
@@ -127,6 +127,46 @@ def lines(found: Sequence[s.State], number: int) -> str:
     )
 
 
+def add_filing(sub: "argparse._SubParsersAction[argparse.ArgumentParser]") -> None:
+    """Add ``file-ticket``, whose arguments are the parts of a ticket.
+
+    Args:
+        sub: the commands.
+    """
+    one = sub.add_parser("file-ticket")
+    one.add_argument("repo")
+    one.add_argument("--title", required=True)
+    one.add_argument("--priority", choices=sorted(s.LABELS.values()), required=True)
+    one.add_argument("--body", default="")
+    one.add_argument(
+        "--done-when",
+        nargs=2,
+        action="append",
+        default=[],
+        metavar=("CLAIM", "COMMAND"),
+    )
+
+
+def add_options(one: argparse.ArgumentParser) -> None:
+    """Add what a command may be given besides the repository and the number.
+
+    Args:
+        one: the command.
+    """
+    one.add_argument("--hold", action="store_true")
+    one.add_argument("--pressure", action="store_true")
+    one.add_argument("--text", default="")
+    one.add_argument("--branch", default="")
+    one.add_argument("--verdict", choices=VERDICTS, default="ok")
+    one.add_argument("--ruling", choices=RULINGS, default="steps")
+    one.add_argument("--plan", choices=GRADES, default="approved")
+    one.add_argument("--execution", choices=GRADES, action="append", default=[])
+    one.add_argument("--on", action="append", default=[])
+    one.add_argument("--overlap-check", default="")
+    one.add_argument("--quarantine-check", default="")
+    one.add_argument("--race-check", default="")
+
+
 def command_line() -> argparse.ArgumentParser:
     """Build the command line.
 
@@ -136,22 +176,12 @@ def command_line() -> argparse.ArgumentParser:
     top = argparse.ArgumentParser(prog="pitboss")
     sub = top.add_subparsers(dest="command", required=True)
     sub.add_parser("expand").add_argument("template")
-    for word in REPO_COMMANDS:
+    add_filing(sub)
+    for word in REPO_COMMANDS.keys() - {"file-ticket"}:
         one = sub.add_parser(word)
         one.add_argument("repo")
         one.add_argument("number", type=int, nargs="?", default=0)
-        one.add_argument("--hold", action="store_true")
-        one.add_argument("--pressure", action="store_true")
-        one.add_argument("--text", default="")
-        one.add_argument("--branch", default="")
-        one.add_argument("--verdict", choices=VERDICTS, default="ok")
-        one.add_argument("--ruling", choices=RULINGS, default="steps")
-        one.add_argument("--plan", choices=GRADES, default="approved")
-        one.add_argument("--execution", choices=GRADES, action="append", default=[])
-        one.add_argument("--on", action="append", default=[])
-        one.add_argument("--overlap-check", default="")
-        one.add_argument("--quarantine-check", default="")
-        one.add_argument("--race-check", default="")
+        add_options(one)
     return top
 
 
@@ -183,7 +213,13 @@ def file_command(options: argparse.Namespace, call: hub.Runner, git: hub.Runner)
         The exit status.
     """
     github = hub.Github(_repo=options.repo, _run=call)  # noqa: SLD801
-    print(actions.file_ticket(asked(options), github))
+    form = s.TicketForm(
+        title=options.title,
+        priority=tickets.PRIORITIES[options.priority],
+        body=options.body,
+        done_when=[s.Claim(claim=c, evidence=e) for c, e in options.done_when],
+    )
+    print(filing.file_ticket(form, github))
     return 0
 
 

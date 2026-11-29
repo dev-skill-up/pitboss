@@ -4,7 +4,7 @@ import unittest
 
 from hamcrest import assert_that, contains_string, equal_to, instance_of
 
-from pitboss import actions, briefs, parse
+from pitboss import actions, briefs, filing, parse
 from pitboss import states as s
 from pitboss.states import Action as Verb
 
@@ -62,7 +62,7 @@ class TestActions(unittest.TestCase):
 
     def test_pr_create(self) -> None:
         """Pr create."""
-        state = s.TicketNeedsPr(number=9, title="Title")
+        state = s.TicketNeedsPr(number=9, form=world.form("Title"))
         _, wrote = ran(Verb.PR_CREATE, state, actions.Ask(branch="work"))
         assert_that(
             wrote,
@@ -93,9 +93,11 @@ class TestActions(unittest.TestCase):
     def test_file_ticket(self) -> None:
         """File ticket."""
         spy = Spy()
-        out = actions.file_ticket(actions.Ask(text="T"), spy)
+        out = filing.file_ticket(world.form("T"), spy)
         assert_that(out, equal_to(actions.Done(do=Verb.FILE_TICKET)))
-        assert_that(spy.recorded[0].text, equal_to("T"))
+        wrote = spy.recorded[0]
+        assert_that((wrote.text, wrote.label), equal_to(("T", "p1")))
+        assert_that(wrote.body, contains_string("(evidence: `bats check`)"))
 
 
 class TestReview(unittest.TestCase):
