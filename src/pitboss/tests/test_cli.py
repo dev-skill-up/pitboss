@@ -149,6 +149,12 @@ class TestCli(unittest.TestCase):
             "changes-needed",
             "--text",
             "why",
+            "--overlap-check",
+            "none",
+            "--quarantine-check",
+            "none",
+            "--race-check",
+            "none",
             call=call,
         )
         body = call.calls[-1][-1]

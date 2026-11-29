@@ -7,9 +7,10 @@ from .asks import Ask
 from .states import Action as Verb
 
 NOTHING = Ask()
+CHECKS = ("overlap_check", "quarantine_check", "race_check")
 TAKES: Mapping[Verb, Set[str]] = {
-    Verb.REVIEW: frozenset({"text", "plan", "execution"}),
-    Verb.REVIEW_PLAN: frozenset({"text", "plan"}),
+    Verb.REVIEW: frozenset({"text", "plan", "execution", *CHECKS}),
+    Verb.REVIEW_PLAN: frozenset({"text", "plan", *CHECKS}),
     Verb.PLAN_CHECK: frozenset({"text", "verdict"}),
     Verb.RULING: frozenset({"text", "ruling"}),
     Verb.PR_CREATE: frozenset({"branch"}),
@@ -18,7 +19,8 @@ TAKES: Mapping[Verb, Set[str]] = {
 
 
 REQUIRES: Mapping[Verb, Sequence[str]] = {
-    Verb.REVIEW: ("execution",),
+    Verb.REVIEW: ("execution", *CHECKS),
+    Verb.REVIEW_PLAN: CHECKS,
     Verb.BLOCK: ("on",),
 }
 

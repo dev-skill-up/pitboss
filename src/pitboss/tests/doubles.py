@@ -82,3 +82,25 @@ class Git:
             raise subprocess.CalledProcessError(128, "git")
         answers = {"rev-parse": self.branch, "merge-base": self.base}
         return (answers.get(args[0]) or "") + "\n"
+
+
+PR = s.Handle(number=3, head="h" * 40, branch="br", fixes=())
+REF = s.Ref(repo="o/r", number=7)
+SUBJECT = s.Subject(body_digest="b1", plan_digest="p1", tickets=[(REF, "t1")])
+
+
+def checked(ask: actions.Ask) -> actions.Ask:
+    """Add what the lint asks of a review to an ask.
+
+    Args:
+        ask: the ask.
+
+    Returns:
+        The ask with the three statements.
+    """
+    return dataclasses.replace(
+        ask,
+        overlap_check="no signature changes",
+        quarantine_check="no failing test",
+        race_check="no race",
+    )

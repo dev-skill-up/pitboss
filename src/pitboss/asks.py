@@ -18,6 +18,9 @@ class Ask:
         branch: the branch a PR is opened from.
         ruling: what a ruling says.
         on: the items a PR cannot be worked on until.
+        overlap_check: what a review says of a change to a published signature.
+        quarantine_check: what a review says of a failing test.
+        race_check: what a review says of a race.
     """
 
     text: str = ""
@@ -27,3 +30,6 @@ class Ask:
     branch: str = ""
     ruling: s.Ruling = s.Ruling.STEPS
     on: Sequence[s.Ref] = ()
+    overlap_check: str = ""
+    quarantine_check: str = ""
+    race_check: str = ""

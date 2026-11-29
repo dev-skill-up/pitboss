@@ -10,7 +10,7 @@ from .bad import Bad, Fields
 from .fields import one_of, text_of, text_or_empty, truth, whole
 from .reading import items, joined, object_of, one
 from .blocking import still_open
-from .lights import Light, lights_of
+from .lights import Light, e2e_succeeded, forms_of, lights_of, refused_by
 from .thread import Event, ReviewNote, thread
 
 MERGEABLE = {
@@ -112,7 +112,8 @@ class Flags:
         conflict: whether it conflicts.
         held: what holds its writes, empty with nothing.
         pressed: whether the runner pressure withholds its writes but the undraft.
-        e2e: whether it changes e2e files and has no e2e label.
+        e2e: whether it changes e2e files, has no e2e label and no e2e run of the
+            head succeeded.
         sections: the names of the sections the body has.
         digests: the Plan digests a review may record.
     """
@@ -138,6 +139,8 @@ class Seen:
         reviews: its reviews, oldest first.
         lights: each check run, its name and what it says.
         flags: what it says about itself.
+        refusal: what the lint said of the newest review comment, empty when it
+            refused none.
         blocked: the open items it waits for.
     """
 
@@ -148,6 +151,7 @@ class Seen:
     reviews: Sequence[ReviewNote]
     lights: Sequence[tuple[str, Light]]
     flags: Flags
+    refusal: str
     blocked: Sequence[s.Ref]
 
 
@@ -232,18 +236,23 @@ def flags_of(texts: Texts, pull: Fields, body: str, gates: Gates) -> Flags:
     digests = plan_digests(body)
     sections = sections_of(body, digests)
     return Flags(
-        draft=truth(s.Source.PULL, pull, "draft"),
+        draft=truth(s.Source.PULL, pull, "draft"),  # noqa: SLD801
         conflict=one_of(s.Source.PULL, "mergeable_state", state, MERGEABLE) == "dirty",
         held=holder(labels, gates),
         pressed=gates.pressure,
-        e2e=any(f.startswith("e2e/") for f in files) and "e2e" not in labels,
+        e2e=any(f.startswith("e2e/") for f in files)
+        and "e2e" not in labels
+        and not e2e_succeeded(texts.checks),
         sections=sections,
         digests=digests,
     )
 
 
 def subject_of(
-    body: str, digests: Sequence[str], tickets: Sequence[tuple[s.Ref, str]]
+    body: str,
+    digests: Sequence[str],
+    tickets: Sequence[tuple[s.Ref, str]],
+    forms: Sequence[s.Form],
 ) -> s.Subject:
     """Say what a review records of a PR.
 
@@ -251,6 +260,7 @@ def subject_of(
         body: the PR body.
         digests: the digests of its Plan section.
         tickets: each ticket it fixes and that ticket's text.
+        forms: the forms of review comment to write.
 
     Returns:
         The subject.
@@ -259,7 +269,25 @@ def subject_of(
         body_digest=text_digest(body),
         plan_digest=digests[0] if digests else "",
         tickets=[(r, ticket_digest(x)) for r, x in tickets],
+        forms=forms,
     )
+
+
+def written_forms(texts: Texts, pull: Fields) -> Sequence[s.Form]:
+    """Say which forms a review of this PR is written in.
+
+    A draft's review grades the Plan only, which a gate must not take as the
+    approval of the head, so a draft is reviewed in the queue's form alone.
+
+    Args:
+        texts: what was read.
+        pull: the PR.
+
+    Returns:
+        The forms, in the order they are written.
+    """
+    forms = forms_of(texts.statuses)
+    return forms[:1] if truth(s.Source.PULL, pull, "draft") else forms  # noqa: SLD801
 
 
 def look(texts: Texts, repo: str, gates: Gates) -> Seen:
@@ -279,12 +307,13 @@ def look(texts: Texts, repo: str, gates: Gates) -> Seen:
     digests = plan_digests(body)
     return Seen(
         pr=handle_of(pull, body, repo),
-        subject=subject_of(body, digests, texts.tickets),
+        subject=subject_of(body, digests, texts.tickets, written_forms(texts, pull)),
         events=events,
         texts=said,
         reviews=reviews,
         lights=lights_of(texts.checks, texts.statuses),
         flags=flags_of(texts, pull, body, gates),
+        refusal=refused_by(texts.statuses),
         blocked=still_open(texts.blockers),
     )
 

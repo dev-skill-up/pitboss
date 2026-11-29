@@ -4,7 +4,7 @@ What it would branch on is already in the state the parser gave.
 """
 
 import dataclasses
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import Never, Protocol, cast
 
 from . import briefs, composed, taking
@@ -200,7 +200,27 @@ def push(
     )
 
 
-def review(state: s.Unreviewed | s.PlanEdited, ask: Ask, hub: Hub) -> Outcome:
+def writes(hub: Hub, do: Verb, number: int, texts: Sequence[str]) -> Outcome:
+    """Write each comment, and stop at the first the edge refuses.
+
+    Args:
+        hub: the edge that writes.
+        do: the action.
+        number: the PR.
+        texts: the comments, in order.
+
+    Returns:
+        ``Done`` when every comment was written, else ``Refused``.
+    """
+    outcomes = [written(hub, Write(do=do, number=number, text=t)) for t in texts]
+    return next((o for o in outcomes if isinstance(o, Refused)), Done(do=do))
+
+
+def review(
+    state: s.Unreviewed | s.PlanEdited | s.ReviewRefused | s.Ungated,
+    ask: Ask,
+    hub: Hub,
+) -> Outcome:
     """Post a review of the head: the Plan and the Execution.
 
     Args:
@@ -211,12 +231,14 @@ def review(state: s.Unreviewed | s.PlanEdited, ask: Ask, hub: Hub) -> Outcome:
     Returns:
         ``Done``.
     """
-    text = composed.review_text(ask, state)  # noqa: SLD801
-    return written(hub, Write(do=Verb.REVIEW, number=state.pr.number, text=text))
+    texts = composed.each_form(ask, state)  # noqa: SLD801
+    return writes(hub, Verb.REVIEW, state.pr.number, texts)
 
 
 def review_plan(
-    state: s.DraftUnreviewed | s.DraftPlanEdited, ask: Ask, hub: Hub
+    state: s.DraftUnreviewed | s.DraftPlanEdited | s.DraftReviewRefused,
+    ask: Ask,
+    hub: Hub,
 ) -> Outcome:
     """Post a review of the Plan of a draft, which grades no Execution.
 
@@ -228,8 +250,8 @@ def review_plan(
     Returns:
         ``Done``.
     """
-    text = composed.review_text(ask, state)  # noqa: SLD801
-    return written(hub, Write(do=Verb.REVIEW_PLAN, number=state.pr.number, text=text))
+    texts = composed.each_form(ask, state)  # noqa: SLD801
+    return writes(hub, Verb.REVIEW_PLAN, state.pr.number, texts)
 
 
 def rerun(state: s.Outdated, ask: Ask, hub: Hub) -> Outcome:

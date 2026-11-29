@@ -9,7 +9,7 @@ from pitboss import states as s
 from pitboss.states import Action as Verb
 
 from . import world
-from .doubles import ran
+from .doubles import checked, ran
 
 
 def written(do: Verb, state: s.State, ask: actions.Ask) -> str:
@@ -77,7 +77,7 @@ class TestRoundTrip(unittest.TestCase):
 
     def test_review_approved(self) -> None:
         """An approving review of the head is read as approving."""
-        ask = actions.Ask(text="ok", execution=[s.Grade.APPROVED])
+        ask = checked(actions.Ask(text="ok", execution=[s.Grade.APPROVED]))
         text = written(  # noqa: SLD801
             Verb.REVIEW, world.state(thread=[world.PLAN_OK]), ask  # noqa: SLD801
         )  # noqa: SLD801
@@ -88,7 +88,7 @@ class TestRoundTrip(unittest.TestCase):
 
     def test_review_rejected(self) -> None:
         """A review that asks for changes is read as a rejection."""
-        ask = actions.Ask(text="no", execution=[s.Grade.CHANGES_NEEDED])
+        ask = checked(actions.Ask(text="no", execution=[s.Grade.CHANGES_NEEDED]))
         text = written(  # noqa: SLD801
             Verb.REVIEW, world.state(thread=[world.PLAN_OK]), ask  # noqa: SLD801
         )  # noqa: SLD801
@@ -98,7 +98,7 @@ class TestRoundTrip(unittest.TestCase):
         )  # noqa: SLD801
 
 
-PLAN_ONLY = actions.Ask(text="plan fine")
+PLAN_ONLY = checked(actions.Ask(text="plan fine"))
 EDITED = world.review(digest="0" * 16)
 
 
@@ -122,7 +122,9 @@ class TestDraftPlanReview(unittest.TestCase):
     def test_a_review_that_asks_for_changes_is_rejected(self) -> None:
         """A draft whose Plan needs changes is answered, not marked ready."""
         draft = world.state(draft=True, thread=[world.PLAN_OK])  # noqa: SLD801
-        ask = actions.Ask(text="no", plan=s.Grade.CHANGES_NEEDED)  # noqa: SLD801
+        ask = checked(
+            actions.Ask(text="no", plan=s.Grade.CHANGES_NEEDED)  # noqa: SLD801
+        )  # noqa: SLD801
         text = written(Verb.REVIEW_PLAN, draft, ask)
         found = world.state(draft=True, thread=[world.PLAN_OK, text])
         assert_that(found, instance_of(s.Rejected))

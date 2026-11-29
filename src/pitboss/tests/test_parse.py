@@ -176,7 +176,7 @@ class TestGated(unittest.TestCase):
     def test_abbreviated_head(self) -> None:  # noqa: SLD801
         """Abbreviated head."""
         found = world.state(  # noqa: SLD801
-            thread=[world.PLAN_OK, world.review(head="aaaaaaa")]
+            thread=[world.PLAN_OK, world.review(head="aaaaaaa")]  # noqa: SLD801
         )  # noqa: SLD801
         assert_that(found, instance_of(s.Mergeable))  # noqa: SLD801
 
@@ -217,7 +217,10 @@ class TestGraded(unittest.TestCase):
     def test_rejected(self) -> None:
         """Rejected."""
         found = world.state(  # noqa: SLD801
-            thread=[world.PLAN_OK, world.review(execution="changes needed")]
+            thread=[  # noqa: SLD801
+                world.PLAN_OK,
+                world.review(execution="changes needed"),
+            ]  # noqa: SLD801
         )  # noqa: SLD801
         assert isinstance(found, s.Rejected)
         assert_that(found.reasons, equal_to(["because"]))
@@ -236,12 +239,46 @@ class TestGraded(unittest.TestCase):
     def test_draft_needs_e2e(self) -> None:
         """Draft needs e2e."""
         found = world.state(draft=True, changed=["e2e/a.spec"])
-        assert_that(found, instance_of(s.DraftNeedsE2E))
+        assert_that(found, instance_of(s.DraftNeedsE2E))  # noqa: SLD801
 
     def test_draft_with_e2e_label(self) -> None:
         """Draft with e2e label."""
         found = world.state(draft=True, changed=["e2e/a"], labels=[{"name": "e2e"}])
         assert_that(found, instance_of(s.DraftApproved))  # noqa: SLD801
+
+    def test_draft_whose_e2e_ran_green_is_approved(self) -> None:
+        """An e2e group that succeeded at the head, whenever it ran, is the e2e run."""
+        found = world.state(
+            draft=True,
+            changed=["e2e/a.spec"],
+            run=[
+                ("ci", "completed", "success"),
+                ("e2e (perf)", "completed", "success"),
+            ],
+        )
+        assert_that(found, instance_of(s.DraftApproved))  # noqa: SLD801
+
+    def test_draft_whose_e2e_was_skipped_needs_it(self) -> None:
+        """A skipped e2e job, or a job that is not e2e, is not a run of it."""
+        found = world.state(
+            draft=True,
+            changed=["e2e/a.spec"],
+            run=[
+                ("e2e (${{ matrix.group }})", "completed", "skipped"),
+                ("e2e-lint", "completed", "success"),
+                ("e2e (perf)", "in_progress", None),
+            ],
+        )
+        assert_that(found, instance_of(s.DraftNeedsE2E))  # noqa: SLD801
+
+    def test_draft_whose_e2e_failed_is_red(self) -> None:
+        """A failed e2e group is a failed check."""
+        found = world.state(
+            draft=True,
+            changed=["e2e/a.spec"],
+            run=[("e2e (perf)", "completed", "failure")],
+        )
+        assert_that(found, instance_of(s.CheckRed))  # noqa: SLD801
 
     def test_checks_pending(self) -> None:
         """Checks pending."""

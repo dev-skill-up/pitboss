@@ -35,7 +35,10 @@ class TestOldForms(unittest.TestCase):
     def test_qualified_grade(self) -> None:  # noqa: SLD801
         """A grade with a note after it is the grade."""
         found = world.state(  # noqa: SLD801
-            thread=[world.PLAN_OK, world.review(plan="approved (fixed)")]
+            thread=[  # noqa: SLD801
+                world.PLAN_OK,
+                world.review(plan="approved (fixed)"),
+            ]  # noqa: SLD801
         )
         assert_that(found, instance_of(s.Mergeable))  # noqa: SLD801
 

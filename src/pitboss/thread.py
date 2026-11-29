@@ -33,6 +33,9 @@ OLD_HEADER = re.compile(r"^Verdict: (.+?)\.? Reviewed head ([0-9a-f]{7,40})\.?\s
 PLAN_DIGEST = re.compile(r"^Plan[ -]digest: (.*?)\s*$", re.M)
 
 
+GATE_REVIEWED = re.compile(r"^Reviewed: ([0-9a-f]{40})$", re.M)
+
+
 HEX = re.compile(r"[0-9a-f]+")
 
 
@@ -63,6 +66,8 @@ class Event(enum.Enum):
         RULING_OWNER: a ruling that escalates.
         PLAN_OK: a plan check that passed.
         PLAN_REFUSED: a plan check that refused.
+        GATE_APPROVED: a review in the form of a gate, approving.
+        GATE_OTHER: a review in the form of a gate, not approving.
     """
 
     REVIEW = enum.auto()
@@ -70,6 +75,8 @@ class Event(enum.Enum):
     RULING_OWNER = enum.auto()
     PLAN_OK = enum.auto()
     PLAN_REFUSED = enum.auto()
+    GATE_APPROVED = enum.auto()
+    GATE_OTHER = enum.auto()
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
@@ -243,6 +250,32 @@ def plan_check(text: str) -> Event:
     return {"ok": Event.PLAN_OK, "refused": Event.PLAN_REFUSED}[word.group(1)]
 
 
+def gate_review(text: str) -> Event:
+    """Read a review in the form of a gate.
+
+    Args:
+        text: the comment.
+
+    Returns:
+        ``GATE_APPROVED`` when its one verdict line approves, else ``GATE_OTHER``.
+    """
+    lines = text.split("\n")
+    return Event.GATE_APPROVED if "Verdict: approved" in lines else Event.GATE_OTHER
+
+
+def gate_head(text: str) -> str:
+    """Read the head a review in the form of a gate names.
+
+    Args:
+        text: the comment.
+
+    Returns:
+        The head, empty when no line names it.
+    """
+    found = GATE_REVIEWED.search(text)
+    return found.group(1) if found else ""
+
+
 def trusted_bodies(comments: Sequence[Fields]) -> Sequence[str]:
     """Read the text of every comment by a trusted author.
 
@@ -290,6 +323,7 @@ FORMS = {
     "Verdict:": None,
     "Opus ruling": ruling,
     "Plan check": plan_check,
+    "## Adversarial review": gate_review,
 }
 
 
