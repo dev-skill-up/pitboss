@@ -1,5 +1,7 @@
-"""Actions: each acts on one kind of state and does not branch. What it would branch on
-is already in the state the parser gave. They read only a state's fields."""
+"""Actions: each acts on one kind of state and does not branch.
+
+What it would branch on is already in the state the parser gave.
+"""
 
 import dataclasses
 from collections.abc import Mapping, Sequence
@@ -7,7 +9,7 @@ from typing import Never, Protocol, cast
 
 from . import briefs
 from . import states as s
-from .states import Action as A
+from .states import Action as Verb
 
 GRADE_TEXT = {s.Grade.APPROVED: "approved", s.Grade.CHANGES_NEEDED: "changes needed"}
 VERDICT_TEXT = {s.Verdict.OK: "ok", s.Verdict.REFUSED: "refused"}
@@ -45,7 +47,7 @@ class Write:
         head: the PR's head sha.
     """
 
-    do: A
+    do: Verb
     number: int = 0
     text: str = ""
     branch: str = ""
@@ -72,7 +74,7 @@ class Done:
         do: the action.
     """
 
-    do: A
+    do: Verb
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
@@ -130,7 +132,7 @@ def merge(state: s.Mergeable, ask: Ask, hub: Hub) -> Outcome:
     Returns:
         ``Done``.
     """
-    return written(hub, Write(do=A.MERGE, number=state.pr.number))
+    return written(hub, Write(do=Verb.MERGE, number=state.pr.number))
 
 
 def undraft(state: s.DraftApproved, ask: Ask, hub: Hub) -> Outcome:
@@ -144,7 +146,9 @@ def undraft(state: s.DraftApproved, ask: Ask, hub: Hub) -> Outcome:
     Returns:
         ``Done``.
     """
-    return written(hub, Write(do=A.UNDRAFT, number=state.pr.number, node=state.pr.node))
+    return written(
+        hub, Write(do=Verb.UNDRAFT, number=state.pr.number, node=state.pr.node)
+    )
 
 
 def update_branch(state: s.Conflict, ask: Ask, hub: Hub) -> Outcome:
@@ -158,7 +162,7 @@ def update_branch(state: s.Conflict, ask: Ask, hub: Hub) -> Outcome:
     Returns:
         ``Done``.
     """
-    return written(hub, Write(do=A.UPDATE_BRANCH, number=state.pr.number))
+    return written(hub, Write(do=Verb.UPDATE_BRANCH, number=state.pr.number))
 
 
 def dispatch(state: s.DraftNeedsE2E, ask: Ask, hub: Hub) -> Outcome:
@@ -172,7 +176,7 @@ def dispatch(state: s.DraftNeedsE2E, ask: Ask, hub: Hub) -> Outcome:
     Returns:
         ``Done``.
     """
-    return written(hub, Write(do=A.DISPATCH, branch=state.pr.branch))
+    return written(hub, Write(do=Verb.DISPATCH, branch=state.pr.branch))
 
 
 def push(
@@ -191,7 +195,7 @@ def push(
         ``Done``.
     """
     return written(
-        hub, Write(do=A.PUSH, number=state.pr.number, branch=state.pr.branch)
+        hub, Write(do=Verb.PUSH, number=state.pr.number, branch=state.pr.branch)
     )
 
 
@@ -239,7 +243,7 @@ def review(state: s.Unreviewed | s.PlanEdited, ask: Ask, hub: Hub) -> Outcome:
         ``Done``.
     """
     text = review_text(ask, state)
-    return written(hub, Write(do=A.REVIEW, number=state.pr.number, text=text))
+    return written(hub, Write(do=Verb.REVIEW, number=state.pr.number, text=text))
 
 
 def plan_check(state: s.PlanUnchecked | s.PlanRefused, ask: Ask, hub: Hub) -> Outcome:
@@ -254,7 +258,7 @@ def plan_check(state: s.PlanUnchecked | s.PlanRefused, ask: Ask, hub: Hub) -> Ou
         ``Done``.
     """
     text = f"Plan check\nPlan check: {VERDICT_TEXT[ask.verdict]}"
-    return written(hub, Write(do=A.PLAN_CHECK, number=state.pr.number, text=text))
+    return written(hub, Write(do=Verb.PLAN_CHECK, number=state.pr.number, text=text))
 
 
 def ruling(state: s.RejectedAgain, ask: Ask, hub: Hub) -> Outcome:
@@ -268,7 +272,7 @@ def ruling(state: s.RejectedAgain, ask: Ask, hub: Hub) -> Outcome:
     Returns:
         ``Done``.
     """
-    return written(hub, Write(do=A.RULING, number=state.pr.number, text=ask.text))
+    return written(hub, Write(do=Verb.RULING, number=state.pr.number, text=ask.text))
 
 
 def pr_create(state: s.TicketNeedsPr, ask: Ask, hub: Hub) -> Outcome:
@@ -282,7 +286,9 @@ def pr_create(state: s.TicketNeedsPr, ask: Ask, hub: Hub) -> Outcome:
     Returns:
         ``Done``.
     """
-    w = Write(do=A.PR_CREATE, number=state.number, text=state.title, branch=ask.branch)
+    w = Write(
+        do=Verb.PR_CREATE, number=state.number, text=state.title, branch=ask.branch
+    )
     return written(hub, w)
 
 
@@ -310,24 +316,24 @@ def file_ticket(ask: Ask, hub: Hub) -> Outcome:
     Returns:
         ``Done``.
     """
-    return written(hub, Write(do=A.FILE_TICKET, text=ask.text))
+    return written(hub, Write(do=Verb.FILE_TICKET, text=ask.text))
 
 
-DO: Mapping[A, Act] = {
-    A.MERGE: merge,
-    A.UNDRAFT: undraft,
-    A.UPDATE_BRANCH: update_branch,
-    A.DISPATCH: dispatch,
-    A.PUSH: push,
-    A.REVIEW: review,
-    A.PLAN_CHECK: plan_check,
-    A.RULING: ruling,
-    A.PR_CREATE: pr_create,
-    A.REPORT: report,
+DO: Mapping[Verb, Act] = {
+    Verb.MERGE: merge,
+    Verb.UNDRAFT: undraft,
+    Verb.UPDATE_BRANCH: update_branch,
+    Verb.DISPATCH: dispatch,
+    Verb.PUSH: push,
+    Verb.REVIEW: review,
+    Verb.PLAN_CHECK: plan_check,
+    Verb.RULING: ruling,
+    Verb.PR_CREATE: pr_create,
+    Verb.REPORT: report,
 }
 
 
-def run(do: A, state: s.State, ask: Ask, hub: Hub) -> Outcome:
+def run(do: Verb, state: s.State, ask: Ask, hub: Hub) -> Outcome:
     """Run the action the machine named, on the state it named it for.
 
     Args:
@@ -339,4 +345,4 @@ def run(do: A, state: s.State, ask: Ask, hub: Hub) -> Outcome:
     Returns:
         What happened.
     """
-    return DO[do](cast(Never, state), ask, hub)
+    return DO[do](cast(Never, state), ask, hub)  # noqa: SLD203

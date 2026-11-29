@@ -4,8 +4,6 @@ import hashlib
 import re
 from collections.abc import Sequence
 
-from . import states as s
-
 PLAN_SECTION = re.compile(r"^## Plan\n.*?(?=^## |\Z)", re.M | re.S)
 
 

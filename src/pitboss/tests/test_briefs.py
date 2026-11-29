@@ -38,11 +38,15 @@ CASES: Sequence[tuple[s.State, str]] = [
 
 
 class TestBriefs(unittest.TestCase):
+    """Briefs."""
+
     def test_each_state_has_a_brief_with_its_fields(self) -> None:
+        """Each state has a brief with its fields."""
         for state, word in CASES:
             assert_that(briefs.brief(state), contains_string(word))
 
     def test_unparseable_names_its_reason(self) -> None:
+        """Unparseable names its reason."""
         text = briefs.brief(BAD)
         assert_that(text, contains_string("PULL"))
         assert_that(text, contains_string("draft"))

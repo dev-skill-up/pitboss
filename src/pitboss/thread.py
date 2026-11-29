@@ -6,7 +6,7 @@ import re
 from collections.abc import Sequence
 
 from . import states as s
-from .reading import Fields, one_of, refusal, text_of, text_or_empty
+from .reading import Bad, Fields, one_of, text_of, text_or_empty
 
 GRADES = {"approved", "changes needed"}
 
@@ -120,12 +120,12 @@ def read_review(text: str) -> ReviewNote:
     """
     head = HEADER.match(text.split("\n", 1)[0])
     if head is None:
-        raise refusal(s.Source.COMMENTS, "head", text.split("\n", 1)[0])
+        raise Bad(s.Source.COMMENTS, "head", text.split("\n", 1)[0])
     one_of(s.Source.COMMENTS, "grade", head.group(2), GRADES)
     pinned = PLAN_DIGEST.search(text)
     digest = pinned.group(1) if pinned else ""
     if digest and not HEX.fullmatch(digest):
-        raise refusal(s.Source.COMMENTS, "Plan-digest", digest)
+        raise Bad(s.Source.COMMENTS, "Plan-digest", digest)
     return ReviewNote(
         sha=head.group(1),
         plan=grade_line(text, "Plan"),
@@ -149,13 +149,13 @@ def ruling(text: str) -> Event:
     """
     found = RULING.search(text)
     if found is None:
-        raise refusal(s.Source.COMMENTS, "Ruling", text.split("\n", 1)[0])
+        raise Bad(s.Source.COMMENTS, "Ruling", text.split("\n", 1)[0])
     words = found.group(1)
     kinds = {"escalate": Event.RULING_OWNER, "do these steps": Event.RULING_STEPS}
-    for start, kind in kinds.items():
+    for start, found_kind in kinds.items():
         if words.startswith(start):
-            return kind
-    raise refusal(s.Source.COMMENTS, "Ruling", words)
+            return found_kind
+    raise Bad(s.Source.COMMENTS, "Ruling", words)
 
 
 def plan_check(text: str) -> Event:
@@ -174,7 +174,7 @@ def plan_check(text: str) -> Event:
     said = found.group(1) if found else ""
     kinds = {"ok": Event.PLAN_OK, "refused": Event.PLAN_REFUSED}
     if said not in kinds:
-        raise refusal(s.Source.COMMENTS, "Plan check", said)
+        raise Bad(s.Source.COMMENTS, "Plan check", said)
     return kinds[said]
 
 
@@ -198,7 +198,7 @@ def thread(
         "Plan check": plan_check,
     }
     for each in comments:
-        kind = one_of(
+        trust = one_of(
             s.Source.COMMENTS,
             "author_association",
             text_of(s.Source.COMMENTS, each, "author_association"),
@@ -206,7 +206,7 @@ def thread(
         )
         body = text_or_empty(s.Source.COMMENTS, each, "body")
         names = [n for n in forms if body.startswith(n)]
-        if kind in TRUSTED and names:
+        if trust in TRUSTED and names:
             reader = forms[names[0]]
             if reader is None:
                 reviews.append(read_review(body))

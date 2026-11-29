@@ -1,4 +1,4 @@
-"""The readers of decoded JSON: each says what it found or refuses with the input and field."""
+"""The readers of decoded JSON: each says what it found or refuses."""
 
 import json
 from collections.abc import Mapping, Sequence, Set
@@ -15,21 +15,7 @@ class Bad(Exception):
     """An input the parser cannot classify: its source, field and what it held."""
 
 
-def refusal(source: s.Source, field: str, value: object) -> Bad:
-    """Make the exception that names an input the parser cannot classify.
-
-    Args:
-        source: the input.
-        field: the field.
-        value: what it held.
-
-    Returns:
-        The exception.
-    """
-    return Bad(source, field, repr(value)[:80])
-
-
-def unparseable(bad: Bad, number: int) -> s.Unparseable:
+def unparseable(bad: Exception, number: int) -> s.Unparseable:
     """Say an exception as the state.
 
     Args:
@@ -40,7 +26,9 @@ def unparseable(bad: Bad, number: int) -> s.Unparseable:
         The ``Unparseable`` that names its input and field.
     """
     source, field, value = bad.args
-    return s.Unparseable(number=number, source=source, field=field, value=value)
+    return s.Unparseable(
+        number=number, source=source, field=field, value=repr(value)[:80]
+    )
 
 
 def decode(source: s.Source, text: str) -> object:
@@ -59,7 +47,7 @@ def decode(source: s.Source, text: str) -> object:
     try:
         value: object = json.loads(text)
     except ValueError:
-        raise refusal(source, "json", text) from None
+        raise Bad(source, "json", text) from None
     return value
 
 
@@ -78,7 +66,7 @@ def object_of(source: s.Source, field: str, value: object) -> Fields:
         Bad: when it is none.
     """
     if not isinstance(value, dict):
-        raise refusal(source, field, value)
+        raise Bad(source, field, value)
     return value
 
 
@@ -97,7 +85,7 @@ def items(source: s.Source, field: str, value: object) -> Sequence[Fields]:
         Bad: when it is not a list of objects.
     """
     if not isinstance(value, list):
-        raise refusal(source, field, value)
+        raise Bad(source, field, value)
     return [object_of(source, field, x) for x in value]
 
 
@@ -112,30 +100,33 @@ def joined(source: s.Source, text: str) -> Sequence[Fields]:
         The objects of every page; an envelope's list is unwrapped.
     """
     out: list[Fields] = []
-    for page in items_or_rows(source, decode(source, text)):
-        wrapped = [k for k in ENVELOPES if k in page]
-        out.extend(items(source, wrapped[0], page[wrapped[0]]) if wrapped else [page])
+    for each in items_or_rows(source, decode(source, text)):
+        wrapped = [k for k in ENVELOPES if k in each]
+        out.extend(items(source, wrapped[0], each[wrapped[0]]) if wrapped else [each])
     return out
 
 
-def items_or_rows(source: s.Source, pages: object) -> Sequence[Fields]:
+def items_or_rows(source: s.Source, answer: object) -> Sequence[Fields]:
     """Read the pages as objects, a page that is a list being its own objects.
 
     Args:
         source: the input.
-        pages: the decoded output.
+        answer: the decoded output.
 
     Returns:
         One object for each page, or each object of a page that is a list.
+
+    Raises:
+        Bad: when the answer is not a list.
     """
-    if not isinstance(pages, list):
-        raise refusal(source, "pages", pages)
+    if not isinstance(answer, list):
+        raise Bad(source, "pages", answer)
     out: list[Fields] = []
-    for page in pages:
+    for each in answer:
         out.extend(
-            items(source, "page", page)
-            if isinstance(page, list)
-            else [object_of(source, "page", page)]
+            items(source, "page", each)
+            if isinstance(each, list)
+            else [object_of(source, "page", each)]
         )
     return out
 
@@ -155,7 +146,7 @@ def one(source: s.Source, text: str) -> Fields:
     """
     found = joined(source, text)
     if len(found) != 1:
-        raise refusal(source, "object", text)
+        raise Bad(source, "object", text)
     return found[0]
 
 
@@ -175,7 +166,7 @@ def text_of(source: s.Source, data: Mapping[str, object], field: str) -> str:
     """
     value = data.get(field)
     if not isinstance(value, str):
-        raise refusal(source, field, value)
+        raise Bad(source, field, value)
     return value
 
 
@@ -209,7 +200,7 @@ def whole(source: s.Source, data: Mapping[str, object], field: str) -> int:
     """
     value = data.get(field)
     if not isinstance(value, int) or isinstance(value, bool):
-        raise refusal(source, field, value)
+        raise Bad(source, field, value)
     return value
 
 
@@ -229,7 +220,7 @@ def truth(source: s.Source, data: Mapping[str, object], field: str) -> bool:
     """
     value = data.get(field)
     if not isinstance(value, bool):
-        raise refusal(source, field, value)
+        raise Bad(source, field, value)
     return value
 
 
@@ -249,5 +240,5 @@ def one_of(source: s.Source, field: str, value: str, known: Set[str]) -> str:
         Bad: when it is not known.
     """
     if value not in known:
-        raise refusal(source, field, value)
+        raise Bad(source, field, value)
     return value

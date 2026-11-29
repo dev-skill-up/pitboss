@@ -9,7 +9,6 @@ from .reading import (
     joined,
     one,
     one_of,
-    refusal,
     text_of,
     text_or_empty,
     unparseable,
@@ -99,7 +98,7 @@ def one_ticket(
     good = [p for p in pulls if not isinstance(p, s.Unparseable)]
     try:
         if bad_pulls:
-            raise refusal(
+            raise Bad(
                 s.Source.PULL, "fixes", f"PR #{bad_pulls[0].number} is unparseable"
             )
         return ticket(data, repo, fixes(good))

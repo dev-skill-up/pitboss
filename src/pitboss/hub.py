@@ -1,5 +1,4 @@
-"""The edge: GitHub over ``gh api`` and git. The only I/O. It reads text and writes; the
-parser reads the text."""
+"""The edge: GitHub over ``gh api`` and git. The only I/O."""
 
 import dataclasses
 import subprocess
@@ -7,7 +6,7 @@ from collections.abc import Callable, Mapping, Sequence
 from typing import Protocol
 
 from . import actions, parse
-from .states import Action as A
+from .states import Action as Verb
 
 
 class Runner(Protocol):
@@ -102,19 +101,19 @@ def fetch(run: Runner, repo: str, number: int) -> parse.Texts:
 
 
 Route = tuple[str, str, Sequence[str]]
-ROUTES: Mapping[A, Route] = {
-    A.MERGE: ("PUT", "pulls/{n}/merge", ("merge_method=merge",)),
-    A.UPDATE_BRANCH: ("PUT", "pulls/{n}/update-branch", ()),
-    A.REVIEW: ("POST", "issues/{n}/comments", ("body={text}",)),
-    A.PLAN_CHECK: ("POST", "issues/{n}/comments", ("body={text}",)),
-    A.RULING: ("POST", "issues/{n}/comments", ("body={text}",)),
-    A.PR_CREATE: (
+ROUTES: Mapping[Verb, Route] = {
+    Verb.MERGE: ("PUT", "pulls/{n}/merge", ("merge_method=merge",)),
+    Verb.UPDATE_BRANCH: ("PUT", "pulls/{n}/update-branch", ()),
+    Verb.REVIEW: ("POST", "issues/{n}/comments", ("body={text}",)),
+    Verb.PLAN_CHECK: ("POST", "issues/{n}/comments", ("body={text}",)),
+    Verb.RULING: ("POST", "issues/{n}/comments", ("body={text}",)),
+    Verb.PR_CREATE: (
         "POST",
         "pulls",
         ("head={branch}", "base=main", "title={text}", "draft=true"),
     ),
-    A.FILE_TICKET: ("POST", "issues", ("title={text}",)),
-    A.DISPATCH: (
+    Verb.FILE_TICKET: ("POST", "issues", ("title={text}",)),
+    Verb.DISPATCH: (
         "POST",
         "actions/workflows/check.yml/dispatches",
         ("ref={branch}",),
@@ -165,9 +164,9 @@ def undraft(run: Runner, repo: str, w: actions.Write) -> None:
     run(["api", "graphql", "-f", f"id={w.node}", "-f", f"query={READY}"])
 
 
-WRITERS: Mapping[A, Callable[[Runner, str, actions.Write], None]] = {
+WRITERS: Mapping[Verb, Callable[[Runner, str, actions.Write], None]] = {
     **{do: routed for do in ROUTES},
-    A.UNDRAFT: undraft,
+    Verb.UNDRAFT: undraft,
 }
 
 

@@ -11,7 +11,7 @@ from hamcrest import assert_that, contains_string, equal_to
 from pitboss import cli, digests, hub
 from pitboss import states as s
 
-from . import world as w
+from . import world
 
 ISSUES = json.dumps(
     [
@@ -24,24 +24,28 @@ ISSUES = json.dumps(
 
 
 class Fake:
-    def __init__(self, thread: Sequence[str] = (w.PLAN_OK, w.review())) -> None:
+    """Fake."""
+
+    def __init__(self, thread: Sequence[str] = (world.PLAN_OK, world.review())) -> None:
+        """init  ."""
         self.calls: list[Sequence[str]] = []
         self.thread = thread
 
     def __call__(self, args: Sequence[str]) -> str:
+        """call  ."""
         self.calls.append(args)
         path = args[-1]
         answers = {
             "pulls?state=open": json.dumps([[{"number": 3}]]),
             "issues?state=open": ISSUES,
-            "pulls/3/files": w.files("a"),
-            "issues/3/comments": w.comments(*self.thread),
-            "check-runs": w.checks(*w.GREEN),
+            "pulls/3/files": world.files("a"),
+            "issues/3/comments": world.comments(*self.thread),
+            "check-runs": world.checks(*world.GREEN),
             "issues/7": json.dumps(
                 [{"number": 7, "state": "open", "title": "T", "body": "x"}]
             ),
             "issues/8": json.dumps([{"number": 8, "state": "open", "title": "U"}]),
-            "pulls/3": w.pull(),
+            "pulls/3": world.pull(),
         }
         return next((v for k, v in answers.items() if path.endswith(k)), "[]")
 
@@ -49,6 +53,7 @@ class Fake:
 def run(
     *argv: str, call: hub.Runner | None = None, git: hub.Runner | None = None
 ) -> tuple[int, str]:
+    """Run."""
     out = io.StringIO()
     with contextlib.redirect_stdout(out):
         code = cli.main(list(argv), call or Fake(), git or Fake())
@@ -56,7 +61,10 @@ def run(
 
 
 class TestCli(unittest.TestCase):
+    """Cli."""
+
     def test_next(self) -> None:
+        """Next."""
         code, out = run("next", "o/r")
         assert_that(code, equal_to(0))
         assert_that(out, contains_string("MERGE: PR #3: merge it"))
@@ -64,17 +72,24 @@ class TestCli(unittest.TestCase):
         assert_that(out, contains_string("PR_CREATE: ticket #8: open a PR for U"))
 
     def test_next_of_one(self) -> None:
+        """Next of one."""
         _, out = run("next", "o/r", "8")
         assert_that(out.strip().count("\n"), equal_to(0))
         assert_that(out, contains_string("ticket #8"))
 
     def test_next_under_pressure(self) -> None:
+        """Next under pressure."""
         _, out = run("next", "o/r", "3", "--pressure")
         assert_that(out, contains_string("held by runner pressure"))
 
     def test_next_with_an_unparseable_list(self) -> None:
+        """Next with an unparseable list."""
+
         class Broken(Fake):
+            """Broken."""
+
             def __call__(self, args: Sequence[str]) -> str:
+                """call  ."""
                 return "x"
 
         out = io.StringIO()
@@ -84,6 +99,7 @@ class TestCli(unittest.TestCase):
         assert_that(out.getvalue(), contains_string("#0"))
 
     def test_act_merges(self) -> None:
+        """Act merges."""
         call = Fake()
         code, out = run("act", "o/r", "3", call=call)
         assert_that(code, equal_to(0))
@@ -91,19 +107,22 @@ class TestCli(unittest.TestCase):
         assert_that(call.calls[-1][-2:], equal_to(["-f", "merge_method=merge"]))
 
     def test_act_held_writes_nothing(self) -> None:
+        """Act held writes nothing."""
         call = Fake()
         _, out = run("act", "o/r", "3", "--hold", call=call)
         assert_that(out, contains_string("Reported"))
         assert_that(all(c[1] != "-X" for c in call.calls), equal_to(True))
 
     def test_act_pushes_through_git(self) -> None:
+        """Act pushes through git."""
         git = Fake()
-        bad = w.review(execution="changes needed")
-        run("act", "o/r", "3", call=Fake((w.PLAN_OK, bad)), git=git)
+        bad = world.review(execution="changes needed")
+        run("act", "o/r", "3", call=Fake((world.PLAN_OK, bad)), git=git)
         assert_that(git.calls, equal_to([["push", "origin", "HEAD:branch"]]))
 
     def test_act_reviews_with_tickets(self) -> None:
-        call = Fake((w.PLAN_OK,))
+        """Act reviews with tickets."""
+        call = Fake((world.PLAN_OK,))
         run(
             "act",
             "o/r",
@@ -121,6 +140,7 @@ class TestCli(unittest.TestCase):
         assert_that(body, contains_string("Ticket: o/r#7 " + digests.text_digest("x")))
 
     def test_act_plan_check(self) -> None:
+        """Act plan check."""
         call = Fake(())
         run("act", "o/r", "3", "--verdict", "refused", call=call)
         assert_that(
@@ -128,6 +148,7 @@ class TestCli(unittest.TestCase):
         )
 
     def test_act_ticket(self) -> None:
+        """Act ticket."""
         call = Fake()
         code, out = run("act-ticket", "o/r", "8", "--branch", "work", call=call)
         assert_that(out, contains_string("PR_CREATE"))
@@ -135,20 +156,24 @@ class TestCli(unittest.TestCase):
         assert_that("head=work" in call.calls[-1], equal_to(True))
 
     def test_act_ticket_with_a_pr_is_reported(self) -> None:
+        """Act ticket with a pr is reported."""
         _, out = run("act-ticket", "o/r", "7")
         assert_that(out, contains_string("wait for PR #3"))
 
     def test_file_ticket(self) -> None:
+        """File ticket."""
         call = Fake()
         code, out = run("file-ticket", "o/r", "--text", "New", call=call)
         assert_that(code, equal_to(0))
         assert_that(call.calls[-1][-1], equal_to("title=New"))
 
     def test_number_of(self) -> None:
+        """Number of."""
         pr = s.Handle(number=4, head="h", branch="b", node="n", fixes=())
         assert_that(cli.number_of(s.Mergeable(pr=pr)), equal_to(4))
         assert_that(cli.number_of(s.TicketClosed(number=5)), equal_to(5))
 
     def test_number_of_unparseable(self) -> None:
+        """Number of unparseable."""
         bad = s.Unparseable(number=6, source=s.Source.LIST, field="x", value="y")
         assert_that(cli.number_of(bad), equal_to(6))

@@ -7,7 +7,7 @@ import dataclasses
 from collections.abc import Mapping, Sequence
 
 from . import states as s
-from .states import Action as A
+from .states import Action as Verb
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
@@ -19,11 +19,11 @@ class Rule:
         then: the states the item can be in after it.
     """
 
-    do: A
+    do: Verb
     then: Sequence[type]
 
 
-def rule(do: A, *then: type) -> Rule:
+def then_do(do: Verb, *then: type) -> Rule:
     """Make a rule.
 
     Args:
@@ -40,27 +40,27 @@ WORKED = (s.Conflict, s.CheckRed, s.PlanUnchecked, s.Unreviewed)
 REVIEWED = (s.Rejected, s.PlanApproved, s.DraftApproved, s.DraftNeedsE2E, s.Mergeable)
 
 RULES: Mapping[type, Rule] = {
-    s.RulingSteps: rule(A.PUSH, *WORKED),
-    s.RulingOwner: rule(A.REPORT, s.RulingOwner),
-    s.NoSections: rule(A.PUSH, s.NoSections, *WORKED),
-    s.Conflict: rule(A.UPDATE_BRANCH, *WORKED),
-    s.CheckRed: rule(A.PUSH, *WORKED),
-    s.PlanUnchecked: rule(A.PLAN_CHECK, s.PlanRefused, s.Unreviewed),
-    s.PlanRefused: rule(A.PLAN_CHECK, s.PlanRefused, s.Unreviewed),
-    s.Unreviewed: rule(A.REVIEW, s.RejectedAgain, s.ChecksPending, *REVIEWED),
-    s.PlanEdited: rule(A.REVIEW, s.RejectedAgain, s.ChecksPending, *REVIEWED),
-    s.PlanApproved: rule(A.PUSH, *WORKED),
-    s.Rejected: rule(A.PUSH, *WORKED),
-    s.RejectedAgain: rule(A.RULING, s.RulingSteps, s.RulingOwner),
-    s.DraftNeedsE2E: rule(A.DISPATCH, s.DraftApproved, s.DraftNeedsE2E),
-    s.DraftApproved: rule(A.UNDRAFT, s.ChecksPending, s.Mergeable),
-    s.ChecksPending: rule(A.REPORT, s.ChecksPending, s.CheckRed, s.Mergeable),
-    s.Mergeable: rule(A.MERGE),
-    s.Held: rule(A.REPORT, s.Held),
-    s.TicketClosed: rule(A.REPORT, s.TicketClosed),
-    s.TicketNeedsPr: rule(A.PR_CREATE, s.TicketHasPr),
-    s.TicketHasPr: rule(A.REPORT, s.TicketHasPr),
-    s.Unparseable: rule(A.REPORT, s.Unparseable),
+    s.RulingSteps: then_do(Verb.PUSH, *WORKED),
+    s.RulingOwner: then_do(Verb.REPORT, s.RulingOwner),
+    s.NoSections: then_do(Verb.PUSH, s.NoSections, *WORKED),
+    s.Conflict: then_do(Verb.UPDATE_BRANCH, *WORKED),
+    s.CheckRed: then_do(Verb.PUSH, *WORKED),
+    s.PlanUnchecked: then_do(Verb.PLAN_CHECK, s.PlanRefused, s.Unreviewed),
+    s.PlanRefused: then_do(Verb.PLAN_CHECK, s.PlanRefused, s.Unreviewed),
+    s.Unreviewed: then_do(Verb.REVIEW, s.RejectedAgain, s.ChecksPending, *REVIEWED),
+    s.PlanEdited: then_do(Verb.REVIEW, s.RejectedAgain, s.ChecksPending, *REVIEWED),
+    s.PlanApproved: then_do(Verb.PUSH, *WORKED),
+    s.Rejected: then_do(Verb.PUSH, *WORKED),
+    s.RejectedAgain: then_do(Verb.RULING, s.RulingSteps, s.RulingOwner),
+    s.DraftNeedsE2E: then_do(Verb.DISPATCH, s.DraftApproved, s.DraftNeedsE2E),
+    s.DraftApproved: then_do(Verb.UNDRAFT, s.ChecksPending, s.Mergeable),
+    s.ChecksPending: then_do(Verb.REPORT, s.ChecksPending, s.CheckRed, s.Mergeable),
+    s.Mergeable: then_do(Verb.MERGE),
+    s.Held: then_do(Verb.REPORT, s.Held),
+    s.TicketClosed: then_do(Verb.REPORT, s.TicketClosed),
+    s.TicketNeedsPr: then_do(Verb.PR_CREATE, s.TicketHasPr),
+    s.TicketHasPr: then_do(Verb.REPORT, s.TicketHasPr),
+    s.Unparseable: then_do(Verb.REPORT, s.Unparseable),
 }
 
 
