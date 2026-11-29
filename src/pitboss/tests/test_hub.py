@@ -120,9 +120,21 @@ class TestHub(unittest.TestCase):
 
     def test_undraft(self) -> None:
         """Undraft."""
-        call = write(Verb.UNDRAFT, number=3, node="NODE")[0]
-        assert_that(call[:3], equal_to(["api", "graphql", "-f"]))
-        assert_that(call[3], equal_to("id=NODE"))
+        call = write(Verb.UNDRAFT, number=3)[0]
+        assert_that(
+            call,
+            equal_to(["api", "-X", "POST", "repos/o/r/pulls/3/ccr/ready_for_review"]),
+        )
+
+    def test_every_write_is_rest(self) -> None:
+        """No action asks ``gh`` for graphql, and each is a call under the repo."""
+        gh = {do for do in Verb if do not in {Verb.PUSH, Verb.REPORT}}
+        assert_that(set(hub.ROUTES), equal_to(gh))
+        for do in gh:
+            call = write(do, number=3, text="t", branch="b")[0]
+            assert_that("graphql" in call, equal_to(False))
+            assert_that(call[:2], equal_to(["api", "-X"]))
+            assert_that(call[3].startswith("repos/o/r/"), equal_to(True))
 
     def test_fetch(self) -> None:
         """Fetch."""

@@ -2,7 +2,7 @@
 
 import dataclasses
 import subprocess
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from typing import Protocol
 
 from . import actions, seen, waiting
@@ -119,6 +119,7 @@ Route = tuple[str, str, Sequence[str]]
 ROUTES: Mapping[Verb, Route] = {
     Verb.MERGE: ("PUT", "pulls/{n}/merge", ("merge_method=merge",)),
     Verb.UPDATE_BRANCH: ("PUT", "pulls/{n}/update-branch", ()),
+    Verb.UNDRAFT: ("POST", "pulls/{n}/ccr/ready_for_review", ()),
     Verb.REVIEW: ("POST", "issues/{n}/comments", ("body={text}",)),
     Verb.REVIEW_PLAN: ("POST", "issues/{n}/comments", ("body={text}",)),
     Verb.RERUN: ("POST", "issues/{n}/comments", ("body={text}",)),
@@ -137,10 +138,6 @@ ROUTES: Mapping[Verb, Route] = {
         ("ref={branch}",),
     ),
 }
-READY = (
-    "mutation($id:ID!){markPullRequestReadyForReview"
-    "(input:{pullRequestId:$id}){clientMutationId}}"
-)
 
 
 def send(run: Runner, repo: str, route: Route, w: actions.Write) -> None:
@@ -170,24 +167,6 @@ def routed(run: Runner, repo: str, w: actions.Write) -> None:
     send(run, repo, ROUTES[w.do], w)
 
 
-def undraft(run: Runner, repo: str, w: actions.Write) -> None:
-    """Mark a PR ready.
-
-    Args:
-        run: runs ``gh``.
-        repo: ``owner/name``.
-        w: the write.
-
-    """
-    run(["api", "graphql", "-f", f"id={w.node}", "-f", f"query={READY}"])
-
-
-WRITERS: Mapping[Verb, Callable[[Runner, str, actions.Write], None]] = {
-    **{do: routed for do in ROUTES},
-    Verb.UNDRAFT: undraft,
-}
-
-
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
 class Github:
     """The ``gh`` writes of one repository."""
@@ -201,7 +180,7 @@ class Github:
         Args:
             w: the write.
         """
-        WRITERS[w.do](self._run, self._repo, w)
+        routed(self._run, self._repo, w)
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)

@@ -24,7 +24,7 @@ def write(git: hub.Runner) -> actions.Outcome:
     Returns:
         What the write made of it.
     """
-    pr = s.Handle(number=3, head=world.HEAD, branch="branch", node="N", fixes=())
+    pr = s.Handle(number=3, head=world.HEAD, branch="branch", fixes=())
     return actions.run(
         Verb.PUSH, s.Rejected(pr=pr, reasons=[]), actions.Ask(), hub.Git(_run=git)
     )
@@ -48,7 +48,7 @@ class TestArguments(unittest.TestCase):
     def test_review_arguments_do_not_belong_to_a_push(self) -> None:
         """A push given a review's arguments writes nothing."""
         pr = s.Handle(  # noqa: SLD801
-            number=3, head=HEAD, branch="b", node="N", fixes=()
+            number=3, head=HEAD, branch="b", fixes=()
         )  # noqa: SLD801
         ask = actions.Ask(text="x", plan=s.Grade.CHANGES_NEEDED)  # noqa: SLD801
         out, wrote = ran(Verb.PUSH, s.Rejected(pr=pr, reasons=[]), ask)
@@ -63,7 +63,7 @@ class TestArguments(unittest.TestCase):
     def test_a_merge_takes_no_text(self) -> None:
         """A merge given a comment writes nothing."""
         pr = s.Handle(  # noqa: SLD801
-            number=3, head=HEAD, branch="b", node="N", fixes=()
+            number=3, head=HEAD, branch="b", fixes=()
         )  # noqa: SLD801
         out, wrote = ran(Verb.MERGE, s.Mergeable(pr=pr), actions.Ask(text="x"))
         assert_that(out, instance_of(actions.Refused))  # noqa: SLD801
@@ -72,7 +72,7 @@ class TestArguments(unittest.TestCase):
     def test_execution_grades_do_not_belong_to_a_ruling(self) -> None:
         """Grades are not a ruling's."""
         pr = s.Handle(  # noqa: SLD801
-            number=3, head=HEAD, branch="b", node="N", fixes=()
+            number=3, head=HEAD, branch="b", fixes=()
         )  # noqa: SLD801
         ask = actions.Ask(execution=(s.Grade.APPROVED,))  # noqa: SLD801
         out, _ = ran(Verb.MERGE, s.Mergeable(pr=pr), ask)

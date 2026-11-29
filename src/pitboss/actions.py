@@ -22,7 +22,6 @@ class Write:
         number: the PR or ticket, 0 for a new ticket.
         text: the comment or title.
         branch: the PR's branch.
-        node: the PR's node id.
         head: the PR's head sha.
     """
 
@@ -30,7 +29,6 @@ class Write:
     number: int = 0
     text: str = ""
     branch: str = ""
-    node: str = ""
     head: str = ""
 
 
@@ -145,9 +143,7 @@ def undraft(state: s.DraftApproved, ask: Ask, hub: Hub) -> Outcome:
     Returns:
         ``Done``.
     """
-    return written(
-        hub, Write(do=Verb.UNDRAFT, number=state.pr.number, node=state.pr.node)
-    )
+    return written(hub, Write(do=Verb.UNDRAFT, number=state.pr.number))
 
 
 def update_branch(state: s.Conflict, ask: Ask, hub: Hub) -> Outcome:

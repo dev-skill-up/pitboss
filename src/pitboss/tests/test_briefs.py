@@ -8,7 +8,7 @@ from hamcrest import assert_that, contains_string
 from pitboss import briefs
 from pitboss import states as s
 
-PR = s.Handle(number=3, head="hh", branch="br", node="n", fixes=())  # noqa: SLD801
+PR = s.Handle(number=3, head="hh", branch="br", fixes=())  # noqa: SLD801
 SUBJECT = s.Subject(body_digest="b", plan_digest="p", tickets=())
 BAD = s.Unparseable(number=3, source=s.Source.PULL, field="draft", value="'x'")
 

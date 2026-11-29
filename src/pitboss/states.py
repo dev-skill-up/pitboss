@@ -36,14 +36,12 @@ class Handle:
         number: its number.
         head: its head sha.
         branch: its branch.
-        node: its node id.
         fixes: the tickets its body fixes.
     """
 
     number: int
     head: str
     branch: str
-    node: str
     fixes: Sequence[Ref]
 
 

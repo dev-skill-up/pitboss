@@ -25,7 +25,6 @@ class TestHeld(unittest.TestCase):
         assert_that(found.pr.number, equal_to(3))
         assert_that(found.pr.head, equal_to(world.HEAD))
         assert_that(found.pr.branch, equal_to("branch"))
-        assert_that(found.pr.node, equal_to("NODE"))
         assert_that(found.pr.fixes, equal_to([s.Ref(repo="o/r", number=7)]))
 
     def test_hold_label(self) -> None:
