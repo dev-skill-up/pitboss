@@ -186,7 +186,7 @@ class TestCli(unittest.TestCase):
     def test_number_of(self) -> None:
         """Number of."""
         pr = s.Handle(  # noqa: SLD801
-            number=4, head="h", branch="b", node="n", fixes=()
+            number=4, head="h", branch="b", fixes=()
         )  # noqa: SLD801
         assert_that(cli.number_of(s.Mergeable(pr=pr)), equal_to(4))
         assert_that(cli.number_of(s.TicketClosed(number=5)), equal_to(5))

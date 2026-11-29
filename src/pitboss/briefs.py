@@ -84,7 +84,9 @@ def brief_review(state: s.PullState) -> str:
         One line.
     """
     match state:
-        case s.PlanEdited(pr=pr, pinned=pinned):
+        case s.PlanEdited(pr=pr, pinned=pinned) | s.DraftPlanEdited(
+            pr=pr, pinned=pinned
+        ):
             return f"PR #{pr.number}: the Plan changed since the review pinned {pinned}"
         case s.Rejected(pr=pr, reasons=reasons):
             return f"PR #{pr.number}: answer the review: {reasons}"

@@ -11,7 +11,7 @@ from pitboss.states import Action as Verb
 from . import world
 from .doubles import Spy, ran  # noqa: F401
 
-PR = s.Handle(number=3, head="h" * 40, branch="br", node="NODE", fixes=())
+PR = s.Handle(number=3, head="h" * 40, branch="br", fixes=())
 REF = s.Ref(repo="o/r", number=7)
 SUBJECT = s.Subject(body_digest="b1", plan_digest="p1", tickets=[(REF, "t1")])
 
@@ -28,9 +28,7 @@ class TestActions(unittest.TestCase):
     def test_undraft(self) -> None:
         """Undraft."""
         _, wrote = ran(Verb.UNDRAFT, s.DraftApproved(pr=PR))
-        assert_that(
-            wrote, equal_to([actions.Write(do=Verb.UNDRAFT, number=3, node="NODE")])
-        )
+        assert_that(wrote, equal_to([actions.Write(do=Verb.UNDRAFT, number=3)]))
 
     def test_update_branch(self) -> None:
         """Update branch."""

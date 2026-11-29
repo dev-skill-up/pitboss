@@ -22,7 +22,6 @@ def pull(**over: object) -> str:
     """
     data: dict[str, object] = {
         "number": 3,
-        "node_id": "NODE",
         "draft": False,
         "mergeable_state": "clean",
         "body": BODY,

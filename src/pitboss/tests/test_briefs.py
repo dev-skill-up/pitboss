@@ -8,7 +8,7 @@ from hamcrest import assert_that, contains_string
 from pitboss import briefs
 from pitboss import states as s
 
-PR = s.Handle(number=3, head="hh", branch="br", node="n", fixes=())  # noqa: SLD801
+PR = s.Handle(number=3, head="hh", branch="br", fixes=())  # noqa: SLD801
 SUBJECT = s.Subject(body_digest="b", plan_digest="p", tickets=())
 BAD = s.Unparseable(number=3, source=s.Source.PULL, field="draft", value="'x'")
 
@@ -22,6 +22,7 @@ CASES: Sequence[tuple[s.State, str]] = [
     (s.PlanRefused(pr=PR, grounds="thin"), "thin"),
     (s.Unreviewed(pr=PR, subject=SUBJECT), "hh"),
     (s.PlanEdited(pr=PR, subject=SUBJECT, pinned="old"), "old"),
+    (s.DraftPlanEdited(pr=PR, subject=SUBJECT, pinned="older"), "older"),
     (s.Outdated(pr=PR, checks=["guidelines-lint"]), "guidelines-lint"),
     (s.Rejected(pr=PR, reasons=["no"]), "no"),
     (s.RejectedAgain(pr=PR, reasons=["no", "never"], subject=SUBJECT), "never"),

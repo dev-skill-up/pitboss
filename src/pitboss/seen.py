@@ -167,7 +167,6 @@ def handle_of(pull: Fields, body: str, repo: str) -> s.Handle:
         number=whole(s.Source.PULL, pull, "number"),
         head=text_of(s.Source.PULL, head, "sha"),  # noqa: SLD801
         branch=text_of(s.Source.PULL, head, "ref"),  # noqa: SLD801
-        node=text_of(s.Source.PULL, pull, "node_id"),  # noqa: SLD801
         fixes=refs(body, repo),
     )
 

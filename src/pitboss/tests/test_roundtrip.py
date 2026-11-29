@@ -4,7 +4,7 @@ import unittest
 
 from hamcrest import assert_that, equal_to, instance_of
 
-from pitboss import actions, composed, waiting
+from pitboss import actions, composed, machine, waiting
 from pitboss import states as s
 from pitboss.states import Action as Verb
 
@@ -99,6 +99,7 @@ class TestRoundTrip(unittest.TestCase):
 
 
 PLAN_ONLY = actions.Ask(text="plan fine")
+EDITED = world.review(digest="0" * 16)
 
 
 class TestDraftPlanReview(unittest.TestCase):
@@ -135,3 +136,30 @@ class TestBlockedComment(unittest.TestCase):
         on = [s.Ref(repo="a/b", number=329), s.Ref(repo="o/r", number=12)]
         said = world.comments(composed.blocked_text(on))
         assert_that(waiting.wanted(world.pull(), said, [], "o/r"), equal_to(on))
+
+
+class TestDraftPlanEdited(unittest.TestCase):
+    """The Plan of a draft changed after its review."""
+
+    def test_the_action_is_a_plan_review_then_the_draft_goes_on(self) -> None:
+        """Edited Plan, REVIEW_PLAN, then undraft."""
+        thread = [world.PLAN_OK, EDITED]  # noqa: SLD801
+        edited = world.state(draft=True, thread=thread)
+        assert_that(edited, instance_of(s.DraftPlanEdited))
+        assert_that(machine.next_rule(edited).do, equal_to(Verb.REVIEW_PLAN))
+        text = written(Verb.REVIEW_PLAN, edited, PLAN_ONLY)  # noqa: SLD801
+        found = world.state(draft=True, thread=[*thread, text])
+        assert_that(found, instance_of(s.DraftApproved))
+
+    def test_with_e2e_files_it_dispatches(self) -> None:
+        """The same review of a draft that changes e2e files needs the e2e run."""
+        thread = [world.PLAN_OK, EDITED]  # noqa: SLD801
+        edited = world.state(draft=True, thread=thread, changed=["e2e/a.spec"])
+        text = written(Verb.REVIEW_PLAN, edited, PLAN_ONLY)  # noqa: SLD801
+        found = world.state(draft=True, thread=[*thread, text], changed=["e2e/a.spec"])
+        assert_that(found, instance_of(s.DraftNeedsE2E))
+
+    def test_a_ready_pr_is_still_plan_edited(self) -> None:
+        """Out of draft the review grades the Execution too."""
+        found = world.state(thread=[world.PLAN_OK, EDITED])
+        assert_that(found, instance_of(s.PlanEdited))
