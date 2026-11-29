@@ -6,84 +6,12 @@ the actions and the briefs read their fields.
 """
 
 import dataclasses
-import enum
 from collections.abc import Sequence
 
-
-class Source(enum.Enum):
-    """The input a parser could not classify.
-
-    Attributes:
-        LIST: a list of PRs or tickets.
-        PULL: a PR.
-        COMMENTS: the comments of a PR.
-        CHECKS: the check runs of a head.
-        FILES: the files a PR changes.
-        ISSUE: a ticket.
-        RUNS: the workflow runs of a head.
-    """
-
-    LIST = enum.auto()
-    PULL = enum.auto()
-    COMMENTS = enum.auto()
-    CHECKS = enum.auto()
-    FILES = enum.auto()
-    ISSUE = enum.auto()
-    RUNS = enum.auto()
-
-
-class Action(enum.Enum):
-    """What an action does.
-
-    Attributes:
-        MERGE: merge a PR.
-        UNDRAFT: mark a PR ready.
-        UPDATE_BRANCH: merge the base into the branch.
-        DISPATCH: start the e2e checks.
-        PUSH: push the checked-out head to the PR's branch.
-        REVIEW: post a review.
-        PLAN_CHECK: post a plan check.
-        RULING: post a ruling.
-        PR_CREATE: open a draft PR for a ticket.
-        FILE_TICKET: file a ticket.
-        REPORT: print the brief of the state.
-    """
-
-    MERGE = enum.auto()
-    UNDRAFT = enum.auto()
-    UPDATE_BRANCH = enum.auto()
-    DISPATCH = enum.auto()
-    PUSH = enum.auto()
-    REVIEW = enum.auto()
-    PLAN_CHECK = enum.auto()
-    RULING = enum.auto()
-    PR_CREATE = enum.auto()
-    FILE_TICKET = enum.auto()
-    REPORT = enum.auto()
-
-
-class Grade(enum.IntEnum):
-    """What a review grades, worst first.
-
-    Attributes:
-        CHANGES_NEEDED: changes needed.
-        APPROVED: approved.
-    """
-
-    CHANGES_NEEDED = 0
-    APPROVED = 1
-
-
-class Verdict(enum.Enum):
-    """What a plan check says.
-
-    Attributes:
-        OK: the Plan passed.
-        REFUSED: the Plan was refused.
-    """
-
-    OK = enum.auto()
-    REFUSED = enum.auto()
+from .kinds import Action as Action  # noqa: F401
+from .kinds import Grade as Grade  # noqa: F401
+from .kinds import Source as Source
+from .kinds import Verdict as Verdict  # noqa: F401
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
@@ -173,7 +101,7 @@ class NoSections:
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
-class Conflict:
+class Conflict:  # noqa: SLD801
     """The PR conflicts with its base.
 
     Attributes:
@@ -197,7 +125,7 @@ class CheckRed:
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
-class PlanUnchecked:
+class PlanUnchecked:  # noqa: SLD801
     """No plan check is recorded.
 
     Attributes:
@@ -275,7 +203,7 @@ class Rejected:  # noqa: SLD801
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
-class RejectedAgain:
+class RejectedAgain:  # noqa: SLD801
     """The PR was rejected twice.
 
     Attributes:
@@ -288,7 +216,7 @@ class RejectedAgain:
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
-class DraftNeedsE2E:
+class DraftNeedsE2E:  # noqa: SLD801
     """Approved, a draft, changes e2e files and has no e2e label.
 
     Attributes:
@@ -299,7 +227,7 @@ class DraftNeedsE2E:
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
-class DraftApproved:
+class DraftApproved:  # noqa: SLD801
     """Approved and a draft.
 
     Attributes:
@@ -323,7 +251,7 @@ class ChecksPending:
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
-class Mergeable:
+class Mergeable:  # noqa: SLD801
     """Approved, ready, every check green.
 
     Attributes:

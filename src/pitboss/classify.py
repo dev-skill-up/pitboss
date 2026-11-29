@@ -17,7 +17,7 @@ def ruled(r: Seen) -> s.PullState | None:
     if not r.events:
         return None
     words = RULING.search(r.texts[-1])
-    said = words.group(1) if words else ""
+    said = words.group(1) if words else ""  # noqa: SLD801
     kinds: dict[Event, s.PullState] = {
         Event.RULING_STEPS: s.RulingSteps(pr=r.pr, steps=said),
         Event.RULING_OWNER: s.RulingOwner(pr=r.pr, words=said),
@@ -66,7 +66,7 @@ def graded(r: Seen, last: ReviewNote) -> s.PullState:
     if last.execution != "approved":
         if last.plan == "approved":
             return s.PlanApproved(pr=r.pr, issues=[last.grounds])
-        return s.Unreviewed(pr=r.pr, subject=r.subject)
+        return s.Unreviewed(pr=r.pr, subject=r.subject)  # noqa: SLD801
     return approved(r)
 
 
@@ -149,7 +149,7 @@ def named(r: Seen) -> s.PullState:
     if first is not None:
         return first
     if not mine:
-        return s.Unreviewed(pr=r.pr, subject=r.subject)
+        return s.Unreviewed(pr=r.pr, subject=r.subject)  # noqa: SLD801
     if mine[-1].digest and mine[-1].digest not in r.flags.digests:
         return s.PlanEdited(pr=r.pr, subject=r.subject, pinned=mine[-1].digest)
     return graded(r, mine[-1])

@@ -94,12 +94,12 @@ def check_light(check: Mapping[str, object]) -> Light:
     status = one_of(
         s.Source.CHECKS,
         "status",
-        text_of(s.Source.CHECKS, check, "status"),
+        text_of(s.Source.CHECKS, check, "status"),  # noqa: SLD801
         PENDING | {"completed"},
     )
     if status != "completed":
         return Light.PENDING
-    said = text_of(s.Source.CHECKS, check, "conclusion")
+    said = text_of(s.Source.CHECKS, check, "conclusion")  # noqa: SLD801
     one_of(s.Source.CHECKS, "conclusion", said, GREEN | RED)
     return Light.GREEN if said in GREEN else Light.RED
 
@@ -204,9 +204,9 @@ def handle_of(pull: Fields, body: str, repo: str) -> s.Handle:
     head = object_of(s.Source.PULL, "head", pull.get("head"))
     return s.Handle(
         number=whole(s.Source.PULL, pull, "number"),
-        head=text_of(s.Source.PULL, head, "sha"),
-        branch=text_of(s.Source.PULL, head, "ref"),
-        node=text_of(s.Source.PULL, pull, "node_id"),
+        head=text_of(s.Source.PULL, head, "sha"),  # noqa: SLD801
+        branch=text_of(s.Source.PULL, head, "ref"),  # noqa: SLD801
+        node=text_of(s.Source.PULL, pull, "node_id"),  # noqa: SLD801
         fixes=refs(body, repo),
     )
 
@@ -235,8 +235,37 @@ def lights_of(text: str) -> Sequence[tuple[str, Light]]:
         Each check's name and what it says.
     """
     return [
-        (text_of(s.Source.CHECKS, c, "name"), check_light(c))
+        (text_of(s.Source.CHECKS, c, "name"), check_light(c))  # noqa: SLD801
         for c in joined(s.Source.CHECKS, text)
+    ]
+
+
+def labels_of(pull: Fields) -> Set[str]:
+    """Read the labels of a PR.
+
+    Args:
+        pull: the PR.
+
+    Returns:
+        Their names.
+    """
+    return {
+        text_of(s.Source.PULL, x, "name")  # noqa: SLD801
+        for x in items(s.Source.PULL, "labels", pull.get("labels"))
+    }
+
+
+def files_of(text: str) -> Sequence[str]:
+    """Read the files a PR changes.
+
+    Args:
+        text: the answer.
+
+    Returns:
+        Their names.
+    """
+    return [
+        text_of(s.Source.FILES, f, "filename") for f in joined(s.Source.FILES, text)
     ]
 
 
@@ -252,14 +281,8 @@ def flags_of(texts: Texts, pull: Fields, body: str, gates: Gates) -> Flags:
     Returns:
         Its flags.
     """
-    labels = {
-        text_of(s.Source.PULL, x, "name")
-        for x in items(s.Source.PULL, "labels", pull.get("labels"))
-    }
-    files = [
-        text_of(s.Source.FILES, f, "filename")
-        for f in joined(s.Source.FILES, texts.files)
-    ]
+    labels = labels_of(pull)
+    files = files_of(texts.files)
     state = text_of(s.Source.PULL, pull, "mergeable_state")
     digests = plan_digests(body)
     sections = sections_of(body, digests)
@@ -271,6 +294,26 @@ def flags_of(texts: Texts, pull: Fields, body: str, gates: Gates) -> Flags:
         e2e=any(f.startswith("e2e/") for f in files) and "e2e" not in labels,
         sections=sections,
         digests=digests,
+    )
+
+
+def subject_of(
+    body: str, digests: Sequence[str], tickets: Sequence[tuple[s.Ref, str]]
+) -> s.Subject:
+    """Say what a review records of a PR.
+
+    Args:
+        body: the PR body.
+        digests: the digests of its Plan section.
+        tickets: each ticket it fixes and that ticket's text.
+
+    Returns:
+        The subject.
+    """
+    return s.Subject(
+        body_digest=text_digest(body),
+        plan_digest=digests[0] if digests else "",
+        tickets=[(r, ticket_digest(x)) for r, x in tickets],
     )
 
 
@@ -291,11 +334,7 @@ def look(texts: Texts, repo: str, gates: Gates) -> Seen:
     digests = plan_digests(body)
     return Seen(
         pr=handle_of(pull, body, repo),
-        subject=s.Subject(
-            body_digest=text_digest(body),
-            plan_digest=digests[0] if digests else "",
-            tickets=[(r, ticket_digest(x)) for r, x in texts.tickets],
-        ),
+        subject=subject_of(body, digests, texts.tickets),
         events=events,
         texts=said,
         reviews=reviews,

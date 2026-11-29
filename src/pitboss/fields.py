@@ -3,7 +3,7 @@
 from collections.abc import Mapping, Set
 
 from . import states as s
-from .reading import Bad, Fields
+from .reading import Bad
 
 
 def text_of(source: s.Source, data: Mapping[str, object], field: str) -> str:

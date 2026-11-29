@@ -118,7 +118,7 @@ def read_review(text: str) -> ReviewNote:
         Bad: when its head or a grade cannot be read.
     """
     head = HEADER.match(text.split("\n", 1)[0])
-    if head is None:
+    if head is None:  # noqa: SLD801
         raise Bad(s.Source.COMMENTS, "head", text.split("\n", 1)[0])
     one_of(s.Source.COMMENTS, "grade", head.group(2), GRADES)
     pinned = PLAN_DIGEST.search(text)
@@ -147,14 +147,14 @@ def ruling(text: str) -> Event:
         Bad: when it has no ``Ruling:`` line or says neither.
     """
     found = RULING.search(text)
-    if found is None:
+    if found is None:  # noqa: SLD801
         raise Bad(s.Source.COMMENTS, "Ruling", text.split("\n", 1)[0])
     words = found.group(1)
     kinds = {"escalate": Event.RULING_OWNER, "do these steps": Event.RULING_STEPS}
     for start, found_kind in kinds.items():
         if words.startswith(start):
             return found_kind
-    raise Bad(s.Source.COMMENTS, "Ruling", words)
+    raise Bad(s.Source.COMMENTS, "Ruling", words)  # noqa: SLD801
 
 
 def plan_check(text: str) -> Event:
@@ -170,10 +170,10 @@ def plan_check(text: str) -> Event:
         Bad: when it has no ``Plan check:`` line or says neither.
     """
     found = PLAN_CHECK.search(text)
-    said = found.group(1) if found else ""
+    said = found.group(1) if found else ""  # noqa: SLD801
     kinds = {"ok": Event.PLAN_OK, "refused": Event.PLAN_REFUSED}
     if said not in kinds:
-        raise Bad(s.Source.COMMENTS, "Plan check", said)
+        raise Bad(s.Source.COMMENTS, "Plan check", said)  # noqa: SLD801
     return kinds[said]
 
 

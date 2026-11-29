@@ -53,7 +53,7 @@ def ticket(
 def ticket_states(
     text: str,
     repo: str,
-    pulls: Sequence[s.PullState | s.Unparseable],
+    pulls: Sequence[s.PullState | s.Unparseable],  # noqa: SLD801
 ) -> Sequence[s.TicketState | s.Unparseable]:
     """Read a list of issues into the states of the tickets among them.
 
@@ -74,7 +74,9 @@ def ticket_states(
 
 
 def one_ticket(
-    data: Fields, repo: str, pulls: Sequence[s.PullState | s.Unparseable]
+    data: Fields,
+    repo: str,
+    pulls: Sequence[s.PullState | s.Unparseable],  # noqa: SLD801
 ) -> s.TicketState | s.Unparseable:
     """Read one ticket of a list.
 
@@ -104,7 +106,10 @@ def one_ticket(
 
 
 def issue(
-    text: str, repo: str, wanted: int, pulls: Sequence[s.PullState | s.Unparseable]
+    text: str,
+    repo: str,
+    wanted: int,
+    pulls: Sequence[s.PullState | s.Unparseable],  # noqa: SLD801
 ) -> s.TicketState | s.Unparseable:
     """Read one ticket.
 

@@ -4,6 +4,7 @@ import json
 from collections.abc import Sequence
 
 from pitboss import digests, parse
+from pitboss import states as s
 
 HEAD = "a" * 40
 BODY = "## Plan\nDo it\n## Execution\nDone\nFixes #7\n"
@@ -74,7 +75,6 @@ def review(
     execution: str | None = "approved",
     head: str = HEAD,
     digest: str = PLAN,
-    grounds: str = "because",
 ) -> str:
     """A review comment.
 
@@ -83,7 +83,6 @@ def review(
         execution: the Execution grade, None for no line.
         head: the head it names.
         digest: the Plan digest it records.
-        grounds: what it says.
 
     Returns:
         The comment.
@@ -92,7 +91,7 @@ def review(
     lines += [f"Plan: {plan}"] if plan else []
     lines += [f"Verdict: {execution}"] if execution else []
     lines += [f"Plan-digest: {digest}"] if digest else []
-    return "\n".join([*lines, "", grounds])
+    return "\n".join([*lines, "", "because"])
 
 
 PLAN_OK = "Plan check\nPlan check: ok"
@@ -123,3 +122,28 @@ def texts(
         checks=checks(*run),
         files=files(*changed),
     )
+
+
+def state(**kw: object) -> s.PullState | s.Unparseable:
+    """Parse a PR made by the world builder.
+
+    Args:
+        **kw: what ``world.texts`` takes.
+
+    Returns:
+        The state.
+    """
+    return parse.pull(texts(**kw), "o/r", 3)  # type: ignore[arg-type]
+
+
+def why(found: object) -> tuple[s.Source, str]:
+    """Say what an Unparseable names.
+
+    Args:
+        found: an Unparseable.
+
+    Returns:
+        Its source and field.
+    """
+    assert isinstance(found, s.Unparseable)
+    return found.source, found.field

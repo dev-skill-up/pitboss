@@ -4,7 +4,7 @@ from . import states as s
 
 
 def brief_pull(state: s.PullState) -> str:
-    """Say what to do about a state.
+    """Say what to do about a PR that is held up before its review.
 
     Args:
         state: the state.
@@ -21,12 +21,28 @@ def brief_pull(state: s.PullState) -> str:
             return f"PR #{pr.number}: add the sections {', '.join(missing)} to the body"
         case s.Conflict(pr=pr):
             return f"PR #{pr.number}: resolve the conflict on {pr.branch}"
+        case _:
+            return brief_check(state)
+
+
+def brief_check(state: s.PullState) -> str:
+    """Say what to do about a PR whose checks or plan check ask for something.
+
+    Args:
+        state: the state.
+
+    Returns:
+        One line.
+    """
+    match state:
         case s.CheckRed(pr=pr, failed=failed):
             return f"PR #{pr.number}: fix the failed checks {', '.join(failed)}"
         case s.PlanUnchecked(pr=pr):
             return f"PR #{pr.number}: check the Plan"
         case s.PlanRefused(pr=pr, grounds=grounds):
             return f"PR #{pr.number}: the plan check refused the Plan: {grounds}"
+        case s.Unreviewed(pr=pr):
+            return f"PR #{pr.number}: review head {pr.head}"
         case _:
             return brief_review(state)
 
@@ -41,8 +57,6 @@ def brief_review(state: s.PullState) -> str:
         One line.
     """
     match state:
-        case s.Unreviewed(pr=pr):
-            return f"PR #{pr.number}: review head {pr.head}"
         case s.PlanEdited(pr=pr, pinned=pinned):
             return f"PR #{pr.number}: the Plan changed since the review pinned {pinned}"
         case s.PlanApproved(pr=pr, issues=issues):

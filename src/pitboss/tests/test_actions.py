@@ -1,5 +1,6 @@
 """Actions write what their state carries; reviews and plan checks are composed."""
 
+import dataclasses
 import unittest
 from collections.abc import Sequence
 
@@ -16,24 +17,40 @@ REF = s.Ref(repo="o/r", number=7)
 SUBJECT = s.Subject(body_digest="b1", plan_digest="p1", tickets=[(REF, "t1")])
 
 
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
 class Spy:
-    """Spy."""
+    """The edge that records each write it is given.
 
-    def __init__(self) -> None:
-        """init  ."""
-        self.writes: list[actions.Write] = []
+    Attributes:
+        recorded: the writes, in order.
+    """
 
-    def write(self, w: actions.Write) -> None:
-        """Write."""
-        self.writes.append(w)
+    recorded: list[actions.Write] = dataclasses.field(default_factory=list)
+
+    def write(self, w: actions.Write) -> None:  # noqa: SLD303
+        """Record a write.
+
+        Args:
+            w: the write.
+        """
+        self.recorded.append(w)
 
 
 def ran(
     do: Verb, state: s.State, ask: actions.Ask = actions.Ask()
 ) -> tuple[actions.Outcome, Sequence[actions.Write]]:
-    """Ran."""
+    """Run an action against a spy.
+
+    Args:
+        do: the action.
+        state: the state.
+        ask: what the caller gives.
+
+    Returns:
+        The outcome and the writes.
+    """
     spy = Spy()
-    return actions.run(do, state, ask, spy), spy.writes
+    return actions.run(do, state, ask, spy), spy.recorded
 
 
 class TestActions(unittest.TestCase):
@@ -108,14 +125,21 @@ class TestActions(unittest.TestCase):
         spy = Spy()
         out = actions.file_ticket(actions.Ask(text="T"), spy)
         assert_that(out, equal_to(actions.Done(do=Verb.FILE_TICKET)))
-        assert_that(spy.writes[0].text, equal_to("T"))
+        assert_that(spy.recorded[0].text, equal_to("T"))
 
 
 class TestReview(unittest.TestCase):
     """Review."""
 
-    def text(self, ask: actions.Ask) -> str:
-        """Text."""
+    def text(self, ask: actions.Ask) -> str:  # noqa: SLD303
+        """Write a review of an unreviewed PR.
+
+        Args:
+            ask: what the caller gives.
+
+        Returns:
+            The text of the comment.
+        """
         _, wrote = ran(Verb.REVIEW, s.Unreviewed(pr=PR, subject=SUBJECT), ask)
         return wrote[0].text
 
@@ -146,6 +170,6 @@ class TestReview(unittest.TestCase):
         spy = Spy()
         actions.run(Verb.REVIEW, state, ask, spy)
         again = parse.pull(
-            world.texts(thread=[world.PLAN_OK, spy.writes[0].text]), "o/r", 3
+            world.texts(thread=[world.PLAN_OK, spy.recorded[0].text]), "o/r", 3
         )
         assert_that(again, equal_to(s.Mergeable(pr=state.pr)))

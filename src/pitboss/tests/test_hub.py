@@ -1,5 +1,6 @@
 """The edge: what it asks of gh and git, with the runner injected."""
 
+import dataclasses
 import unittest
 from collections.abc import Mapping, Sequence
 
@@ -12,25 +13,49 @@ from pitboss.states import Action as Verb
 from . import world
 
 
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
 class Fake:
-    """Fake."""
+    """A runner that answers from a table.
 
-    def __init__(self, answers: Mapping[str, str] | None = None) -> None:
-        """init  ."""
-        self.calls: list[Sequence[str]] = []
-        self.answers = answers or {}
+    Attributes:
+        answers: the answer for each path it contains.
+        calls: what it was asked.
+    """
+
+    answers: Mapping[str, str] = dataclasses.field(default_factory=dict)
+    calls: list[Sequence[str]] = dataclasses.field(default_factory=list)
 
     def __call__(self, args: Sequence[str]) -> str:
-        """call  ."""
+        """Answer one call.
+
+        Args:
+            args: the arguments of the program.
+
+        Returns:
+            The answer.
+        """
         self.calls.append(args)
         return next((v for k, v in self.answers.items() if k in args[-1]), "[]")
 
 
 def write(do: Verb, **kw: object) -> Sequence[Sequence[str]]:
-    """Write."""
+    """Make a write and say what it asked of ``gh``.
+
+    Args:
+        do: the action.
+        **kw: the fields of the write.
+
+    Returns:
+        The calls.
+    """
     fake = Fake()
-    hub.Github(_repo="o/r", _run=fake).write(actions.Write(do=do, **kw))  # type: ignore[arg-type]
+    github = hub.Github(_repo="o/r", _run=fake)
+    github.write(actions.Write(do=do, **kw))  # type: ignore[arg-type]
     return fake.calls
+
+
+MERGE = ["api", "-X", "PUT", "repos/o/r/pulls/3/merge", "-f", "merge_method=merge"]
+COMMENT = ["api", "-X", "POST", "repos/o/r/issues/3/comments", "-f", "body=a\nb"]
 
 
 class TestHub(unittest.TestCase):
@@ -38,40 +63,12 @@ class TestHub(unittest.TestCase):
 
     def test_merge(self) -> None:
         """Merge."""
-        assert_that(
-            write(Verb.MERGE, number=3),
-            equal_to(
-                [
-                    [
-                        "api",
-                        "-X",
-                        "PUT",
-                        "repos/o/r/pulls/3/merge",
-                        "-f",
-                        "merge_method=merge",
-                    ]
-                ]
-            ),
-        )
+        assert_that(write(Verb.MERGE, number=3), equal_to([MERGE]))
 
     def test_comment_forms(self) -> None:
         """Comment forms."""
         for do in (Verb.REVIEW, Verb.PLAN_CHECK, Verb.RULING):
-            assert_that(
-                write(do, number=3, text="a\nb"),
-                equal_to(
-                    [
-                        [
-                            "api",
-                            "-X",
-                            "POST",
-                            "repos/o/r/issues/3/comments",
-                            "-f",
-                            "body=a\nb",
-                        ]
-                    ]
-                ),
-            )
+            assert_that(write(do, number=3, text="a\nb"), equal_to([COMMENT]))
 
     def test_update_branch(self) -> None:
         """Update branch."""
@@ -121,12 +118,14 @@ class TestHub(unittest.TestCase):
         """Push is not forced."""
         fake = Fake()
         hub.Git(_run=fake).write(actions.Write(do=Verb.PUSH, branch="br"))
-        assert_that(fake.calls, equal_to([["push", "origin", "HEAD:br"]]))
+        assert_that(
+            fake.calls, equal_to([["push", "origin", "HEAD:br"]])
+        )  # noqa: SLD801
 
     def test_fetch(self) -> None:
         """Fetch."""
         fake = Fake(
-            {
+            answers={
                 "pulls/3/files": world.files("a"),
                 "comments": world.comments("x"),
                 "check-runs": world.checks(),
@@ -150,7 +149,7 @@ class TestHub(unittest.TestCase):
 
     def test_fetch_of_unreadable_pull_asks_no_checks(self) -> None:
         """Fetch of unreadable pull asks no checks."""
-        texts = hub.fetch(Fake({"pulls/3": "[]"}), "o/r", 3)
+        texts = hub.fetch(Fake(answers={"pulls/3": "[]"}), "o/r", 3)
         assert_that(texts.checks, equal_to("[]"))
         found = parse.pull(texts, "o/r", 3)
         assert_that(isinstance(found, s.Unparseable), equal_to(True))

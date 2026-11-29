@@ -1,6 +1,7 @@
 """The commands, with gh and git injected."""
 
 import contextlib
+import dataclasses
 import io
 import json
 import unittest
@@ -23,17 +24,32 @@ ISSUES = json.dumps(
 )
 
 
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
 class Fake:
-    """Fake."""
+    """A ``gh`` that answers from a table.
 
-    def __init__(self, thread: Sequence[str] = (world.PLAN_OK, world.review())) -> None:
-        """init  ."""
-        self.calls: list[Sequence[str]] = []
-        self.thread = thread
+    Attributes:
+        thread: the comments of PR 3.
+        calls: what it was asked.
+        broken: answers every call with text that is not JSON.
+    """
+
+    thread: Sequence[str] = (world.PLAN_OK, world.review())
+    calls: list[Sequence[str]] = dataclasses.field(default_factory=list)
+    broken: bool = False
 
     def __call__(self, args: Sequence[str]) -> str:
-        """call  ."""
+        """Answer one call.
+
+        Args:
+            args: the arguments of ``gh``.
+
+        Returns:
+            The answer.
+        """
         self.calls.append(args)
+        if self.broken:
+            return "x"
         path = args[-1]
         answers = {
             "pulls?state=open": json.dumps([[{"number": 3}]]),
@@ -53,7 +69,16 @@ class Fake:
 def run(
     *argv: str, call: hub.Runner | None = None, git: hub.Runner | None = None
 ) -> tuple[int, str]:
-    """Run."""
+    """Run a command with the runners faked.
+
+    Args:
+        *argv: the command line.
+        call: the fake ``gh``.
+        git: the fake ``git``.
+
+    Returns:
+        The exit status and what it printed.
+    """
     out = io.StringIO()
     with contextlib.redirect_stdout(out):
         code = cli.main(list(argv), call or Fake(), git or Fake())
@@ -85,18 +110,13 @@ class TestCli(unittest.TestCase):
     def test_next_with_an_unparseable_list(self) -> None:
         """Next with an unparseable list."""
 
-        class Broken(Fake):
-            """Broken."""
-
-            def __call__(self, args: Sequence[str]) -> str:
-                """call  ."""
-                return "x"
-
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
-            cli.main(["next", "o/r"], Broken(), Fake())
-        assert_that(out.getvalue(), contains_string("fix the parsing issue"))
-        assert_that(out.getvalue(), contains_string("#0"))
+            cli.main(["next", "o/r"], Fake(broken=True), Fake())
+        assert_that(
+            out.getvalue(), contains_string("fix the parsing issue")
+        )  # noqa: SLD801
+        assert_that(out.getvalue(), contains_string("#0"))  # noqa: SLD801
 
     def test_act_merges(self) -> None:
         """Act merges."""
@@ -117,12 +137,14 @@ class TestCli(unittest.TestCase):
         """Act pushes through git."""
         git = Fake()
         bad = world.review(execution="changes needed")
-        run("act", "o/r", "3", call=Fake((world.PLAN_OK, bad)), git=git)
-        assert_that(git.calls, equal_to([["push", "origin", "HEAD:branch"]]))
+        run("act", "o/r", "3", call=Fake(thread=(world.PLAN_OK, bad)), git=git)
+        assert_that(
+            git.calls, equal_to([["push", "origin", "HEAD:branch"]])
+        )  # noqa: SLD801
 
     def test_act_reviews_with_tickets(self) -> None:
         """Act reviews with tickets."""
-        call = Fake((world.PLAN_OK,))
+        call = Fake(thread=(world.PLAN_OK,))
         run(
             "act",
             "o/r",
@@ -141,9 +163,9 @@ class TestCli(unittest.TestCase):
 
     def test_act_plan_check(self) -> None:
         """Act plan check."""
-        call = Fake(())
+        call = Fake(thread=())
         run("act", "o/r", "3", "--verdict", "refused", call=call)
-        assert_that(
+        assert_that(  # noqa: SLD801
             call.calls[-1][-1], equal_to("body=Plan check\nPlan check: refused")
         )
 
@@ -152,8 +174,8 @@ class TestCli(unittest.TestCase):
         call = Fake()
         code, out = run("act-ticket", "o/r", "8", "--branch", "work", call=call)
         assert_that(out, contains_string("PR_CREATE"))
-        assert_that("title=U" in call.calls[-1], equal_to(True))
-        assert_that("head=work" in call.calls[-1], equal_to(True))
+        assert_that("title=U" in call.calls[-1], equal_to(True))  # noqa: SLD801
+        assert_that("head=work" in call.calls[-1], equal_to(True))  # noqa: SLD801
 
     def test_act_ticket_with_a_pr_is_reported(self) -> None:
         """Act ticket with a pr is reported."""
@@ -165,11 +187,13 @@ class TestCli(unittest.TestCase):
         call = Fake()
         code, out = run("file-ticket", "o/r", "--text", "New", call=call)
         assert_that(code, equal_to(0))
-        assert_that(call.calls[-1][-1], equal_to("title=New"))
+        assert_that(call.calls[-1][-1], equal_to("title=New"))  # noqa: SLD801
 
     def test_number_of(self) -> None:
         """Number of."""
-        pr = s.Handle(number=4, head="h", branch="b", node="n", fixes=())
+        pr = s.Handle(
+            number=4, head="h", branch="b", node="n", fixes=()
+        )  # noqa: SLD801
         assert_that(cli.number_of(s.Mergeable(pr=pr)), equal_to(4))
         assert_that(cli.number_of(s.TicketClosed(number=5)), equal_to(5))
 

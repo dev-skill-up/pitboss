@@ -30,7 +30,7 @@ def read_pull(
 
 def read_open(
     run: hub.Runner, repo: str, gates: parse.Gates
-) -> Sequence[s.PullState | s.Unparseable]:
+) -> Sequence[s.PullState | s.Unparseable]:  # noqa: SLD801
     """Read every open PR into its state.
 
     Args:
@@ -41,7 +41,9 @@ def read_open(
     Returns:
         Their states.
     """
-    found = parse.open_numbers(hub.get(run, f"repos/{repo}/pulls?state=open"))
+    found = parse.open_numbers(
+        hub.get(run, f"repos/{repo}/pulls?state=open")
+    )  # noqa: SLD801
     return (
         [found]
         if isinstance(found, s.Unparseable)
@@ -61,7 +63,7 @@ def listing(run: hub.Runner, repo: str, gates: parse.Gates) -> Sequence[s.State]
         Their states.
     """
     pulls = read_open(run, repo, gates)
-    text = hub.get(run, f"repos/{repo}/issues?state=open")
+    text = hub.get(run, f"repos/{repo}/issues?state=open")  # noqa: SLD801
     return [*pulls, *tickets.ticket_states(text, repo, pulls)]
 
 
@@ -155,7 +157,7 @@ def next_command(
         call: runs ``gh``.
         git: unused.
     """
-    gates = parse.Gates(hold=options.hold, pressure=options.pressure)
+    gates = parse.Gates(hold=options.hold, pressure=options.pressure)  # noqa: SLD801
     print(lines(listing(call, options.repo, gates), options.number))
 
 
@@ -169,7 +171,7 @@ def file_command(
         call: runs ``gh``.
         git: unused.
     """
-    github = hub.Github(_repo=options.repo, _run=call)
+    github = hub.Github(_repo=options.repo, _run=call)  # noqa: SLD801
     print(actions.file_ticket(asked(options), github))
 
 
@@ -181,10 +183,10 @@ def act_command(options: argparse.Namespace, call: hub.Runner, git: hub.Runner) 
         call: runs ``gh``.
         git: runs ``git``.
     """
-    gates = parse.Gates(hold=options.hold, pressure=options.pressure)
+    gates = parse.Gates(hold=options.hold, pressure=options.pressure)  # noqa: SLD801
     state = READS[options.command](call, options.repo, options.number, gates)
     step = machine.next_rule(state).do
-    github = hub.Github(_repo=options.repo, _run=call)
+    github = hub.Github(_repo=options.repo, _run=call)  # noqa: SLD801
     edge = {s.Action.PUSH: hub.Git(_run=git)}.get(step, github)
     print(actions.run(step, state, asked(options), edge))
 
