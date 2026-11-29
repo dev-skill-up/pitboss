@@ -33,8 +33,32 @@ def call_program(program: str, args: Sequence[str]) -> str:
 
     Returns:
         Standard output.
+
+    Raises:
+        actions.Failure: the program exited non-zero; it carries what it said.
     """
-    done = subprocess.run([program, *args], check=True, capture_output=True, text=True)
+    done = subprocess.run([program, *args], check=False, capture_output=True, text=True)
+    if done.returncode:
+        raise actions.Failure(status=done.returncode, message=done.stderr.strip())
+    return done.stdout
+
+
+def call_shell(command: str) -> str:
+    """Run a command line and return what it printed, whatever its status.
+
+    Args:
+        command: the command line, run by ``sh -c``.
+
+    Returns:
+        Standard output and standard error together.
+    """
+    done = subprocess.run(
+        ["sh", "-c", command],
+        check=False,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+    )
     return done.stdout
 
 
@@ -102,6 +126,7 @@ def fetch(run: Runner, repo: str, number: int) -> seen.Texts:
     root = f"repos/{repo}"
     pull = get(run, f"{root}/pulls/{number}")
     head = seen.head_of(pull)
+    base = seen.base_of(pull)
     comments = get(run, f"{root}/issues/{number}/comments")
     tickets = items(run, seen.refs_of(pull, repo))
     return seen.Texts(
@@ -112,6 +137,7 @@ def fetch(run: Runner, repo: str, number: int) -> seen.Texts:
         checks=get(run, f"{root}/commits/{head}/check-runs") if head else "[]",
         files=get(run, f"{root}/pulls/{number}/files"),
         statuses=get(run, f"{root}/commits/{head}/status") if head else "[]",
+        rules=get(run, f"{root}/rules/branches/{base}") if base else "[]",
     )
 
 
@@ -150,6 +176,9 @@ def send(run: Runner, repo: str, route: Route, w: actions.Write) -> None:
         w: the write that fills the route.
     """
     method, path, fields = route
+    if w.how is s.Merge.QUEUE:
+        run(["pr", "merge", str(w.number), "--repo", repo, "--merge"])
+        return
     base = ["api", "-X", method, f"repos/{repo}/{path.format(n=w.number)}"]
     filled = [f.format(text=w.text, branch=w.branch) for f in fields]
     run([*base, *[x for f in filled for x in ("-f", f)]])
@@ -206,7 +235,7 @@ class Git:
             )
         try:
             base = self._run(["merge-base", w.head, "HEAD"]).strip()
-        except subprocess.CalledProcessError:
+        except actions.Failure:
             base = ""
         if base != w.head:
             raise actions.Refusal(f"the PR's head {w.head!r} is not in this checkout")

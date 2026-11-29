@@ -27,6 +27,7 @@ def pull(**over: object) -> str:
         "body": BODY,
         "labels": [],
         "head": {"sha": HEAD, "ref": "branch"},
+        "base": {"ref": "main"},
     }
     return json.dumps([{**data, **over}])
 
@@ -119,13 +120,14 @@ def texts(
     Returns:
         The texts.
     """
-    extra = {k: str(over.pop(k)) for k in ("statuses", "checks") if k in over}
+    extra = {k: str(over.pop(k)) for k in ("statuses", "checks", "rules") if k in over}
     return parse.Texts(
         pull=pull(**over),
         comments=comments(*thread),
         checks=extra.get("checks", checks(*run)),
         files=files(*changed),
         statuses=extra.get("statuses", "[]"),
+        rules=extra.get("rules", "[]"),
     )
 
 

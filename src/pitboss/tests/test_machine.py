@@ -9,6 +9,8 @@ from pitboss import machine
 from pitboss import states as s
 from pitboss.states import Action as Verb
 
+from .doubles import mergeable
+
 TYPES = [
     *s.PullState.__args__,
     *s.TicketState.__args__,
@@ -31,7 +33,10 @@ class TestMachine(unittest.TestCase):
     def test_rule_of_a_state(self) -> None:
         """Rule of a state."""
         pr = s.Handle(number=1, head="h", branch="b", fixes=())
-        assert_that(machine.next_rule(s.Mergeable(pr=pr)).do, equal_to(Verb.MERGE))
+        assert_that(
+            machine.next_rule(mergeable(pr)).do,
+            equal_to(Verb.MERGE),
+        )
         assert_that(
             machine.next_rule(s.Conflict(pr=pr)).do, equal_to(Verb.UPDATE_BRANCH)
         )

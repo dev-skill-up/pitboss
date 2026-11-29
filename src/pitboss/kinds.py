@@ -16,6 +16,7 @@ class Source(enum.Enum):
         ISSUE: a ticket.
         RUNS: the workflow runs of a head.
         STATUSES: the commit statuses of a head.
+        RULES: the rules that apply to a branch.
     """
 
     LIST = enum.auto()
@@ -26,6 +27,7 @@ class Source(enum.Enum):
     ISSUE = enum.auto()
     RUNS = enum.auto()
     STATUSES = enum.auto()
+    RULES = enum.auto()
 
 
 class Action(enum.Enum):

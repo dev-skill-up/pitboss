@@ -1,8 +1,4 @@
-"""The states: a closed, written-down set of algebraic types.
-
-Each state carries everything the brief of its action reads. Some fields are strings;
-nothing downstream parses them. The parser makes states, the machine reads their
-types, the actions and the briefs read their fields."""
+"""The states: closed algebraic types, each with all its action's brief reads."""
 
 import dataclasses
 from collections.abc import Sequence
@@ -14,6 +10,7 @@ from .kinds import Form as Form
 from .kinds import Source as Source  # noqa: F401
 from .kinds import Unparseable as Unparseable
 from .kinds import Verdict as Verdict  # noqa: F401
+from .merging import Merge as Merge
 from .ticketed import TicketClosed as TicketClosed
 from .ticketed import TicketHasPr as TicketHasPr
 from .ticketed import TicketNeedsPr as TicketNeedsPr
@@ -351,9 +348,11 @@ class Mergeable:  # noqa: SLD801
 
     Attributes:
         pr: the PR.
+        how: how the base branch takes it.
     """
 
     pr: Handle
+    how: Merge
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)

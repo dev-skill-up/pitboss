@@ -9,11 +9,11 @@ from collections.abc import Sequence
 
 from hamcrest import assert_that, contains_string, equal_to
 
-from pitboss import cli, digests, hub
+from pitboss import actions, cli, digests, hub
 from pitboss import states as s
 
 from . import world
-from .doubles import Git
+from .doubles import Git, mergeable
 
 ISSUES = json.dumps(
     [
@@ -67,6 +67,32 @@ class Fake:
             "pulls/3": world.pull(),
         }
         return next((v for k, v in answers.items() if path.endswith(k)), "[]")
+
+
+QUEUE_MESSAGE = "Changes must be made through the merge queue"
+
+
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
+class Failing:
+    """A ``gh`` whose merge call fails, and answers the rest as the fake does."""
+
+    _rest: Fake = dataclasses.field(default_factory=Fake)
+
+    def __call__(self, args: Sequence[str]) -> str:
+        """Answer one call.
+
+        Args:
+            args: the arguments of ``gh``.
+
+        Returns:
+            The answer.
+
+        Raises:
+            actions.Failure: the merge call.
+        """
+        if "merge" in args[-1]:
+            raise actions.Failure(status=1, message=QUEUE_MESSAGE)
+        return self._rest(args)
 
 
 def run(
@@ -197,7 +223,7 @@ class TestCli(unittest.TestCase):
         pr = s.Handle(  # noqa: SLD801
             number=4, head="h", branch="b", fixes=()
         )  # noqa: SLD801
-        assert_that(cli.number_of(s.Mergeable(pr=pr)), equal_to(4))
+        assert_that(cli.number_of(mergeable(pr)), equal_to(4))
         assert_that(cli.number_of(s.TicketClosed(number=5)), equal_to(5))
 
     def test_number_of_unparseable(self) -> None:
@@ -253,3 +279,12 @@ class TestBlock(unittest.TestCase):
         assert_that(code, equal_to(0))
         assert_that(out, contains_string("Done"))
         assert_that(call.calls[-1][-1], contains_string("bats-lang/pwa#329, o/r#12"))
+
+    def test_cli_prints_it_and_exits_1(self) -> None:
+        """The command line prints GitHub's message and exits 1."""
+        code, out = run("act", "o/r", "3", call=Failing())
+        assert_that(code, equal_to(1))
+        assert_that(out, contains_string("Failed"))
+        assert_that(
+            out, contains_string("Changes must be made through the merge queue")
+        )

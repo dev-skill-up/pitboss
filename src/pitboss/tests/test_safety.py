@@ -10,7 +10,7 @@ from pitboss import states as s
 from pitboss.states import Action as Verb
 
 from . import world
-from .doubles import Git, ran
+from .doubles import Git, mergeable, ran
 
 HEAD = "a" * 40
 
@@ -65,7 +65,7 @@ class TestArguments(unittest.TestCase):
         pr = s.Handle(  # noqa: SLD801
             number=3, head=HEAD, branch="b", fixes=()
         )  # noqa: SLD801
-        out, wrote = ran(Verb.MERGE, s.Mergeable(pr=pr), actions.Ask(text="x"))
+        out, wrote = ran(Verb.MERGE, mergeable(pr), actions.Ask(text="x"))
         assert_that(out, instance_of(actions.Refused))  # noqa: SLD801
         assert_that(wrote, equal_to([]))
 
@@ -75,7 +75,7 @@ class TestArguments(unittest.TestCase):
             number=3, head=HEAD, branch="b", fixes=()
         )  # noqa: SLD801
         ask = actions.Ask(execution=(s.Grade.APPROVED,))  # noqa: SLD801
-        out, _ = ran(Verb.MERGE, s.Mergeable(pr=pr), ask)
+        out, _ = ran(Verb.MERGE, mergeable(pr), ask)
         assert_that(out.why, contains_string("execution"))  # type: ignore[union-attr]
 
 

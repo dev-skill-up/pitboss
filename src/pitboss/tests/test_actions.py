@@ -9,7 +9,7 @@ from pitboss import states as s
 from pitboss.states import Action as Verb
 
 from . import world
-from .doubles import PR, REF, SUBJECT, Spy, checked, ran  # noqa: F401
+from .doubles import PR, REF, SUBJECT, Spy, checked, mergeable, ran  # noqa: F401
 
 
 class TestActions(unittest.TestCase):
@@ -17,7 +17,7 @@ class TestActions(unittest.TestCase):
 
     def test_merge(self) -> None:
         """Merge."""
-        out, wrote = ran(Verb.MERGE, s.Mergeable(pr=PR))
+        out, wrote = ran(Verb.MERGE, mergeable(PR))
         assert_that(out, equal_to(actions.Done(do=Verb.MERGE)))
         assert_that(wrote, equal_to([actions.Write(do=Verb.MERGE, number=3)]))
 
@@ -147,7 +147,7 @@ class TestReview(unittest.TestCase):
         again = parse.pull(
             world.texts(thread=[world.PLAN_OK, spy.recorded[0].text]), "o/r", 3
         )
-        assert_that(again, equal_to(s.Mergeable(pr=state.pr)))
+        assert_that(again, equal_to(mergeable(state.pr)))
 
 
 class TestRefusals(unittest.TestCase):
