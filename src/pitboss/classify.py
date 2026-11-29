@@ -128,7 +128,7 @@ def approved(r: Seen) -> s.PullState:
     if pending or not r.lights:
         return s.ChecksPending(pr=r.pr, pending=pending)
     why = r.flags.held or ("runner pressure" if r.flags.pressed else "")
-    return held_or(r, "merge", why, s.Mergeable(pr=r.pr))
+    return held_or(r, "merge", why, s.Mergeable(pr=r.pr, how=r.merge))
 
 
 def ungated(r: Seen) -> bool:

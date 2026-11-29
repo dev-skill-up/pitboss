@@ -7,6 +7,7 @@ from hamcrest import assert_that, contains_string
 
 from pitboss import briefs
 from pitboss import states as s
+from .doubles import mergeable
 
 PR = s.Handle(number=3, head="hh", branch="br", fixes=())  # noqa: SLD801
 SUBJECT = s.Subject(body_digest="b", plan_digest="p", tickets=())
@@ -29,7 +30,7 @@ CASES: Sequence[tuple[s.State, str]] = [
     (s.DraftNeedsE2E(pr=PR), "e2e"),
     (s.DraftApproved(pr=PR), "ready"),
     (s.ChecksPending(pr=PR, pending=["ci"]), "ci"),
-    (s.Mergeable(pr=PR), "merge"),
+    (mergeable(PR), "merge"),
     (s.Held(pr=PR, waiting="merge", why="hold label"), "hold label"),
     (s.TicketClosed(number=7), "closed"),
     (s.TicketNeedsPr(number=7, title="Do"), "Do"),

@@ -1,7 +1,6 @@
 """The edge as a test double that records what is written."""
 
 import dataclasses
-import subprocess
 from collections.abc import Sequence
 
 from pitboss import actions
@@ -9,6 +8,18 @@ from pitboss import states as s
 from pitboss.states import Action as Verb
 
 HEAD = "a" * 40
+
+
+def mergeable(pr: s.Handle) -> s.Mergeable:
+    """A PR that merges by one call.
+
+    Args:
+        pr: the PR.
+
+    Returns:
+        The state.
+    """
+    return s.Mergeable(pr=pr, how=s.Merge.DIRECT)
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
@@ -75,11 +86,11 @@ class Git:
             The answer.
 
         Raises:
-            subprocess.CalledProcessError: ``merge-base`` has no answer.
+            actions.Failure: ``merge-base`` has no answer.
         """
         self.calls.append(args)
         if self.base is None and "merge-base" in args:
-            raise subprocess.CalledProcessError(128, "git")
+            raise actions.Failure(status=128, message="no merge base")
         answers = {"rev-parse": self.branch, "merge-base": self.base}
         return (answers.get(args[0]) or "") + "\n"
 

@@ -10,6 +10,13 @@ from typing import Never, Protocol, cast
 from . import briefs, composed, taking
 from . import states as s
 from .asks import Ask as Ask
+from .outcomes import Done as Done
+from .outcomes import Failed as Failed
+from .outcomes import Failure as Failure
+from .outcomes import Outcome as Outcome
+from .outcomes import Refusal as Refusal
+from .outcomes import Refused as Refused
+from .outcomes import Reported as Reported
 from .states import Action as Verb
 
 
@@ -23,6 +30,7 @@ class Write:
         text: the comment or title.
         branch: the PR's branch.
         head: the PR's head sha.
+        how: how the base branch takes a merge.
     """
 
     do: Verb
@@ -30,6 +38,7 @@ class Write:
     text: str = ""
     branch: str = ""
     head: str = ""
+    how: s.Merge = s.Merge.DIRECT
 
 
 class Hub(Protocol):
@@ -41,48 +50,6 @@ class Hub(Protocol):
         Args:
             w: the write.
         """
-
-
-@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
-class Done:
-    """The action wrote.
-
-    Attributes:
-        do: the action.
-    """
-
-    do: Verb
-
-
-@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
-class Reported:
-    """The brief of the state, written nowhere.
-
-    Attributes:
-        brief: the brief.
-    """
-
-    brief: str
-
-
-@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
-class Refused:
-    """The action was not run, and nothing was written.
-
-    Attributes:
-        do: the action.
-        why: what did not belong, or what the edge could not show.
-    """
-
-    do: Verb
-    why: str
-
-
-class Refusal(Exception):
-    """The edge refuses a write it cannot show is safe."""
-
-
-Outcome = Done | Reported | Refused
 
 
 class Act(Protocol):
@@ -101,7 +68,7 @@ class Act(Protocol):
         """
 
 
-def written(hub: Hub, w: Write) -> Done | Refused:
+def written(hub: Hub, w: Write) -> Done | Refused | Failed:
     """Write and say so.
 
     Args:
@@ -109,12 +76,14 @@ def written(hub: Hub, w: Write) -> Done | Refused:
         w: the write.
 
     Returns:
-        ``Done``.
+        ``Done``, ``Refused`` or ``Failed``.
     """
     try:
         hub.write(w)
     except Refusal as refusal:
         return Refused(do=w.do, why=str(refusal))
+    except Failure as failure:
+        return Failed(do=w.do, status=failure.status, message=failure.message)
     return Done(do=w.do)
 
 
@@ -129,7 +98,7 @@ def merge(state: s.Mergeable, ask: Ask, hub: Hub) -> Outcome:
     Returns:
         ``Done``.
     """
-    return written(hub, Write(do=Verb.MERGE, number=state.pr.number))
+    return written(hub, Write(do=Verb.MERGE, number=state.pr.number, how=state.how))
 
 
 def undraft(state: s.DraftApproved, ask: Ask, hub: Hub) -> Outcome:
@@ -201,7 +170,7 @@ def push(
 
 
 def writes(hub: Hub, do: Verb, number: int, texts: Sequence[str]) -> Outcome:
-    """Write each comment, and stop at the first the edge refuses.
+    """Write each comment, and stop at the first the edge refuses or fails.
 
     Args:
         hub: the edge that writes.
@@ -210,10 +179,11 @@ def writes(hub: Hub, do: Verb, number: int, texts: Sequence[str]) -> Outcome:
         texts: the comments, in order.
 
     Returns:
-        ``Done`` when every comment was written, else ``Refused``.
+        ``Done`` when every comment was written, else the first ``Refused`` or
+        ``Failed``.
     """
     outcomes = [written(hub, Write(do=do, number=number, text=t)) for t in texts]
-    return next((o for o in outcomes if isinstance(o, Refused)), Done(do=do))
+    return next((o for o in outcomes if not isinstance(o, Done)), Done(do=do))
 
 
 def review(

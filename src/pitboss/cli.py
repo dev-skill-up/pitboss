@@ -212,7 +212,7 @@ def act_command(options: argparse.Namespace, call: hub.Runner, git: hub.Runner) 
         git: runs ``git``.
 
     Returns:
-        1 when the action was refused, else 0.
+        1 when the action was refused or failed, else 0.
     """
     gates = parse.Gates(hold=options.hold, pressure=options.pressure)  # noqa: SLD801
     state = READS[options.command](call, options.repo, options.number, gates)
@@ -221,7 +221,7 @@ def act_command(options: argparse.Namespace, call: hub.Runner, git: hub.Runner) 
     edge = {s.Action.PUSH: hub.Git(_run=git)}.get(step, github)
     outcome = actions.run(step, state, asked(options), edge)
     print(outcome)
-    return int(isinstance(outcome, actions.Refused))
+    return int(isinstance(outcome, actions.Refused | actions.Failed))
 
 
 def asked(options: argparse.Namespace) -> actions.Ask:

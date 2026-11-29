@@ -165,3 +165,18 @@ class TestHub(unittest.TestCase):
         assert_that(hub.call_program("echo", ["hi"]), equal_to("hi\n"))
         assert_that(hub.call_gh(["--version"]).startswith("gh"), equal_to(True))
         assert_that("git version" in hub.call_git(["--version"]), equal_to(True))
+
+    def test_queue_joins_the_queue(self) -> None:
+        """A queue merge is ``gh pr merge``, not the PUT."""
+        calls = write(Verb.MERGE, number=3, how=s.Merge.QUEUE)
+        assert_that(calls, equal_to([["pr", "merge", "3", "--repo", "o/r", "--merge"]]))
+
+    def test_fetch_reads_the_rules_of_the_base(self) -> None:
+        """The edge asks for the rules of the PR's base branch."""
+        fake = Fake(answers={"pulls/3": world.pull()})
+        hub.fetch(fake, "o/r", 3)
+        assert_that(
+            ["api", "--paginate", "--slurp", "repos/o/r/rules/branches/main"]
+            in [list(c) for c in fake.calls],
+            equal_to(True),
+        )
