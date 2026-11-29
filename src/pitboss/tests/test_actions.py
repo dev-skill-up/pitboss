@@ -9,11 +9,7 @@ from pitboss import states as s
 from pitboss.states import Action as Verb
 
 from . import world
-from .doubles import Spy, ran  # noqa: F401
-
-PR = s.Handle(number=3, head="h" * 40, branch="br", fixes=())
-REF = s.Ref(repo="o/r", number=7)
-SUBJECT = s.Subject(body_digest="b1", plan_digest="p1", tickets=[(REF, "t1")])
+from .doubles import PR, REF, SUBJECT, Spy, checked, ran  # noqa: F401
 
 
 class TestActions(unittest.TestCase):
@@ -120,7 +116,7 @@ class TestReview(unittest.TestCase):
         _, wrote = ran(
             Verb.REVIEW_PLAN,
             s.DraftUnreviewed(pr=PR, subject=SUBJECT),
-            actions.Ask(text="why"),
+            checked(actions.Ask(text="why")),
         )
         text = wrote[0].text
         assert_that(text, contains_string("of head " + "h" * 40 + ": approved"))
@@ -133,7 +129,7 @@ class TestReview(unittest.TestCase):
 
     def test_both_graded(self) -> None:
         """Both graded."""
-        ask = actions.Ask(execution=[s.Grade.CHANGES_NEEDED])
+        ask = checked(actions.Ask(execution=[s.Grade.CHANGES_NEEDED]))
         text = self.text(ask)
         assert_that(text, contains_string(": changes needed"))
         assert_that(text, contains_string("Execution: changes needed"))
@@ -143,7 +139,7 @@ class TestReview(unittest.TestCase):
         """Composed review is read back."""
         state = parse.pull(world.texts(thread=[world.PLAN_OK]), "o/r", 3)
         assert isinstance(state, s.Unreviewed)
-        ask = actions.Ask(execution=[s.Grade.APPROVED], text="ok")
+        ask = checked(actions.Ask(execution=[s.Grade.APPROVED], text="ok"))
         spy = Spy()
         actions.run(Verb.REVIEW, state, ask, spy)
         again = parse.pull(
@@ -158,7 +154,9 @@ class TestRefusals(unittest.TestCase):
     def test_a_review_needs_the_execution(self) -> None:
         """A review of a ready PR with no Execution grade writes nothing."""
         out, wrote = ran(
-            Verb.REVIEW, s.Unreviewed(pr=PR, subject=SUBJECT), actions.Ask(text="x")
+            Verb.REVIEW,
+            s.Unreviewed(pr=PR, subject=SUBJECT),
+            checked(actions.Ask(text="x")),
         )
         assert_that(
             out, equal_to(actions.Refused(do=Verb.REVIEW, why="REVIEW needs execution"))
@@ -167,7 +165,7 @@ class TestRefusals(unittest.TestCase):
 
     def test_a_plan_review_takes_no_execution(self) -> None:
         """The review of a draft grades no Execution."""
-        ask = actions.Ask(execution=(s.Grade.APPROVED,))  # noqa: SLD801
+        ask = checked(actions.Ask(execution=(s.Grade.APPROVED,)))  # noqa: SLD801
         out, wrote = ran(
             Verb.REVIEW_PLAN, s.DraftUnreviewed(pr=PR, subject=SUBJECT), ask
         )

@@ -11,8 +11,13 @@ from collections.abc import Sequence
 from .kinds import Action as Action  # noqa: F401
 from .kinds import Grade as Grade  # noqa: F401
 from .kinds import Ruling as Ruling  # noqa: F401
-from .kinds import Source as Source
+from .kinds import Form as Form
+from .kinds import Source as Source  # noqa: F401
+from .kinds import Unparseable as Unparseable
 from .kinds import Verdict as Verdict  # noqa: F401
+from .ticketed import TicketClosed as TicketClosed
+from .ticketed import TicketHasPr as TicketHasPr
+from .ticketed import TicketNeedsPr as TicketNeedsPr
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
@@ -53,11 +58,14 @@ class Subject:
         body_digest: the digest of the whole body.
         plan_digest: the digest of the Plan section.
         tickets: each ticket the body fixes and the digest of its body.
+        forms: the forms of review comment the repository reads, in the order
+            they are written.
     """
 
     body_digest: str
     plan_digest: str
     tickets: Sequence[tuple[Ref, str]]
+    forms: Sequence[Form] = (Form.INDEPENDENT,)
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
@@ -163,6 +171,36 @@ class Outdated:
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
+class ReviewRefused:  # noqa: SLD801
+    """The lint refused the newest review comment: a fresh review replaces it.
+
+    Attributes:
+        pr: the PR.
+        subject: what a review records.
+        reason: what the lint said.
+    """
+
+    pr: Handle
+    subject: Subject
+    reason: str
+
+
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
+class DraftReviewRefused:  # noqa: SLD801
+    """The lint refused the review of a draft: a fresh Plan review replaces it.
+
+    Attributes:
+        pr: the PR.
+        subject: what a review records.
+        reason: what the lint said.
+    """
+
+    pr: Handle
+    subject: Subject
+    reason: str
+
+
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
 class PlanUnchecked:  # noqa: SLD801
     """No plan check is recorded.
 
@@ -193,6 +231,19 @@ class Unreviewed:  # noqa: SLD801
     Attributes:
         pr: the PR.
         subject: what a review records.
+    """
+
+    pr: Handle
+    subject: Subject
+
+
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
+class Ungated:  # noqa: SLD801
+    """The queue approves the head and the repository's gate has no review of it.
+
+    Attributes:
+        pr: the PR.
+        subject: what a review records, with the forms the gate reads.
     """
 
     pr: Handle
@@ -318,63 +369,12 @@ class Held:
     why: str
 
 
-@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
-class TicketClosed:
-    """The ticket is closed.
-
-    Attributes:
-        number: the ticket.
-    """
-
-    number: int
-
-
-@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
-class TicketNeedsPr:
-    """The ticket is open and no open PR fixes it.
-
-    Attributes:
-        number: the ticket.
-        title: its title.
-    """
-
-    number: int
-    title: str
-
-
-@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
-class TicketHasPr:
-    """The ticket is open and an open PR fixes it.
-
-    Attributes:
-        number: the ticket.
-        pull: the PR.
-    """
-
-    number: int
-    pull: int
-
-
-@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
-class Unparseable:
-    """An input the parser could not classify: a state like any other.
-
-    Attributes:
-        number: the PR or ticket, 0 when unknown.
-        source: the input.
-        field: the field.
-        value: what it held, cut short.
-    """
-
-    number: int
-    source: Source
-    field: str
-    value: str
-
-
 PullState = (
     Blocked
     | DraftUnreviewed
+    | ReviewRefused
+    | Ungated
+    | DraftReviewRefused
     | RulingSteps
     | RulingOwner
     | NoSections

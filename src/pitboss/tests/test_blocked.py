@@ -12,7 +12,7 @@ from pitboss import states as s
 from pitboss.states import Action as Verb
 
 from . import world
-from .doubles import ran
+from .doubles import checked, ran
 
 WAIT = world.comments(
     "Opus note\n\nThis cannot be worked on until bats-lang/pwa#329 and #12."
@@ -126,7 +126,9 @@ class TestDraft(unittest.TestCase):
     def test_draft_review_is_written(self) -> None:
         """The review of a draft is written like any other."""
         found = world.state(draft=True, thread=[world.PLAN_OK])  # noqa: SLD801
-        out, wrote = ran(Verb.REVIEW_PLAN, found, actions.Ask(text="plan fine"))
+        out, wrote = ran(
+            Verb.REVIEW_PLAN, found, checked(actions.Ask(text="plan fine"))
+        )
         assert_that(wrote[0].text.startswith("Independent review"), equal_to(True))
         assert_that(out.do, equal_to(Verb.REVIEW_PLAN))  # type: ignore[union-attr]
 
@@ -147,5 +149,9 @@ class TestBriefs(unittest.TestCase):
     def test_draft_brief_says_plan_only(self) -> None:
         """The brief of a draft review says the Execution waits."""
         found = world.state(draft=True, thread=[world.PLAN_OK])  # noqa: SLD801
-        assert_that(briefs.brief(found), contains_string("the Execution waits"))
-        assert_that(machine.next_rule(found).do, equal_to(Verb.REVIEW_PLAN))
+        assert_that(  # noqa: SLD801
+            briefs.brief(found), contains_string("the Execution waits")
+        )  # noqa: SLD801
+        assert_that(  # noqa: SLD801
+            machine.next_rule(found).do, equal_to(Verb.REVIEW_PLAN)
+        )  # noqa: SLD801

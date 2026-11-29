@@ -176,7 +176,7 @@ class TestGated(unittest.TestCase):
     def test_abbreviated_head(self) -> None:  # noqa: SLD801
         """Abbreviated head."""
         found = world.state(  # noqa: SLD801
-            thread=[world.PLAN_OK, world.review(head="aaaaaaa")]
+            thread=[world.PLAN_OK, world.review(head="aaaaaaa")]  # noqa: SLD801
         )  # noqa: SLD801
         assert_that(found, instance_of(s.Mergeable))  # noqa: SLD801
 
@@ -217,7 +217,10 @@ class TestGraded(unittest.TestCase):
     def test_rejected(self) -> None:
         """Rejected."""
         found = world.state(  # noqa: SLD801
-            thread=[world.PLAN_OK, world.review(execution="changes needed")]
+            thread=[  # noqa: SLD801
+                world.PLAN_OK,
+                world.review(execution="changes needed"),
+            ]  # noqa: SLD801
         )  # noqa: SLD801
         assert isinstance(found, s.Rejected)
         assert_that(found.reasons, equal_to(["because"]))

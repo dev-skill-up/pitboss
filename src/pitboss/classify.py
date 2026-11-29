@@ -1,9 +1,11 @@
 """The state of a PR: the first rule that holds, over what was read."""
 
+import dataclasses
+
 from . import states as s
 from .lights import Light
 from .seen import Seen
-from .thread import Event, ReviewNote, grounds, ruling_marks, ruling_words
+from .thread import Event, ReviewNote, gate_head, grounds, ruling_marks, ruling_words
 
 
 def ruled(r: Seen) -> s.PullState | None:
@@ -58,7 +60,7 @@ def planned(r: Seen) -> s.PullState | None:
     """
     marks = [
         (e, t)
-        for e, t in zip(r.events, r.texts, strict=True)
+        for e, t in zip(r.events, r.texts, strict=True)  # noqa: SLD801
         if e in {Event.PLAN_OK, Event.PLAN_REFUSED}
     ]
     if not marks:
@@ -109,11 +111,32 @@ def approved(r: Seen) -> s.PullState:
             "runner pressure" if r.flags.pressed and r.flags.e2e else ""
         )
         return held_or(r, waiting, why, draft)
+    if ungated(r):
+        gate = dataclasses.replace(r.subject, forms=[s.Form.ADVERSARIAL])
+        return s.Ungated(pr=r.pr, subject=gate)
     pending = [n for n, x in r.lights if x is not Light.GREEN]
     if pending or not r.lights:
         return s.ChecksPending(pr=r.pr, pending=pending)
     why = r.flags.held or ("runner pressure" if r.flags.pressed else "")
     return held_or(r, "merge", why, s.Mergeable(pr=r.pr))
+
+
+def ungated(r: Seen) -> bool:
+    """Say whether the repository's gate has no approving review of the head.
+
+    Args:
+        r: what was read.
+
+    Returns:
+        Whether the repository has a gate and no comment in its form approves the
+        head.
+    """
+    seen = [
+        gate_head(t)
+        for e, t in zip(r.events, r.texts, strict=True)  # noqa: SLD801
+        if e is Event.GATE_APPROVED
+    ]
+    return s.Form.ADVERSARIAL in r.subject.forms and r.pr.head not in seen
 
 
 def held_or(r: Seen, waiting: str, why: str, free: s.PullState) -> s.PullState:
@@ -143,14 +166,38 @@ def gated(r: Seen) -> s.PullState | None:
     missing = [n for n in ("Plan", "Execution") if n not in r.flags.sections]
     failed = [n for n, x in r.lights if x is Light.RED]
     stale = [n for n, x in r.lights if x is Light.OUTDATED]
+    refused = [n for n, x in r.lights if x is Light.REFUSED]
     states: list[s.PullState] = [
         s.NoSections(pr=r.pr, missing=missing),
         s.Conflict(pr=r.pr),
         s.CheckRed(pr=r.pr, failed=failed),
         s.Outdated(pr=r.pr, checks=stale),
+        refusal(r),
     ]
-    holds = [bool(missing), r.flags.conflict, bool(failed), bool(stale)]
+    holds = [
+        bool(missing),
+        r.flags.conflict,
+        bool(failed),
+        bool(stale),
+        bool(refused),
+    ]
     return next((x for x, on in zip(states, holds, strict=True) if on), None)
+
+
+def refusal(r: Seen) -> s.PullState:
+    """Name the state when the lint refused the newest review comment.
+
+    A draft's review grades the Plan only, so its fresh review does too.
+
+    Args:
+        r: what was read.
+
+    Returns:
+        ``DraftReviewRefused`` for a draft, else ``ReviewRefused``.
+    """
+    if r.flags.draft:
+        return s.DraftReviewRefused(pr=r.pr, subject=r.subject, reason=r.refusal)
+    return s.ReviewRefused(pr=r.pr, subject=r.subject, reason=r.refusal)
 
 
 def blocked(r: Seen) -> s.PullState | None:

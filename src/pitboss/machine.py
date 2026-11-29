@@ -47,6 +47,13 @@ RULES: Mapping[type, Rule] = {
     s.DraftUnreviewed: then_do(  # noqa: SLD801
         Verb.REVIEW_PLAN, s.Rejected, s.DraftApproved, s.DraftNeedsE2E, s.Held
     ),
+    s.DraftReviewRefused: then_do(  # noqa: SLD801
+        Verb.REVIEW_PLAN, s.Rejected, s.DraftApproved, s.DraftNeedsE2E, s.Held
+    ),
+    s.ReviewRefused: then_do(  # noqa: SLD801
+        Verb.REVIEW, s.RejectedAgain, s.ChecksPending, *REVIEWED
+    ),
+    s.Ungated: then_do(Verb.REVIEW, s.ChecksPending, s.Mergeable, s.Held),
     s.RulingSteps: then_do(Verb.PUSH, *WORKED),
     s.RulingOwner: then_do(Verb.REPORT, s.RulingOwner),
     s.NoSections: then_do(Verb.PUSH, s.NoSections, *WORKED),

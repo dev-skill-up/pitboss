@@ -7,6 +7,7 @@ from collections.abc import Mapping, Sequence
 from . import states as s
 from .bad import Fields
 from .fields import moment, one_of, text_of, text_or_empty, whole
+from .kinds import Form
 from .reading import joined
 
 STATUS_LIGHTS = {
@@ -19,6 +20,8 @@ GREEN = {"success", "neutral", "skipped"}
 PENDING = {"queued", "in_progress", "waiting", "pending", "requested"}
 E2E_PREFIX = "e2e ("
 RERUN_BY_COMMENT = {"guidelines-lint"}
+REVIEW_REFUSED = "review:"
+GATES = {"adversarial-review": Form.ADVERSARIAL}
 RED = {
     "failure",
     "cancelled",
@@ -37,12 +40,14 @@ class Light(enum.Enum):
         RED: failed.
         PENDING: not finished.
         OUTDATED: failed before the newest finished check, and a comment reruns it.
+        REFUSED: the lint refused the newest review comment.
     """
 
     GREEN = enum.auto()
     RED = enum.auto()
     PENDING = enum.auto()
     OUTDATED = enum.auto()
+    REFUSED = enum.auto()
 
 
 def check_light(check: Mapping[str, object]) -> Light:
@@ -86,6 +91,30 @@ def newest(source: s.Source, found: Sequence[Fields], name: str) -> Sequence[Fie
         ):
             best[each] = row
     return list(best.values())
+
+
+def newest_checks(checks: str) -> Sequence[Fields]:
+    """Read the newest run of each check.
+
+    Args:
+        checks: the check runs.
+
+    Returns:
+        One run for each name.
+    """
+    return newest(s.Source.CHECKS, joined(s.Source.CHECKS, checks), "name")
+
+
+def newest_statuses(statuses: str) -> Sequence[Fields]:
+    """Read the newest commit status of each context.
+
+    Args:
+        statuses: the commit statuses.
+
+    Returns:
+        One status for each context.
+    """
+    return newest(s.Source.STATUSES, joined(s.Source.STATUSES, statuses), "context")
 
 
 def status_light(row: Fields) -> Light:
@@ -136,11 +165,87 @@ def status_state(row: Fields, last: datetime.datetime | None) -> Light:
     """
     light = status_light(row)
     name = text_of(s.Source.STATUSES, row, "context")  # noqa: SLD801
-    if last is None or light is not Light.RED or name not in RERUN_BY_COMMENT:
+    if light is not Light.RED or name not in RERUN_BY_COMMENT:
         return light
-    return (
-        Light.OUTDATED if moment(s.Source.STATUSES, row, "updated_at") < last else light
-    )
+    older = last is not None and moment(s.Source.STATUSES, row, "updated_at") < last
+    if older:
+        return Light.OUTDATED
+    return Light.REFUSED if refusal_of(row) else light
+
+
+def refusal_of(row: Fields) -> str:
+    """Read what the lint said when it refused a review comment.
+
+    The lint writes the first finding as the description, and a finding of the
+    review begins ``review:``.
+
+    Args:
+        row: a red commit status.
+
+    Returns:
+        The description, empty when it is not about the review.
+    """
+    said = text_or_empty(s.Source.STATUSES, row, "description")  # noqa: SLD801
+    return said if said.startswith(REVIEW_REFUSED) else ""
+
+
+def refused_by(statuses: str) -> str:
+    """Say why the lint refused the newest review comment.
+
+    Args:
+        statuses: the commit statuses of the head.
+
+    Returns:
+        What the lint said, empty when it did not refuse a review.
+    """
+    reasons = [  # noqa: SLD801
+        refusal_of(x)
+        for x in newest_statuses(statuses)
+        if named_by(s.Source.STATUSES, x, "context") in RERUN_BY_COMMENT  # noqa: SLD801
+        and status_light(x) is Light.RED
+    ]
+    return " ".join(reasons).strip()
+
+
+def forms_of(statuses: str) -> Sequence[Form]:
+    """Read the forms of review comment the repository reads.
+
+    The queue's own form always; a gate adds its own, and it shows as a commit
+    status of the head, which the gate sets on every pull request event.
+
+    Args:
+        statuses: the commit statuses of the head.
+
+    Returns:
+        The forms, the queue's first.
+    """
+    found = {
+        GATES[name]
+        for x in newest_statuses(statuses)
+        if (name := named_by(s.Source.STATUSES, x, "context")) in GATES  # noqa: SLD801
+    }
+    return [Form.INDEPENDENT, *sorted(found, key=lambda f: f.value)]
+
+
+def read_statuses(
+    statuses: str, last: datetime.datetime | None
+) -> Sequence[tuple[str, Light]]:
+    """Read each commit status of a head.
+
+    Args:
+        statuses: the commit statuses.
+        last: when the newest check run finished.
+
+    Returns:
+        Each status's context and what it says.
+    """
+    return [
+        (
+            named_by(s.Source.STATUSES, c, "context"),  # noqa: SLD801
+            status_state(c, last),
+        )  # noqa: SLD801
+        for c in newest_statuses(statuses)
+    ]
 
 
 def lights_of(checks: str, statuses: str) -> Sequence[tuple[str, Light]]:
@@ -153,20 +258,13 @@ def lights_of(checks: str, statuses: str) -> Sequence[tuple[str, Light]]:
     Returns:
         Each check's name and what it says.
     """
-    runs = newest(  # noqa: SLD801
-        s.Source.CHECKS, joined(s.Source.CHECKS, checks), "name"
-    )  # noqa: SLD801
-    states = newest(s.Source.STATUSES, joined(s.Source.STATUSES, statuses), "context")
-    last = finished(runs)
+    runs = newest_checks(checks)
     return [
         *[
             (named_by(s.Source.CHECKS, c, "name"), check_light(c))  # noqa: SLD801
             for c in runs  # noqa: SLD801
         ],  # noqa: SLD801
-        *[
-            (named_by(s.Source.STATUSES, c, "context"), status_state(c, last))
-            for c in states
-        ],
+        *read_statuses(statuses, finished(runs)),
     ]
 
 
@@ -193,11 +291,8 @@ def e2e_succeeded(checks: str) -> bool:
     Returns:
         Whether the newest run of some ``e2e (<group>)`` ended in success.
     """
-    runs = newest(  # noqa: SLD801
-        s.Source.CHECKS, joined(s.Source.CHECKS, checks), "name"
-    )  # noqa: SLD801
     return any(
         named_by(s.Source.CHECKS, c, "name").startswith(E2E_PREFIX)  # noqa: SLD801
         and text_or_empty(s.Source.CHECKS, c, "conclusion") == "success"  # noqa: SLD801
-        for c in runs
+        for c in newest_checks(checks)
     )

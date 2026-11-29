@@ -147,6 +147,9 @@ def command_line() -> argparse.ArgumentParser:
         one.add_argument("--plan", choices=GRADES, default="approved")
         one.add_argument("--execution", choices=GRADES, action="append", default=[])
         one.add_argument("--on", action="append", default=[])
+        one.add_argument("--overlap-check", default="")
+        one.add_argument("--quarantine-check", default="")
+        one.add_argument("--race-check", default="")
     return top
 
 
@@ -238,6 +241,9 @@ def asked(options: argparse.Namespace) -> actions.Ask:
         execution=tuple(GRADES[g] for g in options.execution),
         branch=options.branch,
         on=tuple(items_of(options.on, options.repo)),
+        overlap_check=options.overlap_check.strip(),
+        quarantine_check=options.quarantine_check.strip(),
+        race_check=options.race_check.strip(),
     )
 
 

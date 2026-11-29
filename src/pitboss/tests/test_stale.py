@@ -113,7 +113,7 @@ class TestOutdated(unittest.TestCase):
         """After the rerun it is red for good: a push fixes it."""
         found = read("guidelines-lint", "2026-11-29T17:30:00Z")
         assert_that(found, instance_of(s.CheckRed))  # noqa: SLD801
-        assert_that(machine.next_rule(found).do, equal_to(Verb.PUSH))
+        assert_that(machine.next_rule(found).do, equal_to(Verb.PUSH))  # noqa: SLD801
 
     def test_a_status_no_comment_reruns_is_red(self) -> None:
         """A status that does not listen for comments is never Outdated."""

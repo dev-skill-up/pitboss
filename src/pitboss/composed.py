@@ -1,10 +1,20 @@
 """The comments the actions write, in the forms the parser reads."""
 
-from collections.abc import Sequence
+from collections.abc import Callable, Mapping, Sequence
 
 from . import asks
 from . import states as s
 
+GATE_FIRST = "## Adversarial review"
+Reviewable = (
+    s.Unreviewed
+    | s.PlanEdited
+    | s.DraftUnreviewed
+    | s.DraftPlanEdited
+    | s.ReviewRefused
+    | s.DraftReviewRefused
+    | s.Ungated
+)
 GRADE_TEXT = {s.Grade.APPROVED: "approved", s.Grade.CHANGES_NEEDED: "changes needed"}
 VERDICT_TEXT = {s.Verdict.OK: "ok", s.Verdict.REFUSED: "refused"}
 RULING_TEXT = {
@@ -26,10 +36,35 @@ def ticket_lines(subject: s.Subject) -> Sequence[str]:
     return [f"Ticket: {r.repo}#{r.number} {digest}" for r, digest in ordered]
 
 
-def review_text(
-    ask: asks.Ask,
-    state: s.Unreviewed | s.PlanEdited | s.DraftUnreviewed | s.DraftPlanEdited,
-) -> str:
+def one_line(said: str) -> str:
+    """Put a statement on one line.
+
+    Args:
+        said: what the reviewer wrote.
+
+    Returns:
+        The words, separated by single spaces.
+    """
+    return " ".join(said.split())
+
+
+def check_lines(ask: asks.Ask) -> Sequence[str]:
+    """Say each statement the quire lint asks of a review, each on a line of its own.
+
+    Args:
+        ask: what the reviewer says of each.
+
+    Returns:
+        The three lines.
+    """
+    return [
+        f"Overlap check: {one_line(ask.overlap_check)}",
+        f"Quarantine check: {one_line(ask.quarantine_check)}",
+        f"Race check: {one_line(ask.race_check)}",
+    ]
+
+
+def review_text(ask: asks.Ask, state: Reviewable) -> str:
     """Compose a review comment in the form the queue reads.
 
     Args:
@@ -39,7 +74,7 @@ def review_text(
     Returns:
         The comment.
     """
-    overall = GRADE_TEXT[min([ask.plan, *ask.execution])]
+    overall = GRADE_TEXT[min([ask.plan, *ask.execution])]  # noqa: SLD801
     mine = state.subject
     lines = [
         f"Independent review (a separate reviewer agent, not the author) of head "
@@ -50,10 +85,76 @@ def review_text(
         f"Body: {mine.body_digest}",
         f"Plan-digest: {mine.plan_digest}",
         *ticket_lines(mine),
+        *check_lines(ask),
         "",
         ask.text,
     ]
     return "\n".join(lines)
+
+
+def ascii_only(said: str) -> str:
+    """Write what a gate reads: ASCII, no fence, no tag, no link definition.
+
+    The gate refuses a review with a character outside ASCII, a code fence, an
+    HTML tag or comment, a link definition, or a second ``Verdict:`` or
+    ``Reviewed:`` line, so the grounds are written without them.
+
+    Args:
+        said: the grounds.
+
+    Returns:
+        The grounds, as the gate reads them.
+    """
+    kept = said.encode("ascii", "replace").decode("ascii")
+    plain = "".join(c for c in kept if c in "\n\t" or " " <= c <= "~")  # noqa: SLD801
+    swaps = {"`": "'", "~": "-", "<": "&lt;", "[": "(", "]": ")"}
+    swapped = "".join(swaps.get(c, c) for c in plain)
+    return swapped.replace("Verdict:", "Verdict -").replace("Reviewed:", "Reviewed -")
+
+
+def gate_text(ask: asks.Ask, state: Reviewable) -> str:
+    """Compose a review comment in the form of a gate.
+
+    Args:
+        ask: the grades and the grounds.
+        state: the PR.
+
+    Returns:
+        The comment: its first line, the head it reviewed, the grounds and the one
+        verdict, which approves only when every grade does.
+    """
+    overall = GRADE_TEXT[min([ask.plan, *ask.execution])]  # noqa: SLD801
+    return "\n".join(
+        [
+            GATE_FIRST,
+            "",
+            "Reviewer: a separate reviewer agent",
+            f"Reviewed: {state.pr.head}",
+            "",
+            ascii_only(ask.text),
+            "",
+            f"Verdict: {overall}",
+        ]
+    )
+
+
+WRITERS: Mapping[s.Form, Callable[[asks.Ask, Reviewable], str]] = {
+    s.Form.INDEPENDENT: review_text,
+    s.Form.ADVERSARIAL: gate_text,
+}
+
+
+def each_form(ask: asks.Ask, state: Reviewable) -> Sequence[str]:
+    """Compose a review in each form the state says.
+
+    Args:
+        ask: the grades and the grounds.
+        state: the PR and what the review records.
+
+    Returns:
+        One comment for each form, in the order of the state's forms.
+    """
+    return [WRITERS[f](ask, state) for f in state.subject.forms]
 
 
 def plan_check_text(ask: asks.Ask) -> str:

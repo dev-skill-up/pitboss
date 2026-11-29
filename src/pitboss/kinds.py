@@ -1,5 +1,6 @@
-"""The enumerations the states and the actions name."""
+"""The enumerations the states and the actions name, and the unread input."""
 
+import dataclasses
 import enum
 
 
@@ -97,3 +98,32 @@ class Ruling(enum.Enum):
 
     STEPS = enum.auto()
     ESCALATE = enum.auto()
+
+
+class Form(enum.Enum):
+    """A form of review comment a repository reads.
+
+    Attributes:
+        INDEPENDENT: the form the queue reads: grades, digests and tickets.
+        ADVERSARIAL: the form of the ``adversarial-review`` gate of a repository.
+    """
+
+    INDEPENDENT = enum.auto()
+    ADVERSARIAL = enum.auto()
+
+
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
+class Unparseable:
+    """An input the parser could not classify: a state like any other.
+
+    Attributes:
+        number: the PR or ticket, 0 when unknown.
+        source: the input.
+        field: the field.
+        value: what it held, cut short.
+    """
+
+    number: int
+    source: Source
+    field: str
+    value: str

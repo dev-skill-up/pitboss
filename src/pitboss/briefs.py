@@ -47,6 +47,30 @@ def brief_check(state: s.PullState) -> str:
         case s.PlanRefused(pr=pr, grounds=grounds):
             return f"PR #{pr.number}: the plan check refused the Plan: {grounds}"
         case _:
+            return brief_gate(state)
+
+
+def brief_gate(state: s.PullState) -> str:
+    """Say what to do about a PR whose review the lint or the gate wants again.
+
+    Args:
+        state: the state.
+
+    Returns:
+        One line.
+    """
+    match state:
+        case s.ReviewRefused(pr=pr, reason=reason) | s.DraftReviewRefused(
+            pr=pr, reason=reason
+        ):
+            return (
+                f"PR #{pr.number}: the lint refused the review, review again: {reason}"
+            )
+        case s.Ungated(pr=pr):
+            return (  # noqa: SLD801
+                f"PR #{pr.number}: the gate has no approving review of head {pr.head}"
+            )
+        case _:
             return brief_waiting(state)
 
 
@@ -69,7 +93,7 @@ def brief_waiting(state: s.PullState) -> str:
                 "the Execution waits until it leaves draft"
             )
         case s.Unreviewed(pr=pr):
-            return f"PR #{pr.number}: review head {pr.head}"
+            return f"PR #{pr.number}: review head {pr.head}"  # noqa: SLD801
         case _:
             return brief_review(state)
 
