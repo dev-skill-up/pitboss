@@ -35,6 +35,7 @@ class Action(enum.Enum):
 
     Attributes:
         MERGE: merge a PR.
+        ENQUEUE: say how to put a PR in the merge queue.
         UNDRAFT: mark a PR ready.
         UPDATE_BRANCH: merge the base into the branch.
         DISPATCH: start the e2e checks.
@@ -51,6 +52,7 @@ class Action(enum.Enum):
     """
 
     MERGE = enum.auto()
+    ENQUEUE = enum.auto()
     UNDRAFT = enum.auto()
     UPDATE_BRANCH = enum.auto()
     DISPATCH = enum.auto()

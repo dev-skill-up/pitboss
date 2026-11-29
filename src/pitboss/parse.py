@@ -12,7 +12,7 @@ from .refusal import unparseable
 from .bad import Bad
 from .fields import whole
 from .reading import joined
-from .seen import head_of as head_of  # noqa: F401
+from .pulls import head_of as head_of  # noqa: F401
 from .seen import refs_of as refs_of  # noqa: F401
 from .seen import Gates as Gates
 from .seen import Texts as Texts

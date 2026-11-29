@@ -30,7 +30,6 @@ class Write:
         text: the comment or title.
         branch: the PR's branch.
         head: the PR's head sha.
-        how: how the base branch takes a merge.
     """
 
     do: Verb
@@ -38,7 +37,6 @@ class Write:
     text: str = ""
     branch: str = ""
     head: str = ""
-    how: s.Merge = s.Merge.DIRECT
 
 
 class Hub(Protocol):
@@ -98,7 +96,7 @@ def merge(state: s.Mergeable, ask: Ask, hub: Hub) -> Outcome:
     Returns:
         ``Done``.
     """
-    return written(hub, Write(do=Verb.MERGE, number=state.pr.number, how=state.how))
+    return written(hub, Write(do=Verb.MERGE, number=state.pr.number))
 
 
 def undraft(state: s.DraftApproved, ask: Ask, hub: Hub) -> Outcome:
@@ -333,6 +331,7 @@ def file_ticket(ask: Ask, hub: Hub) -> Outcome:
 
 DO: Mapping[Verb, Act] = {
     Verb.MERGE: merge,
+    Verb.ENQUEUE: report,
     Verb.UNDRAFT: undraft,
     Verb.UPDATE_BRANCH: update_branch,
     Verb.DISPATCH: dispatch,

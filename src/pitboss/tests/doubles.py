@@ -19,7 +19,7 @@ def mergeable(pr: s.Handle) -> s.Mergeable:
     Returns:
         The state.
     """
-    return s.Mergeable(pr=pr, how=s.Merge.DIRECT)
+    return s.Mergeable(pr=pr)
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)

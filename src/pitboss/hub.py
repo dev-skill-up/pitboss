@@ -5,7 +5,7 @@ import subprocess
 from collections.abc import Mapping, Sequence
 from typing import Protocol
 
-from . import actions, seen, waiting
+from . import actions, pulls, seen, waiting
 from . import states as s
 from .states import Action as Verb
 
@@ -125,8 +125,8 @@ def fetch(run: Runner, repo: str, number: int) -> seen.Texts:
     """
     root = f"repos/{repo}"
     pull = get(run, f"{root}/pulls/{number}")
-    head = seen.head_of(pull)
-    base = seen.base_of(pull)
+    head = pulls.head_of(pull)
+    base = pulls.base_of(pull)
     comments = get(run, f"{root}/issues/{number}/comments")
     tickets = items(run, seen.refs_of(pull, repo))
     return seen.Texts(
@@ -176,9 +176,6 @@ def send(run: Runner, repo: str, route: Route, w: actions.Write) -> None:
         w: the write that fills the route.
     """
     method, path, fields = route
-    if w.how is s.Merge.QUEUE:
-        run(["pr", "merge", str(w.number), "--repo", repo, "--merge"])
-        return
     base = ["api", "-X", method, f"repos/{repo}/{path.format(n=w.number)}"]
     filled = [f.format(text=w.text, branch=w.branch) for f in fields]
     run([*base, *[x for f in filled for x in ("-f", f)]])

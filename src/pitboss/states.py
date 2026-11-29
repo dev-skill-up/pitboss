@@ -6,44 +6,15 @@ from collections.abc import Sequence
 from .kinds import Action as Action  # noqa: F401
 from .kinds import Grade as Grade  # noqa: F401
 from .kinds import Ruling as Ruling  # noqa: F401
-from .kinds import Form as Form
+from .handles import Handle as Handle
+from .handles import Ref as Ref
+from .kinds import Form as Form  # noqa: F401
 from .kinds import Source as Source  # noqa: F401
 from .kinds import Unparseable as Unparseable
 from .kinds import Verdict as Verdict  # noqa: F401
-from .merging import Merge as Merge
 from .ticketed import TicketClosed as TicketClosed
 from .ticketed import TicketHasPr as TicketHasPr
 from .ticketed import TicketNeedsPr as TicketNeedsPr
-
-
-@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
-class Ref:
-    """A ticket named in full.
-
-    Attributes:
-        repo: ``owner/name``.
-        number: the ticket.
-    """
-
-    repo: str
-    number: int
-
-
-@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
-class Handle:
-    """What names a PR and what it says it fixes.
-
-    Attributes:
-        number: its number.
-        head: its head sha.
-        branch: its branch.
-        fixes: the tickets its body fixes.
-    """
-
-    number: int
-    head: str
-    branch: str
-    fixes: Sequence[Ref]
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
@@ -348,11 +319,22 @@ class Mergeable:  # noqa: SLD801
 
     Attributes:
         pr: the PR.
-        how: how the base branch takes it.
     """
 
     pr: Handle
-    how: Merge
+
+
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
+class Queueable:  # noqa: SLD801
+    """Approved, ready, every check green, and the base branch requires a queue.
+
+    Attributes:
+        pr: the PR.
+        repo: ``owner/name``, for the brief that enables auto-merge.
+    """
+
+    pr: Handle
+    repo: str
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
@@ -393,6 +375,7 @@ PullState = (
     | DraftApproved
     | ChecksPending
     | Mergeable
+    | Queueable
     | Held
 )
 TicketState = TicketClosed | TicketNeedsPr | TicketHasPr

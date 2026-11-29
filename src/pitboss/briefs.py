@@ -139,6 +139,26 @@ def brief_wait(state: s.PullState) -> str:
         case s.Held(pr=pr, waiting=waiting, why=why):
             return f"PR #{pr.number}: {waiting} is held by {why}"
         case _:
+            return brief_merge(state)
+
+
+def brief_merge(state: s.PullState) -> str:
+    """Say what to do about a PR that is approved and green.
+
+    Args:
+        state: the state.
+
+    Returns:
+        One line.
+    """
+    match state:
+        case s.Queueable(pr=pr, repo=repo):
+            return (
+                f"PR #{pr.number}: enable auto-merge (merge queue) for "
+                f"{repo}#{pr.number} at head {pr.head} with the GitHub MCP tool "
+                "enable_pr_auto_merge"
+            )
+        case _:
             return f"PR #{state.pr.number}: merge it"
 
 

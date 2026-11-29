@@ -6,12 +6,12 @@ import unittest
 
 from hamcrest import assert_that, equal_to, instance_of
 
-from pitboss import actions, hub
+from pitboss import actions, hub, machine
 from pitboss import states as s
 from pitboss.states import Action as Verb
 
 from . import world
-from .doubles import PR, Spy, mergeable
+from .doubles import PR, mergeable, ran
 
 QUEUE = json.dumps([[{"type": "deletion"}, {"type": "merge_queue", "ruleset_id": 1}]])
 PLAIN = json.dumps([[{"type": "pull_request"}, {"type": "deletion"}]])
@@ -39,14 +39,12 @@ class TestMergeHow(unittest.TestCase):
     def test_queue_rule(self) -> None:
         """A merge queue rule on the base makes the state a queue merge."""
         found = world.state(rules=QUEUE)
-        assert isinstance(found, s.Mergeable)
-        assert_that(found.how, equal_to(s.Merge.QUEUE))
+        assert_that(found, instance_of(s.Queueable))
 
     def test_no_queue_rule(self) -> None:
         """Without one, the merge is direct."""
         found = world.state(rules=PLAIN)
-        assert isinstance(found, s.Mergeable)
-        assert_that(found.how, equal_to(s.Merge.DIRECT))
+        assert_that(found, instance_of(s.Mergeable))  # noqa: SLD801
 
     def test_unreadable_rules(self) -> None:
         """Rules that are not rules are Unparseable, naming the source."""
@@ -54,16 +52,29 @@ class TestMergeHow(unittest.TestCase):
         assert_that(world.why(found)[0], equal_to(s.Source.RULES))
 
 
-class TestMergeWrite(unittest.TestCase):
-    """The action writes the way the state says."""
+class TestEnqueue(unittest.TestCase):
+    """A queue branch is a brief, never a call."""
 
-    def test_action_passes_how(self) -> None:
-        """The action hands the state's how to the edge."""
-        spy = Spy()
-        actions.run(
-            Verb.MERGE, s.Mergeable(pr=PR, how=s.Merge.QUEUE), actions.Ask(), spy
+    def test_enqueue_is_the_brief(self) -> None:
+        """The action writes nothing and says how to enable auto-merge."""
+        found = world.state(rules=QUEUE)
+        assert isinstance(found, s.Queueable)
+        out, wrote = ran(Verb.ENQUEUE, found)
+        assert_that(wrote, equal_to([]))
+        assert isinstance(out, actions.Reported)
+        assert_that(
+            out.brief,
+            equal_to(
+                "PR #3: enable auto-merge (merge queue) for o/r#3 at head "
+                f"{world.HEAD} with the GitHub MCP tool enable_pr_auto_merge"
+            ),
         )
-        assert_that(spy.recorded[0].how, equal_to(s.Merge.QUEUE))
+
+    def test_the_machine_enqueues_it(self) -> None:
+        """The state's one action is ENQUEUE."""
+        found = world.state(rules=QUEUE)
+        assert isinstance(found, s.Queueable)
+        assert_that(machine.next_rule(found).do, equal_to(Verb.ENQUEUE))
 
 
 class TestFailed(unittest.TestCase):
