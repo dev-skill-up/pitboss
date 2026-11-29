@@ -176,7 +176,7 @@ class Seen:
     flags: Flags
     refusal: str
     blocked: Sequence[s.Ref]
-    ready: s.Mergeable | s.Queueable
+    ready: s.Ready
 
 
 def handle_of(pull: Fields, body: str, repo: str) -> s.Handle:
@@ -378,7 +378,7 @@ def look(texts: Texts, repo: str, gates: Gates) -> Seen:
         flags=flags_of(texts, pull, body, gates),
         refusal=refused_by(texts.statuses),
         blocked=still_open(texts.blockers),
-        ready=ready_of(handle, repo, texts.rules),
+        ready=ready_of(handle, repo, texts.rules, pull),
     )
 
 

@@ -7,6 +7,7 @@ from .kinds import Action as Action  # noqa: F401
 from .kinds import Grade as Grade  # noqa: F401
 from .kinds import Ruling as Ruling  # noqa: F401
 from .handles import Handle as Handle, Job as Job, Ref as Ref
+from .handles import Queueable as Queueable, Queued as Queued
 from .kinds import Form as Form  # noqa: F401
 from .kinds import Source as Source  # noqa: F401
 from .kinds import Unparseable as Unparseable
@@ -341,19 +342,6 @@ class Mergeable:  # noqa: SLD801
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
-class Queueable:  # noqa: SLD801
-    """Approved, ready, every check green, and the base branch requires a queue.
-
-    Attributes:
-        pr: the PR.
-        repo: ``owner/name``, for the brief that enables auto-merge.
-    """
-
-    pr: Handle
-    repo: str
-
-
-@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
 class Held:
     """Approved, and a hold or the runner pressure withholds the write.
 
@@ -393,7 +381,9 @@ PullState = (
     | ChecksPending
     | Mergeable
     | Queueable
+    | Queued
     | Held
 )
+Ready = Mergeable | Queueable | Queued
 TicketState = TicketClosed | TicketNeedsPr | TicketHasPr
 State = PullState | TicketState | Unparseable

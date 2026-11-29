@@ -176,6 +176,8 @@ def brief_merge(state: s.PullState) -> str:
                 f"{repo}#{pr.number} at head {pr.head} with the GitHub MCP tool "
                 "enable_pr_auto_merge"
             )
+        case s.Queued(pr=pr):
+            return f"PR #{pr.number}: auto-merge is enabled; wait for the queue"
         case _:
             return f"PR #{state.pr.number}: merge it"
 

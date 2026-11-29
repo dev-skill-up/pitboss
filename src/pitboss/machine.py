@@ -81,7 +81,8 @@ RULES: Mapping[type, Rule] = {
         Verb.REPORT, s.ChecksPending, s.CheckRed, s.Mergeable, s.Queueable
     ),
     s.Mergeable: then_do(Verb.MERGE),
-    s.Queueable: then_do(Verb.ENQUEUE),
+    s.Queueable: then_do(Verb.ENQUEUE, s.Queued),
+    s.Queued: then_do(Verb.REPORT, s.Queued),
     s.Held: then_do(Verb.REPORT, s.Held),
     s.TicketClosed: then_do(Verb.REPORT, s.TicketClosed),
     s.TicketNeedsPr: then_do(Verb.PR_CREATE, s.TicketHasPr),

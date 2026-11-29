@@ -44,7 +44,7 @@ class TestMachine(unittest.TestCase):
     def test_unparseable_is_reported(self) -> None:
         """Unparseable is reported."""
         bad = s.Unparseable(number=0, source=s.Source.PULL, field="x", value="y")
-        assert_that(machine.next_rule(bad).do, equal_to(Verb.REPORT))
+        assert_that(machine.next_rule(bad).do, equal_to(Verb.REPORT))  # noqa: SLD801
 
     def test_rules_are_frozen(self) -> None:
         """Rules are frozen."""
