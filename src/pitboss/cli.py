@@ -149,48 +149,57 @@ def command_line() -> argparse.ArgumentParser:
     return top
 
 
-def next_command(
-    options: argparse.Namespace, call: hub.Runner, git: hub.Runner
-) -> None:
+def next_command(options: argparse.Namespace, call: hub.Runner, git: hub.Runner) -> int:
     """Print the next action and brief of each open PR and ticket.
 
     Args:
         options: the command line.
         call: runs ``gh``.
         git: unused.
+
+    Returns:
+        The exit status.
     """
     gates = parse.Gates(hold=options.hold, pressure=options.pressure)  # noqa: SLD801
     print(lines(listing(call, options.repo, gates), options.number))
+    return 0
 
 
-def file_command(
-    options: argparse.Namespace, call: hub.Runner, git: hub.Runner
-) -> None:
+def file_command(options: argparse.Namespace, call: hub.Runner, git: hub.Runner) -> int:
     """File a new ticket.
 
     Args:
         options: the command line.
         call: runs ``gh``.
         git: unused.
+
+    Returns:
+        The exit status.
     """
     github = hub.Github(_repo=options.repo, _run=call)  # noqa: SLD801
     print(actions.file_ticket(asked(options), github))
+    return 0
 
 
-def act_command(options: argparse.Namespace, call: hub.Runner, git: hub.Runner) -> None:
+def act_command(options: argparse.Namespace, call: hub.Runner, git: hub.Runner) -> int:
     """Run the next action of a PR or a ticket.
 
     Args:
         options: the command line.
         call: runs ``gh``.
         git: runs ``git``.
+
+    Returns:
+        1 when the action was refused, else 0.
     """
     gates = parse.Gates(hold=options.hold, pressure=options.pressure)  # noqa: SLD801
     state = READS[options.command](call, options.repo, options.number, gates)
     step = machine.next_rule(state).do
     github = hub.Github(_repo=options.repo, _run=call)  # noqa: SLD801
     edge = {s.Action.PUSH: hub.Git(_run=git)}.get(step, github)
-    print(actions.run(step, state, asked(options), edge))
+    outcome = actions.run(step, state, asked(options), edge)
+    print(outcome)
+    return int(isinstance(outcome, actions.Refused))
 
 
 def asked(options: argparse.Namespace) -> actions.Ask:
@@ -207,7 +216,7 @@ def asked(options: argparse.Namespace) -> actions.Ask:
         verdict=VERDICTS[options.verdict],
         ruling=RULINGS[options.ruling],
         plan=GRADES[options.plan],
-        execution=[GRADES[g] for g in options.execution],
+        execution=tuple(GRADES[g] for g in options.execution),
         branch=options.branch,
     )
 
@@ -236,8 +245,7 @@ def main(
         The exit status.
     """
     options = command_line().parse_args(argv)
-    COMMANDS[options.command](options, call, git)
-    return 0
+    return COMMANDS[options.command](options, call, git)
 
 
 if __name__ == "__main__":  # pragma: no cover

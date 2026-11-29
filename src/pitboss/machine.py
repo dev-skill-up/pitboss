@@ -40,6 +40,8 @@ WORKED = (s.Conflict, s.CheckRed, s.PlanUnchecked, s.Unreviewed)
 REVIEWED = (s.Rejected, s.PlanApproved, s.DraftApproved, s.DraftNeedsE2E, s.Mergeable)
 
 RULES: Mapping[type, Rule] = {
+    s.Blocked: then_do(Verb.REPORT, s.Blocked),
+    s.DraftUnreviewed: then_do(Verb.REVIEW, s.DraftUnreviewed, s.PlanApproved),
     s.RulingSteps: then_do(Verb.PUSH, *WORKED),
     s.RulingOwner: then_do(Verb.REPORT, s.RulingOwner),
     s.NoSections: then_do(Verb.PUSH, s.NoSections, *WORKED),

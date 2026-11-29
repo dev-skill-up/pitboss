@@ -9,6 +9,7 @@ from .digests import plan_digests, text_digest
 from .bad import Bad, Fields
 from .fields import one_of, text_of, text_or_empty, truth, whole
 from .reading import items, joined, object_of, one
+from .blocking import still_open
 from .lights import Light, lights_of
 from .thread import Event, ReviewNote, thread
 
@@ -36,6 +37,7 @@ class Texts:
         checks: the check runs of its head.
         files: the files it changes.
         statuses: the commit statuses of its head.
+        blockers: each item it waits for, with that item's answer.
         tickets: the text of each ticket its body fixes.
     """
 
@@ -44,6 +46,7 @@ class Texts:
     checks: str
     files: str
     statuses: str = "[]"
+    blockers: Sequence[tuple[s.Ref, str]] = ()
     tickets: Sequence[tuple[s.Ref, str]] = ()
 
 
@@ -71,7 +74,7 @@ def refs(body: str, repo: str) -> Sequence[s.Ref]:
         Each ticket once, in the order of its address.
     """
     found = {(slug or repo, int(n)) for slug, n in CLOSES.findall(body)}
-    return [s.Ref(repo=r, number=n) for r, n in sorted(found)]
+    return [s.Ref(repo=r, number=n) for r, n in sorted(found)]  # noqa: SLD801
 
 
 def holder(labels: Set[str], gates: Gates) -> str:
@@ -135,6 +138,7 @@ class Seen:
         reviews: its reviews, oldest first.
         lights: each check run, its name and what it says.
         flags: what it says about itself.
+        blocked: the open items it waits for.
     """
 
     pr: s.Handle
@@ -144,6 +148,7 @@ class Seen:
     reviews: Sequence[ReviewNote]
     lights: Sequence[tuple[str, Light]]
     flags: Flags
+    blocked: Sequence[s.Ref]
 
 
 def handle_of(pull: Fields, body: str, repo: str) -> s.Handle:
@@ -281,6 +286,7 @@ def look(texts: Texts, repo: str, gates: Gates) -> Seen:
         reviews=reviews,
         lights=lights_of(texts.checks, texts.statuses),
         flags=flags_of(texts, pull, body, gates),
+        blocked=still_open(texts.blockers),
     )
 
 

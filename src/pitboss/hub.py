@@ -5,7 +5,8 @@ import subprocess
 from collections.abc import Callable, Mapping, Sequence
 from typing import Protocol
 
-from . import actions, seen
+from . import actions, seen, waiting
+from . import states as s
 from .states import Action as Verb
 
 
@@ -74,6 +75,19 @@ def get(run: Runner, path: str) -> str:
     return run(["api", "--paginate", "--slurp", path])
 
 
+def items(run: Runner, refs: Sequence[s.Ref]) -> Sequence[tuple[s.Ref, str]]:
+    """Read each issue.
+
+    Args:
+        run: runs ``gh``.
+        refs: the issues.
+
+    Returns:
+        Each issue's address and text.
+    """
+    return [(r, get(run, f"repos/{r.repo}/issues/{r.number}")) for r in refs]
+
+
 def fetch(run: Runner, repo: str, number: int) -> seen.Texts:
     """Read one PR.
 
@@ -88,13 +102,13 @@ def fetch(run: Runner, repo: str, number: int) -> seen.Texts:
     root = f"repos/{repo}"
     pull = get(run, f"{root}/pulls/{number}")
     head = seen.head_of(pull)
+    comments = get(run, f"{root}/issues/{number}/comments")
+    tickets = items(run, seen.refs_of(pull, repo))
     return seen.Texts(
-        tickets=[
-            (r, get(run, f"repos/{r.repo}/issues/{r.number}"))
-            for r in seen.refs_of(pull, repo)
-        ],
+        tickets=tickets,
+        blockers=items(run, waiting.wanted(pull, comments, tickets, repo)),
         pull=pull,
-        comments=get(run, f"{root}/issues/{number}/comments"),
+        comments=comments,
         checks=get(run, f"{root}/commits/{head}/check-runs") if head else "[]",
         files=get(run, f"{root}/pulls/{number}/files"),
         statuses=get(run, f"{root}/commits/{head}/status") if head else "[]",
@@ -189,14 +203,29 @@ class Github:
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
 class Git:
-    """The write of ``push``: the checked-out head to the PR's branch, never forced."""
+    """The write of ``push``: the PR's head and what follows it, never forced."""
 
     _run: Runner = call_git
 
     def write(self, w: actions.Write) -> None:
-        """Push the head to the branch.
+        """Push the head to the branch, when the checkout is the PR's.
 
         Args:
             w: the write.
+
+        Raises:
+            actions.Refusal: the checked-out branch is not the PR's, or the PR's head
+                is not in its history.
         """
+        branch = self._run(["rev-parse", "--abbrev-ref", "HEAD"]).strip()
+        if branch != w.branch:
+            raise actions.Refusal(
+                f"checked out {branch!r}, the PR's branch is {w.branch!r}"
+            )
+        try:
+            base = self._run(["merge-base", w.head, "HEAD"]).strip()
+        except subprocess.CalledProcessError:
+            base = ""
+        if base != w.head:
+            raise actions.Refusal(f"the PR's head {w.head!r} is not in this checkout")
         self._run(["push", "origin", f"HEAD:{w.branch}"])

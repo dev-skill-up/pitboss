@@ -4,40 +4,13 @@ What it would branch on is already in the state the parser gave.
 """
 
 import dataclasses
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping, Sequence, Set
 from typing import Never, Protocol, cast
 
-from . import briefs
+from . import briefs, composed
 from . import states as s
+from .asks import Ask as Ask
 from .states import Action as Verb
-
-GRADE_TEXT = {s.Grade.APPROVED: "approved", s.Grade.CHANGES_NEEDED: "changes needed"}
-VERDICT_TEXT = {s.Verdict.OK: "ok", s.Verdict.REFUSED: "refused"}
-RULING_TEXT = {
-    s.Ruling.STEPS: "do these steps",
-    s.Ruling.ESCALATE: "escalate to the owner",
-}
-
-
-@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
-class Ask:
-    """What the caller gives besides the state.
-
-    Attributes:
-        text: a comment or the grounds of a review.
-        verdict: what a plan check says.
-        plan: the grade of a review of the Plan.
-        execution: the grade of the Execution, none when the review does not grade it.
-        branch: the branch a PR is opened from.
-        ruling: what a ruling says.
-    """
-
-    text: str = ""
-    verdict: s.Verdict = s.Verdict.OK
-    plan: s.Grade = s.Grade.APPROVED
-    execution: Sequence[s.Grade] = ()
-    branch: str = ""
-    ruling: s.Ruling = s.Ruling.STEPS
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
@@ -94,7 +67,24 @@ class Reported:
     brief: str
 
 
-Outcome = Done | Reported
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
+class Refused:
+    """The action was not run, and nothing was written.
+
+    Attributes:
+        do: the action.
+        why: what did not belong, or what the edge could not show.
+    """
+
+    do: Verb
+    why: str
+
+
+class Refusal(Exception):
+    """The edge refuses a write it cannot show is safe."""
+
+
+Outcome = Done | Reported | Refused
 
 
 class Act(Protocol):
@@ -113,7 +103,7 @@ class Act(Protocol):
         """
 
 
-def written(hub: Hub, w: Write) -> Done:
+def written(hub: Hub, w: Write) -> Done | Refused:
     """Write and say so.
 
     Args:
@@ -123,7 +113,10 @@ def written(hub: Hub, w: Write) -> Done:
     Returns:
         ``Done``.
     """
-    hub.write(w)
+    try:
+        hub.write(w)
+    except Refusal as refusal:
+        return Refused(do=w.do, why=str(refusal))
     return Done(do=w.do)
 
 
@@ -198,54 +191,24 @@ def push(
         hub: the edge that pushes.
 
     Returns:
-        ``Done``.
+        ``Done``, or ``Refused`` when the edge cannot show the push is the PR's.
     """
     return written(
-        hub, Write(do=Verb.PUSH, number=state.pr.number, branch=state.pr.branch)
+        hub,
+        Write(
+            do=Verb.PUSH,
+            number=state.pr.number,
+            branch=state.pr.branch,
+            head=state.pr.head,
+        ),
     )
 
 
-def ticket_lines(subject: s.Subject) -> Sequence[str]:
-    """Say each ticket the PR fixes with the digest of its body.
-
-    Args:
-        subject: what a review records.
-
-    Returns:
-        One line for each ticket, in the order of its address.
-    """
-    ordered = sorted(subject.tickets, key=lambda t: (t[0].repo, t[0].number))
-    return [f"Ticket: {r.repo}#{r.number} {digest}" for r, digest in ordered]
-
-
-def review_text(ask: Ask, state: s.Unreviewed | s.PlanEdited) -> str:
-    """Compose a review comment in the form the queue reads.
-
-    Args:
-        ask: the grades and the grounds.
-        state: the PR and what the review records.
-
-    Returns:
-        The comment.
-    """
-    overall = GRADE_TEXT[min([ask.plan, *ask.execution])]
-    mine = state.subject
-    lines = [
-        f"Independent review (a separate reviewer agent, not the author) of head "
-        f"{state.pr.head}: {overall}",
-        f"Plan: {GRADE_TEXT[ask.plan]}",
-        *[f"Execution: {GRADE_TEXT[g]}" for g in ask.execution],
-        *[f"Verdict: {overall}" for _ in ask.execution],
-        f"Body: {mine.body_digest}",
-        f"Plan-digest: {mine.plan_digest}",
-        *ticket_lines(mine),
-        "",
-        ask.text,
-    ]
-    return "\n".join(lines)
-
-
-def review(state: s.Unreviewed | s.PlanEdited, ask: Ask, hub: Hub) -> Outcome:
+def review(
+    state: s.Unreviewed | s.PlanEdited | s.DraftUnreviewed,  # noqa: SLD801
+    ask: Ask,
+    hub: Hub,  # noqa: SLD801
+) -> Outcome:
     """Post a review of the head.
 
     Args:
@@ -256,7 +219,7 @@ def review(state: s.Unreviewed | s.PlanEdited, ask: Ask, hub: Hub) -> Outcome:
     Returns:
         ``Done``.
     """
-    text = review_text(ask, state)
+    text = composed.review_text(ask, state)
     return written(hub, Write(do=Verb.REVIEW, number=state.pr.number, text=text))
 
 
@@ -271,7 +234,7 @@ def plan_check(state: s.PlanUnchecked | s.PlanRefused, ask: Ask, hub: Hub) -> Ou
     Returns:
         ``Done``.
     """
-    text = f"Plan check\nPlan check: {VERDICT_TEXT[ask.verdict]}\n\n{ask.text}".rstrip()
+    text = composed.plan_check_text(ask)
     return written(hub, Write(do=Verb.PLAN_CHECK, number=state.pr.number, text=text))
 
 
@@ -286,15 +249,7 @@ def ruling(state: s.RejectedAgain, ask: Ask, hub: Hub) -> Outcome:
     Returns:
         ``Done``.
     """
-    text = "\n".join(
-        [
-            f"Opus ruling at head {state.pr.head}.",
-            f"Ruling: {RULING_TEXT[ask.ruling]}",
-            f"Body: {state.subject.body_digest}",
-            "",
-            ask.text,
-        ]
-    )
+    text = composed.ruling_text(ask, state)
     return written(hub, Write(do=Verb.RULING, number=state.pr.number, text=text))
 
 
@@ -356,6 +311,33 @@ DO: Mapping[Verb, Act] = {
 }
 
 
+NOTHING = Ask()
+TAKES: Mapping[Verb, Set[str]] = {
+    Verb.REVIEW: frozenset({"text", "plan", "execution"}),
+    Verb.PLAN_CHECK: frozenset({"text", "verdict"}),
+    Verb.RULING: frozenset({"text", "ruling"}),
+    Verb.PR_CREATE: frozenset({"branch"}),
+}
+
+
+def unasked(do: Verb, ask: Ask) -> Sequence[str]:
+    """Name what the caller gave that ``do`` does not take.
+
+    Args:
+        do: the action.
+        ask: what the caller gives.
+
+    Returns:
+        The fields that differ from their defaults and are not the action's.
+    """
+    return [
+        f.name
+        for f in dataclasses.fields(Ask)
+        if f.name not in TAKES.get(do, frozenset())
+        and getattr(ask, f.name) != getattr(NOTHING, f.name)
+    ]
+
+
 def run(do: Verb, state: s.State, ask: Ask, hub: Hub) -> Outcome:
     """Run the action the machine named, on the state it named it for.
 
@@ -366,6 +348,9 @@ def run(do: Verb, state: s.State, ask: Ask, hub: Hub) -> Outcome:
         hub: the edge that writes.
 
     Returns:
-        What happened.
+        What happened; ``Refused`` when the caller gave what ``do`` does not take.
     """
+    unused = unasked(do, ask)
+    if unused:
+        return Refused(do=do, why=f"{do.name} does not take {', '.join(unused)}")
     return DO[do](cast(Never, state), ask, hub)  # noqa: SLD203

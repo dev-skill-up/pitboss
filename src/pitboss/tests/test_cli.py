@@ -13,6 +13,7 @@ from pitboss import cli, digests, hub
 from pitboss import states as s
 
 from . import world
+from .doubles import Git
 
 ISSUES = json.dumps(
     [
@@ -135,15 +136,6 @@ class TestCli(unittest.TestCase):
         assert_that(out, contains_string("Reported"))
         assert_that(all(c[1] != "-X" for c in call.calls), equal_to(True))
 
-    def test_act_pushes_through_git(self) -> None:
-        """Act pushes through git."""
-        git = Fake()
-        bad = world.review(execution="changes needed")
-        run("act", "o/r", "3", call=Fake(thread=(world.PLAN_OK, bad)), git=git)
-        assert_that(  # noqa: SLD801
-            git.calls, equal_to([["push", "origin", "HEAD:branch"]])
-        )  # noqa: SLD801
-
     def test_act_reviews_with_tickets(self) -> None:
         """Act reviews with tickets."""
         call = Fake(thread=(world.PLAN_OK,))
@@ -203,3 +195,38 @@ class TestCli(unittest.TestCase):
         """Number of unparseable."""
         bad = s.Unparseable(number=6, source=s.Source.LIST, field="x", value="y")
         assert_that(cli.number_of(bad), equal_to(6))
+
+    def test_cli_refuses_with_a_status(self) -> None:
+        """The command line exits 1 and pushes nothing."""
+        git = Git()
+        bad = world.review(execution="changes needed")
+        code, out = run(
+            "act",
+            "o/r",
+            "3",
+            "--plan",
+            "changes-needed",
+            "--text",
+            "x",
+            call=Fake(thread=(world.PLAN_OK, bad)),  # noqa: SLD801
+            git=git,
+        )
+        assert_that(code, equal_to(1))
+        assert_that(out, contains_string("Refused"))
+        assert_that(git.calls, equal_to([]))
+
+    def test_cli_pushes_through_git(self) -> None:
+        """The command line pushes from the PR's branch."""
+        git = Git()
+        bad = world.review(execution="changes needed")
+        code, _ = run(
+            "act",
+            "o/r",
+            "3",
+            call=Fake(thread=(world.PLAN_OK, bad)),  # noqa: SLD801
+            git=git,  # noqa: SLD801
+        )
+        assert_that(code, equal_to(0))
+        assert_that(  # noqa: SLD801
+            git.calls[-1], equal_to(["push", "origin", "HEAD:branch"])
+        )  # noqa: SLD801
