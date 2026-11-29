@@ -32,3 +32,16 @@ class Handle:
     head: str
     branch: str
     fixes: Sequence[Ref]
+
+
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
+class Job:
+    """One job of a workflow run.
+
+    Attributes:
+        name: the check's name.
+        id: the job's number.
+    """
+
+    name: str
+    id: int

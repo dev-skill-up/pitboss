@@ -107,7 +107,7 @@ class TestOutdated(unittest.TestCase):
         found = read("guidelines-lint", OLD)
         assert isinstance(found, s.Outdated)
         assert_that(found.checks, equal_to(["guidelines-lint"]))
-        assert_that(machine.next_rule(found).do, equal_to(Verb.RERUN))
+        assert_that(machine.next_rule(found).do, equal_to(Verb.RERUN))  # noqa: SLD801
 
     def test_a_status_newer_than_the_checks_is_red(self) -> None:
         """After the rerun it is red for good: a push fixes it."""
@@ -133,7 +133,7 @@ class TestOutdated(unittest.TestCase):
     def test_a_time_without_a_zone_is_unparseable(self) -> None:
         """A time with no zone is not a moment."""
         found = read("guidelines-lint", "2026-11-25T15:58:22")
-        assert_that(found, instance_of(s.Unparseable))
+        assert_that(found, instance_of(s.Unparseable))  # noqa: SLD801
 
     def test_a_real_failure_wins(self) -> None:
         """A failed check is fixed by a push, stale status or not."""
@@ -147,7 +147,7 @@ class TestOutdated(unittest.TestCase):
         """The comment is plain text."""
         found = read("guidelines-lint", OLD)
         assert isinstance(found, s.Outdated)
-        out, wrote = ran(Verb.RERUN, found)
+        out, wrote = ran(Verb.RERUN, found)  # noqa: SLD801
         assert_that(out, equal_to(actions.Done(do=Verb.RERUN)))
         assert_that(wrote[0].text, contains_string("guidelines-lint"))
         assert_that(wrote[0].text, contains_string(found.pr.head))

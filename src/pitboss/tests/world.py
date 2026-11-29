@@ -121,6 +121,7 @@ def texts(
         The texts.
     """
     extra = {k: str(over.pop(k)) for k in ("statuses", "checks", "rules") if k in over}
+    inputs = over.pop("inputs", ())
     return parse.Texts(
         pull=pull(**over),
         comments=comments(*thread),
@@ -128,6 +129,7 @@ def texts(
         files=files(*changed),
         statuses=extra.get("statuses", "[]"),
         rules=extra.get("rules", "[]"),
+        inputs=inputs,  # type: ignore[arg-type]
     )
 
 

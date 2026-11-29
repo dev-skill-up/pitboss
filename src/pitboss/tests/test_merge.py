@@ -39,7 +39,7 @@ class TestMergeHow(unittest.TestCase):
     def test_queue_rule(self) -> None:
         """A merge queue rule on the base makes the state a queue merge."""
         found = world.state(rules=QUEUE)
-        assert_that(found, instance_of(s.Queueable))
+        assert_that(found, instance_of(s.Queueable))  # noqa: SLD801
 
     def test_no_queue_rule(self) -> None:
         """Without one, the merge is direct."""

@@ -6,8 +6,7 @@ from collections.abc import Sequence
 from .kinds import Action as Action  # noqa: F401
 from .kinds import Grade as Grade  # noqa: F401
 from .kinds import Ruling as Ruling  # noqa: F401
-from .handles import Handle as Handle
-from .handles import Ref as Ref
+from .handles import Handle as Handle, Job as Job, Ref as Ref
 from .kinds import Form as Form  # noqa: F401
 from .kinds import Source as Source  # noqa: F401
 from .kinds import Unparseable as Unparseable
@@ -111,6 +110,19 @@ class Conflict:  # noqa: SLD801
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
+class Behind:
+    """The PR's branch is behind its base, which its rules require it not to be.
+
+    Attributes:
+        pr: the PR.
+        gate: what the gate statuses of the head say, empty with none.
+    """
+
+    pr: Handle
+    gate: str
+
+
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
 class CheckRed:
     """A check of the head failed.
 
@@ -125,15 +137,19 @@ class CheckRed:
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
 class Outdated:
-    """A failed status older than the newest finished check: it needs a rerun.
+    """A failure older than what it read: it needs a rerun.
 
     Attributes:
         pr: the PR.
-        checks: the names of the statuses that are stale.
+        checks: the statuses that failed before the newest finished check; a
+            comment runs them again.
+        jobs: the failed jobs that read an input of another repository, or a branch,
+            that has changed since they started; each is run again by itself.
     """
 
     pr: Handle
     checks: Sequence[str]
+    jobs: Sequence[Job] = ()
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
@@ -362,6 +378,7 @@ PullState = (
     | RulingOwner
     | NoSections
     | Conflict
+    | Behind
     | CheckRed
     | Outdated
     | PlanUnchecked

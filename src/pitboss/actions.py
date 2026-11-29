@@ -30,6 +30,7 @@ class Write:
         text: the comment or title.
         branch: the PR's branch.
         head: the PR's head sha.
+        job: the job of a workflow run.
     """
 
     do: Verb
@@ -37,6 +38,7 @@ class Write:
     text: str = ""
     branch: str = ""
     head: str = ""
+    job: int = 0
 
 
 class Hub(Protocol):
@@ -113,7 +115,7 @@ def undraft(state: s.DraftApproved, ask: Ask, hub: Hub) -> Outcome:
     return written(hub, Write(do=Verb.UNDRAFT, number=state.pr.number))
 
 
-def update_branch(state: s.Conflict, ask: Ask, hub: Hub) -> Outcome:
+def update_branch(state: s.Conflict | s.Behind, ask: Ask, hub: Hub) -> Outcome:
     """Merge the base into the PR's branch.
 
     Args:
@@ -234,7 +236,19 @@ def rerun(state: s.Outdated, ask: Ask, hub: Hub) -> Outcome:
         ``Done``.
     """
     text = composed.rerun_text(state)
-    return written(hub, Write(do=Verb.RERUN, number=state.pr.number, text=text))
+    writes_: list[Write] = [
+        *(
+            [Write(do=Verb.RERUN, number=state.pr.number, text=text)]
+            if state.checks
+            else []
+        ),
+        *[
+            Write(do=Verb.RERUN_JOB, number=state.pr.number, job=j.id)
+            for j in state.jobs
+        ],
+    ]
+    outcomes = [written(hub, w) for w in writes_]
+    return next((o for o in outcomes if not isinstance(o, Done)), outcomes[-1])
 
 
 def block(number: int, ask: Ask, hub: Hub) -> Outcome:

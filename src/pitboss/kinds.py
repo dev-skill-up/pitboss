@@ -17,6 +17,8 @@ class Source(enum.Enum):
         RUNS: the workflow runs of a head.
         STATUSES: the commit statuses of a head.
         RULES: the rules that apply to a branch.
+        WORKFLOW: a workflow file.
+        COMMITS: a commit of a branch.
     """
 
     LIST = enum.auto()
@@ -28,6 +30,8 @@ class Source(enum.Enum):
     RUNS = enum.auto()
     STATUSES = enum.auto()
     RULES = enum.auto()
+    WORKFLOW = enum.auto()
+    COMMITS = enum.auto()
 
 
 class Action(enum.Enum):
@@ -47,6 +51,7 @@ class Action(enum.Enum):
         PR_CREATE: open a draft PR for a ticket.
         FILE_TICKET: file a ticket.
         RERUN: comment, which starts the checks that listen for comments.
+        RERUN_JOB: run one job of a workflow run again.
         BLOCK: state what a PR cannot be worked on until.
         REPORT: print the brief of the state.
     """
@@ -64,6 +69,7 @@ class Action(enum.Enum):
     PR_CREATE = enum.auto()
     FILE_TICKET = enum.auto()
     RERUN = enum.auto()
+    RERUN_JOB = enum.auto()
     BLOCK = enum.auto()
     REPORT = enum.auto()
 

@@ -5,7 +5,7 @@ import subprocess
 from collections.abc import Mapping, Sequence
 from typing import Protocol
 
-from . import actions, pulls, seen, waiting
+from . import actions, learn, pulls, seen, waiting
 from . import states as s
 from .states import Action as Verb
 
@@ -112,6 +112,35 @@ def items(run: Runner, refs: Sequence[s.Ref]) -> Sequence[tuple[s.Ref, str]]:
     return [(r, get(run, f"repos/{r.repo}/issues/{r.number}")) for r in refs]
 
 
+def on_head(run: Runner, root: str, head: str, what: str) -> str:
+    """Read what GitHub says of a head commit.
+
+    Args:
+        run: runs ``gh``.
+        root: ``repos/owner/name``.
+        head: the sha, empty when the PR could not be read.
+        what: ``check-runs`` or ``status``.
+
+    Returns:
+        The answer, an empty list without a head.
+    """
+    return get(run, f"{root}/commits/{head}/{what}") if head else "[]"
+
+
+def on_base(run: Runner, root: str, base: str) -> str:
+    """Read the rules of a base branch.
+
+    Args:
+        run: runs ``gh``.
+        root: ``repos/owner/name``.
+        base: the branch, empty when the PR could not be read.
+
+    Returns:
+        The answer, an empty list without a branch.
+    """
+    return get(run, f"{root}/rules/branches/{base}") if base else "[]"
+
+
 def fetch(run: Runner, repo: str, number: int) -> seen.Texts:
     """Read one PR.
 
@@ -126,18 +155,19 @@ def fetch(run: Runner, repo: str, number: int) -> seen.Texts:
     root = f"repos/{repo}"
     pull = get(run, f"{root}/pulls/{number}")
     head = pulls.head_of(pull)
-    base = pulls.base_of(pull)
     comments = get(run, f"{root}/issues/{number}/comments")
     tickets = items(run, seen.refs_of(pull, repo))
+    checks = on_head(run, root, head, "check-runs")
     return seen.Texts(
         tickets=tickets,
+        inputs=learn.inputs(lambda p: get(run, p), repo, checks),
         blockers=items(run, waiting.wanted(pull, comments, tickets, repo)),
         pull=pull,
         comments=comments,
-        checks=get(run, f"{root}/commits/{head}/check-runs") if head else "[]",
+        checks=checks,
         files=get(run, f"{root}/pulls/{number}/files"),
-        statuses=get(run, f"{root}/commits/{head}/status") if head else "[]",
-        rules=get(run, f"{root}/rules/branches/{base}") if base else "[]",
+        statuses=on_head(run, root, head, "status"),
+        rules=on_base(run, root, pulls.base_of(pull)),
     )
 
 
@@ -149,6 +179,7 @@ ROUTES: Mapping[Verb, Route] = {
     Verb.REVIEW: ("POST", "issues/{n}/comments", ("body={text}",)),
     Verb.REVIEW_PLAN: ("POST", "issues/{n}/comments", ("body={text}",)),
     Verb.RERUN: ("POST", "issues/{n}/comments", ("body={text}",)),
+    Verb.RERUN_JOB: ("POST", "actions/jobs/{job}/rerun", ()),
     Verb.BLOCK: ("POST", "issues/{n}/comments", ("body={text}",)),
     Verb.PLAN_CHECK: ("POST", "issues/{n}/comments", ("body={text}",)),
     Verb.RULING: ("POST", "issues/{n}/comments", ("body={text}",)),
@@ -176,7 +207,7 @@ def send(run: Runner, repo: str, route: Route, w: actions.Write) -> None:
         w: the write that fills the route.
     """
     method, path, fields = route
-    base = ["api", "-X", method, f"repos/{repo}/{path.format(n=w.number)}"]
+    base = ["api", "-X", method, f"repos/{repo}/{path.format(n=w.number, job=w.job)}"]
     filled = [f.format(text=w.text, branch=w.branch) for f in fields]
     run([*base, *[x for f in filled for x in ("-f", f)]])
 

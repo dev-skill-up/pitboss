@@ -58,6 +58,7 @@ RULES: Mapping[type, Rule] = {
     s.RulingOwner: then_do(Verb.REPORT, s.RulingOwner),
     s.NoSections: then_do(Verb.PUSH, s.NoSections, *WORKED),
     s.Conflict: then_do(Verb.UPDATE_BRANCH, *WORKED),
+    s.Behind: then_do(Verb.UPDATE_BRANCH, *WORKED),
     s.CheckRed: then_do(Verb.PUSH, *WORKED),
     s.Outdated: then_do(Verb.RERUN, s.Outdated, *WORKED),
     s.PlanUnchecked: then_do(  # noqa: SLD801

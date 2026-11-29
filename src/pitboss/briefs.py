@@ -22,6 +22,29 @@ def brief_pull(state: s.PullState) -> str:
         case s.Conflict(pr=pr):
             return f"PR #{pr.number}: resolve the conflict on {pr.branch}"
         case _:
+            return brief_stale(state)
+
+
+def brief_stale(state: s.PullState) -> str:
+    """Say what to do about a PR that is behind its base or failed before a change.
+
+    Args:
+        state: the state.
+
+    Returns:
+        One line.
+    """
+    match state:
+        case s.Outdated(pr=pr, checks=checks, jobs=jobs):
+            names = [*checks, *[j.name for j in jobs]]
+            return (
+                f"PR #{pr.number}: {', '.join(names)} "
+                "failed before what it reads changed; run it again"
+            )
+        case s.Behind(pr=pr, gate=gate):
+            gate_says = gate or "no gate"
+            return f"PR #{pr.number}: update {pr.branch} from its base; {gate_says}"
+        case _:
             return brief_check(state)
 
 
@@ -37,11 +60,6 @@ def brief_check(state: s.PullState) -> str:
     match state:
         case s.CheckRed(pr=pr, failed=failed):
             return f"PR #{pr.number}: fix the failed checks {', '.join(failed)}"
-        case s.Outdated(pr=pr, checks=checks):
-            return (
-                f"PR #{pr.number}: {', '.join(checks)} failed before the newest "
-                "check finished; a comment runs it again"
-            )
         case s.PlanUnchecked(pr=pr):
             return f"PR #{pr.number}: check the Plan"
         case s.PlanRefused(pr=pr, grounds=grounds):
