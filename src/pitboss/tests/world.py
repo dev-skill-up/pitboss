@@ -3,7 +3,8 @@
 import json
 from collections.abc import Sequence
 
-from pitboss import digests, parse
+from pitboss import digests, parse, tickets
+from pitboss.actions import Write
 from pitboss.handles import Input
 from pitboss import states as s
 
@@ -309,3 +310,35 @@ def form(title: str = "Do", body: str = "") -> s.TicketForm:
     return s.TicketForm(
         title=title, priority=s.Priority.HIGH, body=body, done_when=claims
     )
+
+
+def as_issue(w: Write, **over: object) -> str:
+    """The issue GitHub gives back for what was written.
+
+    Args:
+        w: the write that filed it.
+        **over: fields to replace.
+
+    Returns:
+        The answer of the issues list.
+    """
+    issue = {
+        "number": 5,
+        "state": "open",
+        "title": w.text,
+        "body": w.body,
+        "labels": [{"name": w.label}],
+    }
+    return json.dumps([[{**issue, **over}]])
+
+
+def read_back(text: str) -> s.TicketState | s.Unparseable:
+    """Read an issues answer as the parser does.
+
+    Args:
+        text: the answer.
+
+    Returns:
+        The state of its one ticket.
+    """
+    return tickets.ticket_states(text, "o/r", [])[0]

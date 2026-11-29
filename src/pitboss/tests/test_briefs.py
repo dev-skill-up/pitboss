@@ -34,6 +34,7 @@ CASES: Sequence[tuple[s.State, str]] = [
     (mergeable(PR), "merge"),
     (s.Held(pr=PR, waiting="merge", why="hold label"), "hold label"),
     (s.TicketClosed(number=7), "closed"),
+    (s.Unprioritized(number=7), "skip"),
     (s.TicketNeedsPr(number=7, form=world.form()), "Do"),
     (s.TicketHasPr(number=7, pull=3), "#3"),
     (BAD, "fix the parsing issue"),

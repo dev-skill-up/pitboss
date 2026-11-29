@@ -100,6 +100,7 @@ def number_of(state: s.State) -> int:
     match state:
         case (
             s.TicketClosed(number=n)
+            | s.Unprioritized(number=n)
             | s.TicketNeedsPr(number=n)
             | s.TicketHasPr(number=n)
         ):
@@ -136,7 +137,7 @@ def add_filing(sub: "argparse._SubParsersAction[argparse.ArgumentParser]") -> No
     one = sub.add_parser("file-ticket")
     one.add_argument("repo")
     one.add_argument("--title", required=True)
-    one.add_argument("--priority", choices=sorted(s.LABELS.values()), required=True)
+    one.add_argument("--priority", choices=sorted(tickets.PRIORITIES), required=True)
     one.add_argument("--body", default="")
     one.add_argument(
         "--done-when",

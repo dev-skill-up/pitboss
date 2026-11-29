@@ -12,11 +12,12 @@ from .kinds import Form as Form  # noqa: F401
 from .kinds import Source as Source  # noqa: F401
 from .kinds import Unparseable as Unparseable
 from .kinds import Verdict as Verdict  # noqa: F401
-from .ticketed import LABELS as LABELS, Priority as Priority  # noqa: F401
-from .ticketed import Claim as Claim, TicketForm as TicketForm  # noqa: F401
+from .ticketed import Claim as Claim, Priority as Priority  # noqa: F401
+from .ticketed import TicketForm as TicketForm  # noqa: F401
 from .ticketed import TicketClosed as TicketClosed
 from .ticketed import TicketHasPr as TicketHasPr
 from .ticketed import TicketNeedsPr as TicketNeedsPr
+from .ticketed import Unprioritized as Unprioritized
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
@@ -390,5 +391,5 @@ PullState = (
     | Held
 )
 Ready = Mergeable | Queueable | Queued
-TicketState = TicketClosed | TicketNeedsPr | TicketHasPr
+TicketState = TicketClosed | Unprioritized | TicketNeedsPr | TicketHasPr
 State = PullState | TicketState | Unparseable
