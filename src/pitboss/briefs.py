@@ -37,6 +37,11 @@ def brief_check(state: s.PullState) -> str:
     match state:
         case s.CheckRed(pr=pr, failed=failed):
             return f"PR #{pr.number}: fix the failed checks {', '.join(failed)}"
+        case s.Outdated(pr=pr, checks=checks):
+            return (
+                f"PR #{pr.number}: {', '.join(checks)} failed before the newest "
+                "check finished; a comment runs it again"
+            )
         case s.PlanUnchecked(pr=pr):
             return f"PR #{pr.number}: check the Plan"
         case s.PlanRefused(pr=pr, grounds=grounds):
@@ -56,7 +61,7 @@ def brief_waiting(state: s.PullState) -> str:
     """
     match state:
         case s.Blocked(pr=pr, on=on):
-            waits = ", ".join(f"{r.repo}#{r.number}" for r in on)
+            waits = ", ".join(f"{r.repo}#{r.number}" for r in on)  # noqa: SLD801
             return f"PR #{pr.number}: cannot be worked on until {waits}"
         case s.DraftUnreviewed(pr=pr):
             return (
@@ -81,8 +86,6 @@ def brief_review(state: s.PullState) -> str:
     match state:
         case s.PlanEdited(pr=pr, pinned=pinned):
             return f"PR #{pr.number}: the Plan changed since the review pinned {pinned}"
-        case s.PlanApproved(pr=pr, issues=issues):
-            return f"PR #{pr.number}: the Plan is approved, fix the Execution: {issues}"
         case s.Rejected(pr=pr, reasons=reasons):
             return f"PR #{pr.number}: answer the review: {reasons}"
         case s.RejectedAgain(pr=pr, reasons=reasons):

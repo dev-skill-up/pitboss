@@ -50,7 +50,7 @@ class TestArguments(unittest.TestCase):
         pr = s.Handle(  # noqa: SLD801
             number=3, head=HEAD, branch="b", node="N", fixes=()
         )  # noqa: SLD801
-        ask = actions.Ask(text="x", plan=s.Grade.CHANGES_NEEDED)
+        ask = actions.Ask(text="x", plan=s.Grade.CHANGES_NEEDED)  # noqa: SLD801
         out, wrote = ran(Verb.PUSH, s.Rejected(pr=pr, reasons=[]), ask)
         assert_that(
             out,
@@ -74,7 +74,7 @@ class TestArguments(unittest.TestCase):
         pr = s.Handle(  # noqa: SLD801
             number=3, head=HEAD, branch="b", node="N", fixes=()
         )  # noqa: SLD801
-        ask = actions.Ask(execution=(s.Grade.APPROVED,))
+        ask = actions.Ask(execution=(s.Grade.APPROVED,))  # noqa: SLD801
         out, _ = ran(Verb.MERGE, s.Mergeable(pr=pr), ask)
         assert_that(out.why, contains_string("execution"))  # type: ignore[union-attr]
 

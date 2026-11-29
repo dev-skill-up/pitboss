@@ -152,6 +152,19 @@ class CheckRed:
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
+class Outdated:
+    """A failed status older than the newest finished check: it needs a rerun.
+
+    Attributes:
+        pr: the PR.
+        checks: the names of the statuses that are stale.
+    """
+
+    pr: Handle
+    checks: Sequence[str]
+
+
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
 class PlanUnchecked:  # noqa: SLD801
     """No plan check is recorded.
 
@@ -204,19 +217,6 @@ class PlanEdited:
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
-class PlanApproved:
-    """The Plan is approved and the Execution is not.
-
-    Attributes:
-        pr: the PR.
-        issues: what the review says of the Execution.
-    """
-
-    pr: Handle
-    issues: Sequence[str]
-
-
-@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
 class Rejected:  # noqa: SLD801
     """The review of the head says changes needed.
 
@@ -257,7 +257,7 @@ class DraftNeedsE2E:  # noqa: SLD801
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
 class DraftApproved:  # noqa: SLD801
-    """Approved and a draft.
+    """A draft that is approved: the Plan, and the Execution once it is ready.
 
     Attributes:
         pr: the PR.
@@ -367,11 +367,11 @@ PullState = (
     | NoSections
     | Conflict
     | CheckRed
+    | Outdated
     | PlanUnchecked
     | PlanRefused
     | Unreviewed
     | PlanEdited
-    | PlanApproved
     | Rejected
     | RejectedAgain
     | DraftNeedsE2E

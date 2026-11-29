@@ -1,11 +1,12 @@
 """The lights of a head: the newest run of each check, and each commit status."""
 
+import datetime
 import enum
 from collections.abc import Mapping, Sequence
 
 from . import states as s
 from .bad import Fields
-from .fields import one_of, text_of, whole
+from .fields import moment, one_of, text_of, text_or_empty, whole
 from .reading import joined
 
 STATUS_LIGHTS = {
@@ -16,6 +17,7 @@ STATUS_LIGHTS = {
 }
 GREEN = {"success", "neutral", "skipped"}
 PENDING = {"queued", "in_progress", "waiting", "pending", "requested"}
+RERUN_BY_COMMENT = {"guidelines-lint"}
 RED = {
     "failure",
     "cancelled",
@@ -33,11 +35,13 @@ class Light(enum.Enum):
         GREEN: passed.
         RED: failed.
         PENDING: not finished.
+        OUTDATED: failed before the newest finished check, and a comment reruns it.
     """
 
     GREEN = enum.auto()
     RED = enum.auto()
     PENDING = enum.auto()
+    OUTDATED = enum.auto()
 
 
 def check_light(check: Mapping[str, object]) -> Light:
@@ -101,6 +105,43 @@ def status_light(row: Fields) -> Light:
     return Light[STATUS_LIGHTS[said]]
 
 
+def finished(runs: Sequence[Fields]) -> datetime.datetime | None:
+    """Say when the newest check run finished.
+
+    Args:
+        runs: the newest run of each check.
+
+    Returns:
+        The latest completion time, none when no run has finished.
+    """
+    done = [
+        moment(s.Source.CHECKS, c, "completed_at")  # noqa: SLD801
+        for c in runs
+        if text_or_empty(s.Source.CHECKS, c, "completed_at")  # noqa: SLD801
+    ]
+    return max(done, default=None)
+
+
+def status_state(row: Fields, last: datetime.datetime | None) -> Light:
+    """Say what a commit status says, and whether a comment would change it.
+
+    Args:
+        row: a commit status.
+        last: when the newest check run finished.
+
+    Returns:
+        Its light; ``OUTDATED`` when it is red, listens for a comment, and is older
+        than ``last``.
+    """
+    light = status_light(row)
+    name = text_of(s.Source.STATUSES, row, "context")  # noqa: SLD801
+    if last is None or light is not Light.RED or name not in RERUN_BY_COMMENT:
+        return light
+    return (
+        Light.OUTDATED if moment(s.Source.STATUSES, row, "updated_at") < last else light
+    )
+
+
 def lights_of(checks: str, statuses: str) -> Sequence[tuple[str, Light]]:
     """Read each check of a head: the newest run of each name, and each status.
 
@@ -113,13 +154,25 @@ def lights_of(checks: str, statuses: str) -> Sequence[tuple[str, Light]]:
     """
     runs = newest(s.Source.CHECKS, joined(s.Source.CHECKS, checks), "name")
     states = newest(s.Source.STATUSES, joined(s.Source.STATUSES, statuses), "context")
+    last = finished(runs)
     return [
+        *[(named_by(s.Source.CHECKS, c, "name"), check_light(c)) for c in runs],
         *[
-            (text_of(s.Source.CHECKS, c, "name"), check_light(c))  # noqa: SLD801
-            for c in runs  # noqa: SLD801
-        ],  # noqa: SLD801
-        *[
-            (text_of(s.Source.STATUSES, c, "context"), status_light(c))  # noqa: SLD801
-            for c in states  # noqa: SLD801
-        ],  # noqa: SLD801
+            (named_by(s.Source.STATUSES, c, "context"), status_state(c, last))
+            for c in states
+        ],
     ]
+
+
+def named_by(source: s.Source, row: Fields, field: str) -> str:
+    """Read the name of a check run or a status.
+
+    Args:
+        source: the input.
+        row: the row.
+        field: ``name`` or ``context``.
+
+    Returns:
+        The name.
+    """
+    return text_of(source, row, field)

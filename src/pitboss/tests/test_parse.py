@@ -53,7 +53,7 @@ class TestHeld(unittest.TestCase):
         e2e = parse.pull(world.texts(draft=True, changed=["e2e/a"]), "o/r", 3, gates)
         plain = parse.pull(world.texts(draft=True), "o/r", 3, gates)
         assert_that(e2e, instance_of(s.Held))
-        assert_that(plain, instance_of(s.DraftApproved))
+        assert_that(plain, instance_of(s.DraftApproved))  # noqa: SLD801
 
     def test_hold_holds_undraft(self) -> None:
         """Hold holds undraft."""
@@ -193,16 +193,20 @@ class TestGraded(unittest.TestCase):
         assert isinstance(found, s.PlanEdited)
         assert_that(found.pinned, equal_to("0" * 16))
 
-    def test_plan_approved(self) -> None:
-        """Plan approved."""
+    def test_plan_only_review_of_a_ready_pr_needs_the_execution_reviewed(self) -> None:
+        """A review that grades no Execution leaves a ready PR unreviewed."""
         found = world.state(
-            thread=[
-                world.PLAN_OK,
-                world.review(execution=None).replace("because", "fix it"),
-            ]
+            thread=[world.PLAN_OK, world.review(execution=None)]  # noqa: SLD801
+        )  # noqa: SLD801
+        assert_that(found, instance_of(s.Unreviewed))  # noqa: SLD801
+
+    def test_plan_only_review_of_a_draft_is_approved_as_a_draft(self) -> None:
+        """A draft whose Plan is approved goes on to ready."""
+        found = world.state(
+            draft=True,
+            thread=[world.PLAN_OK, world.review(execution=None)],  # noqa: SLD801
         )
-        assert isinstance(found, s.PlanApproved)
-        assert_that(found.issues, equal_to(["fix it"]))
+        assert_that(found, instance_of(s.DraftApproved))  # noqa: SLD801
 
     def test_nothing_graded(self) -> None:
         """Nothing graded."""
@@ -238,7 +242,7 @@ class TestGraded(unittest.TestCase):
     def test_draft_with_e2e_label(self) -> None:
         """Draft with e2e label."""
         found = world.state(draft=True, changed=["e2e/a"], labels=[{"name": "e2e"}])
-        assert_that(found, instance_of(s.DraftApproved))
+        assert_that(found, instance_of(s.DraftApproved))  # noqa: SLD801
 
     def test_checks_pending(self) -> None:
         """Checks pending."""

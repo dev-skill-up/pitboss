@@ -126,9 +126,9 @@ class TestDraft(unittest.TestCase):
     def test_draft_review_is_written(self) -> None:
         """The review of a draft is written like any other."""
         found = world.state(draft=True, thread=[world.PLAN_OK])  # noqa: SLD801
-        out, wrote = ran(Verb.REVIEW, found, actions.Ask(text="plan fine"))
+        out, wrote = ran(Verb.REVIEW_PLAN, found, actions.Ask(text="plan fine"))
         assert_that(wrote[0].text.startswith("Independent review"), equal_to(True))
-        assert_that(out.do, equal_to(Verb.REVIEW))  # type: ignore[union-attr]
+        assert_that(out.do, equal_to(Verb.REVIEW_PLAN))  # type: ignore[union-attr]
 
 
 class TestBriefs(unittest.TestCase):
@@ -148,4 +148,4 @@ class TestBriefs(unittest.TestCase):
         """The brief of a draft review says the Execution waits."""
         found = world.state(draft=True, thread=[world.PLAN_OK])  # noqa: SLD801
         assert_that(briefs.brief(found), contains_string("the Execution waits"))
-        assert_that(machine.next_rule(found).do, equal_to(Verb.REVIEW))
+        assert_that(machine.next_rule(found).do, equal_to(Verb.REVIEW_PLAN))

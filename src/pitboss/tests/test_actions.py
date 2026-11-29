@@ -2,7 +2,7 @@
 
 import unittest
 
-from hamcrest import assert_that, contains_string, equal_to
+from hamcrest import assert_that, contains_string, equal_to, instance_of
 
 from pitboss import actions, briefs, parse
 from pitboss import states as s
@@ -119,7 +119,12 @@ class TestReview(unittest.TestCase):
 
     def test_approved_plan_only(self) -> None:
         """Approved plan only."""
-        text = self.text(actions.Ask(text="why"))
+        _, wrote = ran(
+            Verb.REVIEW_PLAN,
+            s.DraftUnreviewed(pr=PR, subject=SUBJECT),
+            actions.Ask(text="why"),
+        )
+        text = wrote[0].text
         assert_that(text, contains_string("of head " + "h" * 40 + ": approved"))
         assert_that(text, contains_string("Plan: approved"))
         assert_that("Verdict:" in text, equal_to(False))
@@ -147,3 +152,42 @@ class TestReview(unittest.TestCase):
             world.texts(thread=[world.PLAN_OK, spy.recorded[0].text]), "o/r", 3
         )
         assert_that(again, equal_to(s.Mergeable(pr=state.pr)))
+
+
+class TestRefusals(unittest.TestCase):
+    """What a verb takes and needs."""
+
+    def test_a_review_needs_the_execution(self) -> None:
+        """A review of a ready PR with no Execution grade writes nothing."""
+        out, wrote = ran(
+            Verb.REVIEW, s.Unreviewed(pr=PR, subject=SUBJECT), actions.Ask(text="x")
+        )
+        assert_that(
+            out, equal_to(actions.Refused(do=Verb.REVIEW, why="REVIEW needs execution"))
+        )
+        assert_that(wrote, equal_to([]))
+
+    def test_a_plan_review_takes_no_execution(self) -> None:
+        """The review of a draft grades no Execution."""
+        ask = actions.Ask(execution=(s.Grade.APPROVED,))  # noqa: SLD801
+        out, wrote = ran(
+            Verb.REVIEW_PLAN, s.DraftUnreviewed(pr=PR, subject=SUBJECT), ask
+        )
+        assert_that(out, instance_of(actions.Refused))  # noqa: SLD801
+        assert_that(wrote, equal_to([]))
+
+    def test_block_writes_the_dependency(self) -> None:
+        """The comment names each item."""
+        spy = Spy()
+        ask = actions.Ask(on=(REF, s.Ref(repo="a/b", number=2)))
+        out = actions.block(3, ask, spy)
+        assert_that(out, equal_to(actions.Done(do=Verb.BLOCK)))
+        assert_that(spy.recorded[0].number, equal_to(3))
+        assert_that(spy.recorded[0].text, contains_string("o/r#7, a/b#2"))
+
+    def test_block_needs_an_item(self) -> None:
+        """No item, no comment."""
+        spy = Spy()
+        out = actions.block(3, actions.Ask(), spy)
+        assert_that(out, instance_of(actions.Refused))  # noqa: SLD801
+        assert_that(spy.recorded, equal_to([]))

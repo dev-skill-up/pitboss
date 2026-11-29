@@ -4,10 +4,10 @@ What it would branch on is already in the state the parser gave.
 """
 
 import dataclasses
-from collections.abc import Mapping, Sequence, Set
+from collections.abc import Mapping
 from typing import Never, Protocol, cast
 
-from . import briefs, composed
+from . import briefs, composed, taking
 from . import states as s
 from .asks import Ask as Ask
 from .states import Action as Verb
@@ -179,7 +179,7 @@ def dispatch(state: s.DraftNeedsE2E, ask: Ask, hub: Hub) -> Outcome:
 
 
 def push(
-    state: s.RulingSteps | s.NoSections | s.CheckRed | s.PlanApproved | s.Rejected,
+    state: s.RulingSteps | s.NoSections | s.CheckRed | s.Rejected,
     ask: Ask,
     hub: Hub,
 ) -> Outcome:
@@ -204,12 +204,8 @@ def push(
     )
 
 
-def review(
-    state: s.Unreviewed | s.PlanEdited | s.DraftUnreviewed,  # noqa: SLD801
-    ask: Ask,
-    hub: Hub,  # noqa: SLD801
-) -> Outcome:
-    """Post a review of the head.
+def review(state: s.Unreviewed | s.PlanEdited, ask: Ask, hub: Hub) -> Outcome:
+    """Post a review of the head: the Plan and the Execution.
 
     Args:
         state: the PR.
@@ -219,8 +215,56 @@ def review(
     Returns:
         ``Done``.
     """
-    text = composed.review_text(ask, state)
+    text = composed.review_text(ask, state)  # noqa: SLD801
     return written(hub, Write(do=Verb.REVIEW, number=state.pr.number, text=text))
+
+
+def review_plan(state: s.DraftUnreviewed, ask: Ask, hub: Hub) -> Outcome:
+    """Post a review of the Plan of a draft, which grades no Execution.
+
+    Args:
+        state: the PR.
+        ask: the grade of the Plan and the grounds.
+        hub: the edge that writes.
+
+    Returns:
+        ``Done``.
+    """
+    text = composed.review_text(ask, state)  # noqa: SLD801
+    return written(hub, Write(do=Verb.REVIEW_PLAN, number=state.pr.number, text=text))
+
+
+def rerun(state: s.Outdated, ask: Ask, hub: Hub) -> Outcome:
+    """Comment, which runs the checks that listen for comments again.
+
+    Args:
+        state: the PR.
+        ask: unused.
+        hub: the edge that writes.
+
+    Returns:
+        ``Done``.
+    """
+    text = composed.rerun_text(state)
+    return written(hub, Write(do=Verb.RERUN, number=state.pr.number, text=text))
+
+
+def block(number: int, ask: Ask, hub: Hub) -> Outcome:
+    """State what the PR cannot be worked on until.
+
+    Args:
+        number: the PR.
+        ask: the items.
+        hub: the edge that writes.
+
+    Returns:
+        ``Done``.
+    """
+    why = taking.refusal(Verb.BLOCK, ask)
+    if why:
+        return Refused(do=Verb.BLOCK, why=why)
+    text = composed.blocked_text(ask.on)
+    return written(hub, Write(do=Verb.BLOCK, number=number, text=text))
 
 
 def plan_check(state: s.PlanUnchecked | s.PlanRefused, ask: Ask, hub: Hub) -> Outcome:
@@ -304,38 +348,13 @@ DO: Mapping[Verb, Act] = {
     Verb.DISPATCH: dispatch,
     Verb.PUSH: push,
     Verb.REVIEW: review,
+    Verb.REVIEW_PLAN: review_plan,
+    Verb.RERUN: rerun,
     Verb.PLAN_CHECK: plan_check,
     Verb.RULING: ruling,
     Verb.PR_CREATE: pr_create,
     Verb.REPORT: report,
 }
-
-
-NOTHING = Ask()
-TAKES: Mapping[Verb, Set[str]] = {
-    Verb.REVIEW: frozenset({"text", "plan", "execution"}),
-    Verb.PLAN_CHECK: frozenset({"text", "verdict"}),
-    Verb.RULING: frozenset({"text", "ruling"}),
-    Verb.PR_CREATE: frozenset({"branch"}),
-}
-
-
-def unasked(do: Verb, ask: Ask) -> Sequence[str]:
-    """Name what the caller gave that ``do`` does not take.
-
-    Args:
-        do: the action.
-        ask: what the caller gives.
-
-    Returns:
-        The fields that differ from their defaults and are not the action's.
-    """
-    return [
-        f.name
-        for f in dataclasses.fields(Ask)
-        if f.name not in TAKES.get(do, frozenset())
-        and getattr(ask, f.name) != getattr(NOTHING, f.name)
-    ]
 
 
 def run(do: Verb, state: s.State, ask: Ask, hub: Hub) -> Outcome:
@@ -350,7 +369,7 @@ def run(do: Verb, state: s.State, ask: Ask, hub: Hub) -> Outcome:
     Returns:
         What happened; ``Refused`` when the caller gave what ``do`` does not take.
     """
-    unused = unasked(do, ask)
-    if unused:
-        return Refused(do=do, why=f"{do.name} does not take {', '.join(unused)}")
+    why = taking.refusal(do, ask)
+    if why:
+        return Refused(do=do, why=why)
     return DO[do](cast(Never, state), ask, hub)  # noqa: SLD203

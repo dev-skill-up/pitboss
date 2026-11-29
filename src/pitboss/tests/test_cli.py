@@ -230,3 +230,17 @@ class TestCli(unittest.TestCase):
         assert_that(  # noqa: SLD801
             git.calls[-1], equal_to(["push", "origin", "HEAD:branch"])
         )  # noqa: SLD801
+
+
+class TestBlock(unittest.TestCase):
+    """Block."""
+
+    def test_block_posts_the_dependency(self) -> None:
+        """``block`` writes one comment on the PR."""
+        call = Fake()
+        code, out = run(
+            "block", "o/r", "3", "--on", "bats-lang/pwa#329", "--on", "#12", call=call
+        )
+        assert_that(code, equal_to(0))
+        assert_that(out, contains_string("Done"))
+        assert_that(call.calls[-1][-1], contains_string("bats-lang/pwa#329, o/r#12"))

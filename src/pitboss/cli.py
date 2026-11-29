@@ -4,7 +4,7 @@ import argparse
 import sys
 from collections.abc import Sequence
 
-from . import actions, briefs, hub, machine, parse, tickets
+from . import actions, blocking, briefs, hub, machine, parse, tickets
 from . import states as s
 
 GRADES = {"approved": s.Grade.APPROVED, "changes-needed": s.Grade.CHANGES_NEEDED}
@@ -146,6 +146,7 @@ def command_line() -> argparse.ArgumentParser:
         one.add_argument("--ruling", choices=RULINGS, default="steps")
         one.add_argument("--plan", choices=GRADES, default="approved")
         one.add_argument("--execution", choices=GRADES, action="append", default=[])
+        one.add_argument("--on", action="append", default=[])
     return top
 
 
@@ -178,6 +179,24 @@ def file_command(options: argparse.Namespace, call: hub.Runner, git: hub.Runner)
     """
     github = hub.Github(_repo=options.repo, _run=call)  # noqa: SLD801
     print(actions.file_ticket(asked(options), github))
+    return 0
+
+
+def block_command(
+    options: argparse.Namespace, call: hub.Runner, git: hub.Runner
+) -> int:
+    """State what a PR cannot be worked on until.
+
+    Args:
+        options: the command line.
+        call: runs ``gh``.
+        git: unused.
+
+    Returns:
+        The exit status.
+    """
+    github = hub.Github(_repo=options.repo, _run=call)  # noqa: SLD801
+    print(actions.block(options.number, asked(options), github))
     return 0
 
 
@@ -218,12 +237,29 @@ def asked(options: argparse.Namespace) -> actions.Ask:
         plan=GRADES[options.plan],
         execution=tuple(GRADES[g] for g in options.execution),
         branch=options.branch,
+        on=tuple(items_of(options.on, options.repo)),
     )
+
+
+def items_of(said: Sequence[str], repo: str) -> Sequence[s.Ref]:
+    """Read the items of ``--on``: ``owner/name#n``, or ``#n`` in the repository.
+
+    Args:
+        said: what the caller wrote.
+        repo: ``owner/name`` for a bare ``#n``.
+
+    Returns:
+        The items.
+    """
+    return [
+        r for x in said for r in blocking.stated(f"cannot be worked on until {x}", repo)
+    ]
 
 
 COMMANDS = {
     "next": next_command,
     "file-ticket": file_command,
+    "block": block_command,
     "act": act_command,
     "act-ticket": act_command,
 }
