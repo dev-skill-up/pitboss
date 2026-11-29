@@ -1,8 +1,6 @@
 """Actions write what their state carries; reviews and plan checks are composed."""
 
-import dataclasses
 import unittest
-from collections.abc import Sequence
 
 from hamcrest import assert_that, contains_string, equal_to
 
@@ -11,48 +9,11 @@ from pitboss import states as s
 from pitboss.states import Action as Verb
 
 from . import world
+from .doubles import Spy, ran  # noqa: F401
 
 PR = s.Handle(number=3, head="h" * 40, branch="br", node="NODE", fixes=())
 REF = s.Ref(repo="o/r", number=7)
 SUBJECT = s.Subject(body_digest="b1", plan_digest="p1", tickets=[(REF, "t1")])
-
-
-@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
-class Spy:
-    """The edge that records each write it is given.
-
-    Attributes:
-        recorded: the writes, in order.
-    """
-
-    recorded: list[actions.Write] = dataclasses.field(  # noqa: SLD803
-        default_factory=list
-    )
-
-    def write(self, w: actions.Write) -> None:  # noqa: SLD303
-        """Record a write.
-
-        Args:
-            w: the write.
-        """
-        self.recorded.append(w)
-
-
-def ran(
-    do: Verb, state: s.State, ask: actions.Ask = actions.Ask()
-) -> tuple[actions.Outcome, Sequence[actions.Write]]:
-    """Run an action against a spy.
-
-    Args:
-        do: the action.
-        state: the state.
-        ask: what the caller gives.
-
-    Returns:
-        The outcome and the writes.
-    """
-    spy = Spy()
-    return actions.run(do, state, ask, spy), spy.recorded
 
 
 class TestActions(unittest.TestCase):
@@ -90,9 +51,17 @@ class TestActions(unittest.TestCase):
 
     def test_ruling(self) -> None:
         """Ruling."""
-        ask = actions.Ask(text="Opus ruling\nRuling: do these steps")
-        _, wrote = ran(Verb.RULING, s.RejectedAgain(pr=PR, reasons=[]), ask)
-        assert_that(wrote[0].text, equal_to(ask.text))
+        ask = actions.Ask(text="go")
+        _, wrote = ran(
+            Verb.RULING, s.RejectedAgain(pr=PR, reasons=[], subject=SUBJECT), ask
+        )
+        assert_that(
+            wrote[0].text,
+            equal_to(
+                f"Opus ruling at head {PR.head}.\n"
+                "Ruling: do these steps\nBody: b1\n\ngo"
+            ),
+        )
 
     def test_pr_create(self) -> None:
         """Pr create."""

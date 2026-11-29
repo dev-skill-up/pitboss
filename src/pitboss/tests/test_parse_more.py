@@ -36,7 +36,7 @@ class TestUnparseableInput(unittest.TestCase):
     def test_envelope_not_list(self) -> None:
         """Envelope not list."""
         found = world.state(run=[])
-        assert_that(found, instance_of(s.ChecksPending))
+        assert_that(found, instance_of(s.ChecksPending))  # noqa: SLD801
         text = '[{"check_runs": 1}]'
         found = parse.pull(
             parse.Texts(pull=world.pull(), comments="[]", checks=text, files="[]"),

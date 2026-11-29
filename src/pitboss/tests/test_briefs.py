@@ -24,7 +24,7 @@ CASES: Sequence[tuple[s.State, str]] = [
     (s.PlanEdited(pr=PR, subject=SUBJECT, pinned="old"), "old"),
     (s.PlanApproved(pr=PR, issues=["bad"]), "bad"),
     (s.Rejected(pr=PR, reasons=["no"]), "no"),
-    (s.RejectedAgain(pr=PR, reasons=["no", "never"]), "never"),
+    (s.RejectedAgain(pr=PR, reasons=["no", "never"], subject=SUBJECT), "never"),
     (s.DraftNeedsE2E(pr=PR), "e2e"),
     (s.DraftApproved(pr=PR), "ready"),
     (s.ChecksPending(pr=PR, pending=["ci"]), "ci"),

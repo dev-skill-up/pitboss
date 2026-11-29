@@ -97,6 +97,7 @@ def fetch(run: Runner, repo: str, number: int) -> seen.Texts:
         comments=get(run, f"{root}/issues/{number}/comments"),
         checks=get(run, f"{root}/commits/{head}/check-runs") if head else "[]",
         files=get(run, f"{root}/pulls/{number}/files"),
+        statuses=get(run, f"{root}/commits/{head}/status") if head else "[]",
     )
 
 

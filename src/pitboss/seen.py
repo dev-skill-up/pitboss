@@ -1,15 +1,15 @@
 """What the parser reads of a PR before it names the state."""
 
 import dataclasses
-import enum
 import re
-from collections.abc import Mapping, Sequence, Set
+from collections.abc import Sequence, Set
 
 from . import states as s
 from .digests import plan_digests, text_digest
 from .bad import Bad, Fields
 from .fields import one_of, text_of, text_or_empty, truth, whole
 from .reading import items, joined, object_of, one
+from .lights import Light, lights_of
 from .thread import Event, ReviewNote, thread
 
 MERGEABLE = {
@@ -25,31 +25,6 @@ MERGEABLE = {
 EXECUTION_SECTION = re.compile(r"^## Execution\b", re.M)
 CLOSES = re.compile(r"\b(?:fixes|closes|resolves) ([\w.-]+/[\w.-]+)?#(\d+)", re.I)
 
-GREEN = {"success", "neutral", "skipped"}
-PENDING = {"queued", "in_progress", "waiting", "pending", "requested"}
-RED = {
-    "failure",
-    "cancelled",
-    "timed_out",
-    "action_required",
-    "stale",
-    "startup_failure",
-}
-
-
-class Light(enum.Enum):
-    """What a check run says.
-
-    Attributes:
-        GREEN: passed.
-        RED: failed.
-        PENDING: not finished.
-    """
-
-    GREEN = enum.auto()
-    RED = enum.auto()
-    PENDING = enum.auto()
-
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
 class Texts:
@@ -60,6 +35,7 @@ class Texts:
         comments: its comments.
         checks: the check runs of its head.
         files: the files it changes.
+        statuses: the commit statuses of its head.
         tickets: the text of each ticket its body fixes.
     """
 
@@ -67,6 +43,7 @@ class Texts:
     comments: str
     checks: str
     files: str
+    statuses: str = "[]"
     tickets: Sequence[tuple[s.Ref, str]] = ()
 
 
@@ -81,28 +58,6 @@ class Gates:
 
     hold: bool = False
     pressure: bool = False
-
-
-def check_light(check: Mapping[str, object]) -> Light:
-    """Say what a check run says.
-
-    Args:
-        check: a check run.
-
-    Returns:
-        Its light.
-    """
-    status = one_of(
-        s.Source.CHECKS,
-        "status",
-        text_of(s.Source.CHECKS, check, "status"),  # noqa: SLD801
-        PENDING | {"completed"},
-    )
-    if status != "completed":
-        return Light.PENDING
-    said = text_of(s.Source.CHECKS, check, "conclusion")  # noqa: SLD801
-    one_of(s.Source.CHECKS, "conclusion", said, GREEN | RED)
-    return Light.GREEN if said in GREEN else Light.RED
 
 
 def refs(body: str, repo: str) -> Sequence[s.Ref]:
@@ -226,21 +181,6 @@ def sections_of(body: str, digests: Sequence[str]) -> Set[str]:
     return {n for n, ok in found.items() if ok}
 
 
-def lights_of(text: str) -> Sequence[tuple[str, Light]]:
-    """Read each check run of a head.
-
-    Args:
-        text: the answer.
-
-    Returns:
-        Each check's name and what it says.
-    """
-    return [
-        (text_of(s.Source.CHECKS, c, "name"), check_light(c))  # noqa: SLD801
-        for c in joined(s.Source.CHECKS, text)
-    ]
-
-
 def labels_of(pull: Fields) -> Set[str]:
     """Read the labels of a PR.
 
@@ -339,7 +279,7 @@ def look(texts: Texts, repo: str, gates: Gates) -> Seen:
         events=events,
         texts=said,
         reviews=reviews,
-        lights=lights_of(texts.checks),
+        lights=lights_of(texts.checks, texts.statuses),
         flags=flags_of(texts, pull, body, gates),
     )
 

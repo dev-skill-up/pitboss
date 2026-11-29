@@ -9,6 +9,7 @@ from . import states as s
 
 GRADES = {"approved": s.Grade.APPROVED, "changes-needed": s.Grade.CHANGES_NEEDED}
 VERDICTS = {"ok": s.Verdict.OK, "refused": s.Verdict.REFUSED}
+RULINGS = {"steps": s.Ruling.STEPS, "escalate": s.Ruling.ESCALATE}
 
 
 def read_pull(
@@ -142,6 +143,7 @@ def command_line() -> argparse.ArgumentParser:
         one.add_argument("--text", default="")
         one.add_argument("--branch", default="")
         one.add_argument("--verdict", choices=VERDICTS, default="ok")
+        one.add_argument("--ruling", choices=RULINGS, default="steps")
         one.add_argument("--plan", choices=GRADES, default="approved")
         one.add_argument("--execution", choices=GRADES, action="append", default=[])
     return top
@@ -203,6 +205,7 @@ def asked(options: argparse.Namespace) -> actions.Ask:
     return actions.Ask(
         text=options.text,
         verdict=VERDICTS[options.verdict],
+        ruling=RULINGS[options.ruling],
         plan=GRADES[options.plan],
         execution=[GRADES[g] for g in options.execution],
         branch=options.branch,
