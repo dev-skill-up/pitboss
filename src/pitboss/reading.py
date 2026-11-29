@@ -1,37 +1,15 @@
 """The structural readers of decoded JSON: each says what it found or refuses."""
 
 import json
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 
-from . import states as s
-
-Fields = Mapping[str, object]
-
+from .bad import Bad, Fields
+from .kinds import Source
 
 ENVELOPES = ("check_runs", "workflow_runs")
 
 
-class Bad(Exception):
-    """An input the parser cannot classify: its source, field and what it held."""
-
-
-def unparseable(bad: Exception, number: int) -> s.Unparseable:
-    """Say an exception as the state.
-
-    Args:
-        bad: the exception.
-        number: the PR or ticket asked for.
-
-    Returns:
-        The ``Unparseable`` that names its input and field.
-    """
-    source, field, value = bad.args
-    return s.Unparseable(
-        number=number, source=source, field=field, value=repr(value)[:80]
-    )
-
-
-def decode(source: s.Source, text: str) -> object:
+def decode(source: Source, text: str) -> object:
     """Decode JSON text.
 
     Args:
@@ -51,7 +29,7 @@ def decode(source: s.Source, text: str) -> object:
     return value
 
 
-def object_of(source: s.Source, field: str, value: object) -> Fields:
+def object_of(source: Source, field: str, value: object) -> Fields:
     """Read an object.
 
     Args:
@@ -70,7 +48,7 @@ def object_of(source: s.Source, field: str, value: object) -> Fields:
     return value
 
 
-def items(source: s.Source, field: str, value: object) -> Sequence[Fields]:
+def items(source: Source, field: str, value: object) -> Sequence[Fields]:
     """Read a list of objects.
 
     Args:
@@ -89,7 +67,7 @@ def items(source: s.Source, field: str, value: object) -> Sequence[Fields]:
     return [object_of(source, field, x) for x in value]
 
 
-def joined(source: s.Source, text: str) -> Sequence[Fields]:
+def joined(source: Source, text: str) -> Sequence[Fields]:
     """Join the pages of an answer.
 
     Args:
@@ -106,7 +84,7 @@ def joined(source: s.Source, text: str) -> Sequence[Fields]:
     return out
 
 
-def items_or_rows(source: s.Source, answer: object) -> Sequence[Fields]:
+def items_or_rows(source: Source, answer: object) -> Sequence[Fields]:
     """Read the pages as objects, a page that is a list being its own objects.
 
     Args:
@@ -131,7 +109,7 @@ def items_or_rows(source: s.Source, answer: object) -> Sequence[Fields]:
     return out
 
 
-def one(source: s.Source, text: str) -> Fields:
+def one(source: Source, text: str) -> Fields:
     """Read an answer that is one object.
 
     Args:

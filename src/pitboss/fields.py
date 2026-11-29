@@ -2,11 +2,11 @@
 
 from collections.abc import Mapping, Set
 
-from . import states as s
-from .reading import Bad
+from .bad import Bad
+from .kinds import Source
 
 
-def text_of(source: s.Source, data: Mapping[str, object], field: str) -> str:
+def text_of(source: Source, data: Mapping[str, object], field: str) -> str:
     """Read a string field.
 
     Args:
@@ -26,7 +26,7 @@ def text_of(source: s.Source, data: Mapping[str, object], field: str) -> str:
     return value
 
 
-def text_or_empty(source: s.Source, data: Mapping[str, object], field: str) -> str:
+def text_or_empty(source: Source, data: Mapping[str, object], field: str) -> str:
     """Read a string field that GitHub leaves null when empty.
 
     Args:
@@ -40,7 +40,7 @@ def text_or_empty(source: s.Source, data: Mapping[str, object], field: str) -> s
     return "" if data.get(field) is None else text_of(source, data, field)
 
 
-def whole(source: s.Source, data: Mapping[str, object], field: str) -> int:
+def whole(source: Source, data: Mapping[str, object], field: str) -> int:
     """Read a whole number field.
 
     Args:
@@ -60,7 +60,7 @@ def whole(source: s.Source, data: Mapping[str, object], field: str) -> int:
     return value
 
 
-def truth(source: s.Source, data: Mapping[str, object], field: str) -> bool:
+def truth(source: Source, data: Mapping[str, object], field: str) -> bool:
     """Read a true or false field.
 
     Args:
@@ -80,7 +80,7 @@ def truth(source: s.Source, data: Mapping[str, object], field: str) -> bool:
     return value
 
 
-def one_of(source: s.Source, field: str, value: str, known: Set[str]) -> str:
+def one_of(source: Source, field: str, value: str, known: Set[str]) -> str:
     """Take a value that must be one of a known set.
 
     Args:

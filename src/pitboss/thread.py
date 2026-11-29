@@ -5,8 +5,8 @@ import enum
 import re
 from collections.abc import Sequence
 
-from . import states as s
-from .reading import Bad, Fields
+from .kinds import Source
+from .bad import Bad, Fields
 from .fields import one_of, text_of, text_or_empty
 
 GRADES = {"approved", "changes needed"}
@@ -90,7 +90,7 @@ def grade_line(text: str, label: str) -> str | None:
     found = re.search(rf"^{label}: (.*?)\s*$", text, re.M)
     if found is None:
         return None
-    return one_of(s.Source.COMMENTS, label, found.group(1), GRADES)
+    return one_of(Source.COMMENTS, label, found.group(1), GRADES)
 
 
 def grounds(text: str) -> str:
@@ -119,12 +119,12 @@ def read_review(text: str) -> ReviewNote:
     """
     head = HEADER.match(text.split("\n", 1)[0])
     if head is None:  # noqa: SLD801
-        raise Bad(s.Source.COMMENTS, "head", text.split("\n", 1)[0])
-    one_of(s.Source.COMMENTS, "grade", head.group(2), GRADES)
+        raise Bad(Source.COMMENTS, "head", text.split("\n", 1)[0])
+    one_of(Source.COMMENTS, "grade", head.group(2), GRADES)
     pinned = PLAN_DIGEST.search(text)
     digest = pinned.group(1) if pinned else ""
     if digest and not HEX.fullmatch(digest):
-        raise Bad(s.Source.COMMENTS, "Plan-digest", digest)
+        raise Bad(Source.COMMENTS, "Plan-digest", digest)
     return ReviewNote(
         sha=head.group(1),
         plan=grade_line(text, "Plan"),
@@ -148,13 +148,13 @@ def ruling(text: str) -> Event:
     """
     found = RULING.search(text)
     if found is None:  # noqa: SLD801
-        raise Bad(s.Source.COMMENTS, "Ruling", text.split("\n", 1)[0])
+        raise Bad(Source.COMMENTS, "Ruling", text.split("\n", 1)[0])
     words = found.group(1)
     kinds = {"escalate": Event.RULING_OWNER, "do these steps": Event.RULING_STEPS}
     for start, found_kind in kinds.items():
         if words.startswith(start):
             return found_kind
-    raise Bad(s.Source.COMMENTS, "Ruling", words)  # noqa: SLD801
+    raise Bad(Source.COMMENTS, "Ruling", words)  # noqa: SLD801
 
 
 def plan_check(text: str) -> Event:
@@ -173,7 +173,7 @@ def plan_check(text: str) -> Event:
     said = found.group(1) if found else ""  # noqa: SLD801
     kinds = {"ok": Event.PLAN_OK, "refused": Event.PLAN_REFUSED}
     if said not in kinds:
-        raise Bad(s.Source.COMMENTS, "Plan check", said)  # noqa: SLD801
+        raise Bad(Source.COMMENTS, "Plan check", said)  # noqa: SLD801
     return kinds[said]
 
 
@@ -187,12 +187,12 @@ def comment_form(each: Fields) -> tuple[str, str] | None:
         The form's name and the comment text, None for any other comment.
     """
     trust = one_of(
-        s.Source.COMMENTS,
+        Source.COMMENTS,
         "author_association",
-        text_of(s.Source.COMMENTS, each, "author_association"),
+        text_of(Source.COMMENTS, each, "author_association"),
         ASSOCIATIONS,
     )
-    body = text_or_empty(s.Source.COMMENTS, each, "body")
+    body = text_or_empty(Source.COMMENTS, each, "body")
     names = [n for n in FORMS if body.startswith(n)]
     return (names[0], body) if trust in TRUSTED and names else None
 

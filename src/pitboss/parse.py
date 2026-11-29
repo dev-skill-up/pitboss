@@ -8,11 +8,15 @@ from collections.abc import Sequence
 
 from . import states as s
 from .classify import named
-from .reading import Bad, joined, object_of, one, unparseable
-from .fields import text_of, text_or_empty, whole
+from .refusal import unparseable
+from .bad import Bad
+from .fields import whole
+from .reading import joined
+from .seen import head_of as head_of  # noqa: F401
+from .seen import refs_of as refs_of  # noqa: F401
 from .seen import Gates as Gates
 from .seen import Texts as Texts
-from .seen import look, refs
+from .seen import look
 
 
 def pull(
@@ -48,39 +52,3 @@ def open_numbers(text: str) -> Sequence[int] | s.Unparseable:
         return [whole(s.Source.LIST, x, "number") for x in joined(s.Source.LIST, text)]
     except Bad as bad:
         return unparseable(bad, 0)
-
-
-def head_of(text: str) -> str:
-    """Read the head sha of a PR answer, for the caller to ask for its checks.
-
-    Args:
-        text: the answer.
-
-    Returns:
-        The sha, empty when it cannot be read (``pull`` then says why).
-    """
-    try:
-        data = one(s.Source.PULL, text)
-        return text_of(
-            s.Source.PULL, object_of(s.Source.PULL, "head", data.get("head")), "sha"
-        )
-    except Bad:
-        return ""
-
-
-def refs_of(text: str, repo: str) -> Sequence[s.Ref]:
-    """Read the tickets a PR answer says it fixes, for the caller to read them.
-
-    Args:
-        text: the answer.
-        repo: ``owner/name``.
-
-    Returns:
-        The tickets, none when the answer cannot be read (``pull`` then says why).
-    """
-    try:
-        return refs(
-            text_or_empty(s.Source.PULL, one(s.Source.PULL, text), "body"), repo
-        )
-    except Bad:
-        return []

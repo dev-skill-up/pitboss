@@ -7,8 +7,9 @@ from collections.abc import Mapping, Sequence, Set
 
 from . import states as s
 from .digests import plan_digests, text_digest
-from .reading import Fields, items, joined, object_of, one
+from .bad import Bad, Fields
 from .fields import one_of, text_of, text_or_empty, truth, whole
+from .reading import items, joined, object_of, one
 from .thread import Event, ReviewNote, thread
 
 MERGEABLE = {
@@ -341,3 +342,39 @@ def look(texts: Texts, repo: str, gates: Gates) -> Seen:
         lights=lights_of(texts.checks),
         flags=flags_of(texts, pull, body, gates),
     )
+
+
+def head_of(text: str) -> str:
+    """Read the head sha of a PR answer, for the caller to ask for its checks.
+
+    Args:
+        text: the answer.
+
+    Returns:
+        The sha, empty when it cannot be read (``pull`` then says why).
+    """
+    try:
+        data = one(s.Source.PULL, text)
+        return text_of(
+            s.Source.PULL, object_of(s.Source.PULL, "head", data.get("head")), "sha"
+        )
+    except Bad:
+        return ""
+
+
+def refs_of(text: str, repo: str) -> Sequence[s.Ref]:
+    """Read the tickets a PR answer says it fixes, for the caller to read them.
+
+    Args:
+        text: the answer.
+        repo: ``owner/name``.
+
+    Returns:
+        The tickets, none when the answer cannot be read (``pull`` then says why).
+    """
+    try:
+        return refs(
+            text_or_empty(s.Source.PULL, one(s.Source.PULL, text), "body"), repo
+        )
+    except Bad:
+        return []

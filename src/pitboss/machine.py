@@ -45,16 +45,16 @@ RULES: Mapping[type, Rule] = {
     s.NoSections: then_do(Verb.PUSH, s.NoSections, *WORKED),
     s.Conflict: then_do(Verb.UPDATE_BRANCH, *WORKED),
     s.CheckRed: then_do(Verb.PUSH, *WORKED),
-    s.PlanUnchecked: then_do(
+    s.PlanUnchecked: then_do(  # noqa: SLD801
         Verb.PLAN_CHECK, s.PlanRefused, s.Unreviewed
     ),  # noqa: SLD801
-    s.PlanRefused: then_do(
+    s.PlanRefused: then_do(  # noqa: SLD801
         Verb.PLAN_CHECK, s.PlanRefused, s.Unreviewed
     ),  # noqa: SLD801
-    s.Unreviewed: then_do(
+    s.Unreviewed: then_do(  # noqa: SLD801
         Verb.REVIEW, s.RejectedAgain, s.ChecksPending, *REVIEWED
     ),  # noqa: SLD801
-    s.PlanEdited: then_do(
+    s.PlanEdited: then_do(  # noqa: SLD801
         Verb.REVIEW, s.RejectedAgain, s.ChecksPending, *REVIEWED
     ),  # noqa: SLD801
     s.PlanApproved: then_do(Verb.PUSH, *WORKED),

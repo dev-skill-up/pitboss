@@ -23,7 +23,9 @@ class Fake:
     """
 
     answers: Mapping[str, str] = dataclasses.field(default_factory=dict)
-    calls: list[Sequence[str]] = dataclasses.field(default_factory=list)
+    calls: list[Sequence[str]] = dataclasses.field(  # noqa: SLD801, SLD803
+        default_factory=list
+    )
 
     def __call__(self, args: Sequence[str]) -> str:
         """Answer one call.
@@ -56,6 +58,14 @@ def write(do: Verb, **kw: object) -> Sequence[Sequence[str]]:
 
 MERGE = ["api", "-X", "PUT", "repos/o/r/pulls/3/merge", "-f", "merge_method=merge"]
 COMMENT = ["api", "-X", "POST", "repos/o/r/issues/3/comments", "-f", "body=a\nb"]
+
+
+ANSWERS = {
+    "comments": world.comments("x"),
+    "check-runs": world.checks(),
+    "issues/7": '[{"body": "t"}]',
+    "pulls/3": world.pull(),
+}
 
 
 class TestHub(unittest.TestCase):
@@ -118,21 +128,13 @@ class TestHub(unittest.TestCase):
         """Push is not forced."""
         fake = Fake()
         hub.Git(_run=fake).write(actions.Write(do=Verb.PUSH, branch="br"))
-        assert_that(
+        assert_that(  # noqa: SLD801
             fake.calls, equal_to([["push", "origin", "HEAD:br"]])
         )  # noqa: SLD801
 
     def test_fetch(self) -> None:
         """Fetch."""
-        fake = Fake(
-            answers={
-                "pulls/3/files": world.files("a"),
-                "comments": world.comments("x"),
-                "check-runs": world.checks(),
-                "issues/7": '[{"body": "t"}]',
-                "pulls/3": world.pull(),
-            }
-        )
+        fake = Fake(answers={"pulls/3/files": world.files("a"), **ANSWERS})
         texts = hub.fetch(fake, "o/r", 3)
         assert_that(texts.files, equal_to(world.files("a")))
         assert_that(

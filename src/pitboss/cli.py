@@ -42,7 +42,7 @@ def read_open(
         Their states.
     """
     found = parse.open_numbers(
-        hub.get(run, f"repos/{repo}/pulls?state=open")
+        hub.get(run, f"repos/{repo}/pulls?state=open")  # noqa: SLD801
     )  # noqa: SLD801
     return (
         [found]

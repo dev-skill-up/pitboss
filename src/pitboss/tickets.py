@@ -3,8 +3,10 @@
 from collections.abc import Mapping, Sequence
 
 from . import states as s
-from .reading import Bad, Fields, joined, one, unparseable
+from .refusal import unparseable
+from .bad import Bad, Fields
 from .fields import one_of, text_of, text_or_empty, whole
+from .reading import joined, one
 
 STATES = {"open", "closed"}
 

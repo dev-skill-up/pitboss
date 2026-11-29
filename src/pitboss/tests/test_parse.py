@@ -3,9 +3,9 @@
 import json
 import unittest
 
-from hamcrest import assert_that, equal_to, has_length, instance_of, is_
+from hamcrest import assert_that, equal_to, has_length, instance_of
 
-from pitboss import digests, parse, reading, tickets
+from pitboss import digests, parse
 from pitboss import states as s
 
 from . import world
@@ -102,7 +102,7 @@ class TestHeld(unittest.TestCase):
             3,
         )
         assert_that(
-            world.why(found), equal_to((s.Source.ISSUE, "object"))
+            world.why(found), equal_to((s.Source.ISSUE, "object"))  # noqa: SLD801
         )  # noqa: SLD801
 
     def test_ruling_steps(self) -> None:
@@ -118,7 +118,9 @@ class TestGated(unittest.TestCase):
 
     def test_ruling_owner(self) -> None:
         """Ruling owner."""
-        found = world.state(thread=["Opus ruling\nRuling: escalate to the owner"])
+        found = world.state(  # noqa: SLD801
+            thread=["Opus ruling\nRuling: escalate to the owner"]
+        )  # noqa: SLD801
         assert isinstance(found, s.RulingOwner)
         assert_that(found.words, equal_to("escalate to the owner"))
 
@@ -140,7 +142,7 @@ class TestGated(unittest.TestCase):
 
     def test_check_red(self) -> None:
         """Check red."""
-        found = world.state(run=[("ci", "completed", "failure")])
+        found = world.state(run=[("ci", "completed", "failure")])  # noqa: SLD801
         assert isinstance(found, s.CheckRed)
         assert_that(found.failed, equal_to(["ci"]))
 
@@ -167,14 +169,14 @@ class TestGated(unittest.TestCase):
 
     def test_review_of_other_head(self) -> None:
         """Review of other head."""
-        found = world.state(
+        found = world.state(  # noqa: SLD801
             thread=[world.PLAN_OK, world.review(head="b" * 40)]
         )  # noqa: SLD801
         assert_that(found, instance_of(s.Unreviewed))  # noqa: SLD801
 
     def test_abbreviated_head(self) -> None:
         """Abbreviated head."""
-        found = world.state(
+        found = world.state(  # noqa: SLD801
             thread=[world.PLAN_OK, world.review(head="aaaaaaa")]
         )  # noqa: SLD801
         assert_that(found, instance_of(s.Mergeable))
@@ -185,7 +187,7 @@ class TestGraded(unittest.TestCase):
 
     def test_plan_edited(self) -> None:
         """Plan edited."""
-        found = world.state(
+        found = world.state(  # noqa: SLD801
             thread=[world.PLAN_OK, world.review(digest="0" * 16)]
         )  # noqa: SLD801
         assert isinstance(found, s.PlanEdited)
@@ -211,7 +213,7 @@ class TestGraded(unittest.TestCase):
 
     def test_rejected(self) -> None:
         """Rejected."""
-        found = world.state(
+        found = world.state(  # noqa: SLD801
             thread=[world.PLAN_OK, world.review(execution="changes needed")]
         )  # noqa: SLD801
         assert isinstance(found, s.Rejected)
@@ -240,7 +242,7 @@ class TestGraded(unittest.TestCase):
 
     def test_checks_pending(self) -> None:
         """Checks pending."""
-        found = world.state(run=[("ci", "in_progress", None)])
+        found = world.state(run=[("ci", "in_progress", None)])  # noqa: SLD801
         assert isinstance(found, s.ChecksPending)
         assert_that(found.pending, equal_to(["ci"]))
 

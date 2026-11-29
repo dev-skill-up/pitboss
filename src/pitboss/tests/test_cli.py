@@ -35,7 +35,9 @@ class Fake:
     """
 
     thread: Sequence[str] = (world.PLAN_OK, world.review())
-    calls: list[Sequence[str]] = dataclasses.field(default_factory=list)
+    calls: list[Sequence[str]] = dataclasses.field(  # noqa: SLD801, SLD803
+        default_factory=list
+    )
     broken: bool = False
 
     def __call__(self, args: Sequence[str]) -> str:
@@ -113,7 +115,7 @@ class TestCli(unittest.TestCase):
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             cli.main(["next", "o/r"], Fake(broken=True), Fake())
-        assert_that(
+        assert_that(  # noqa: SLD801
             out.getvalue(), contains_string("fix the parsing issue")
         )  # noqa: SLD801
         assert_that(out.getvalue(), contains_string("#0"))  # noqa: SLD801
@@ -138,7 +140,7 @@ class TestCli(unittest.TestCase):
         git = Fake()
         bad = world.review(execution="changes needed")
         run("act", "o/r", "3", call=Fake(thread=(world.PLAN_OK, bad)), git=git)
-        assert_that(
+        assert_that(  # noqa: SLD801
             git.calls, equal_to([["push", "origin", "HEAD:branch"]])
         )  # noqa: SLD801
 
@@ -191,7 +193,7 @@ class TestCli(unittest.TestCase):
 
     def test_number_of(self) -> None:
         """Number of."""
-        pr = s.Handle(
+        pr = s.Handle(  # noqa: SLD801
             number=4, head="h", branch="b", node="n", fixes=()
         )  # noqa: SLD801
         assert_that(cli.number_of(s.Mergeable(pr=pr)), equal_to(4))

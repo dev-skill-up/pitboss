@@ -25,7 +25,9 @@ class Spy:
         recorded: the writes, in order.
     """
 
-    recorded: list[actions.Write] = dataclasses.field(default_factory=list)
+    recorded: list[actions.Write] = dataclasses.field(  # noqa: SLD803
+        default_factory=list
+    )
 
     def write(self, w: actions.Write) -> None:  # noqa: SLD303
         """Record a write.

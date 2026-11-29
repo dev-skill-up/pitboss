@@ -5,7 +5,7 @@ import subprocess
 from collections.abc import Callable, Mapping, Sequence
 from typing import Protocol
 
-from . import actions, parse
+from . import actions, seen
 from .states import Action as Verb
 
 
@@ -74,7 +74,7 @@ def get(run: Runner, path: str) -> str:
     return run(["api", "--paginate", "--slurp", path])
 
 
-def fetch(run: Runner, repo: str, number: int) -> parse.Texts:
+def fetch(run: Runner, repo: str, number: int) -> seen.Texts:
     """Read one PR.
 
     Args:
@@ -87,11 +87,11 @@ def fetch(run: Runner, repo: str, number: int) -> parse.Texts:
     """
     root = f"repos/{repo}"
     pull = get(run, f"{root}/pulls/{number}")
-    head = parse.head_of(pull)
-    return parse.Texts(
+    head = seen.head_of(pull)
+    return seen.Texts(
         tickets=[
             (r, get(run, f"repos/{r.repo}/issues/{r.number}"))
-            for r in parse.refs_of(pull, repo)
+            for r in seen.refs_of(pull, repo)
         ],
         pull=pull,
         comments=get(run, f"{root}/issues/{number}/comments"),
