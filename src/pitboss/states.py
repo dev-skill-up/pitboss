@@ -6,8 +6,8 @@ from collections.abc import Sequence
 from .kinds import Action as Action  # noqa: F401
 from .kinds import Grade as Grade  # noqa: F401
 from .kinds import Ruling as Ruling  # noqa: F401
-from .handles import Handle as Handle, Job as Job, Ref as Ref
-from .handles import Queueable as Queueable, Queued as Queued
+from .handles import CrossRepo as CrossRepo, Handle as Handle, Job as Job
+from .handles import Queueable as Queueable, Queued as Queued, Ref as Ref
 from .kinds import Form as Form  # noqa: F401
 from .kinds import Source as Source  # noqa: F401
 from .kinds import Unparseable as Unparseable
@@ -369,6 +369,7 @@ PullState = (
     | NoSections
     | Conflict
     | Behind
+    | CrossRepo
     | CheckRed
     | Outdated
     | PlanUnchecked

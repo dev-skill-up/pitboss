@@ -6,7 +6,7 @@ from collections.abc import Sequence
 from .bad import Bad, Fields
 from .kinds import Source
 
-ENVELOPES = ("check_runs", "workflow_runs", "statuses")
+ENVELOPES = ("check_runs", "workflow_runs", "statuses", "tree")
 
 
 def decode(source: Source, text: str) -> object:

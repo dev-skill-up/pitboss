@@ -5,8 +5,10 @@ import re
 from collections.abc import Sequence, Set
 
 from . import states as s
+from .handles import Input, Reds
 from .digests import plan_digests, text_digest
-from .bad import Bad, Fields
+from .bad import Fields
+from .causes import causes_of, moved_jobs
 from .fields import one_of, text_of, text_or_empty, truth, whole
 from .reading import items, joined, object_of, one
 from .blocking import still_open
@@ -16,10 +18,10 @@ from .lights import (
     forms_of,
     gates_of,
     lights_of,
-    moved_jobs,
+    red_runs,
     refused_by,
 )
-from .pulls import queued_by, ready_of
+from .pulls import queued_by, ready_of, refs
 from .thread import Event, ReviewNote, thread
 
 MERGEABLE = {
@@ -33,7 +35,6 @@ MERGEABLE = {
     "unknown",
 }
 EXECUTION_SECTION = re.compile(r"^## Execution\b", re.M)
-CLOSES = re.compile(r"\b(?:fixes|closes|resolves) ([\w.-]+/[\w.-]+)?#(\d+)", re.I)
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
@@ -49,8 +50,7 @@ class Texts:
         rules: the rules of its base branch.
         blockers: each item it waits for, with that item's answer.
         tickets: the text of each ticket its body fixes.
-        inputs: for each failed check, the newest commits of a branch its workflow
-            checks out.
+        learned: each branch a failed check's workflow checks out, as read.
     """
 
     pull: str
@@ -61,7 +61,7 @@ class Texts:
     rules: str = "[]"
     blockers: Sequence[tuple[s.Ref, str]] = ()
     tickets: Sequence[tuple[s.Ref, str]] = ()
-    inputs: Sequence[tuple[str, str]] = ()
+    learned: Sequence[Input] = ()
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
@@ -75,20 +75,6 @@ class Gates:
 
     hold: bool = False
     pressure: bool = False
-
-
-def refs(body: str, repo: str) -> Sequence[s.Ref]:
-    """Read the tickets a body says it fixes.
-
-    Args:
-        body: the PR body.
-        repo: ``owner/name`` of the PR, for a bare ``#N``.
-
-    Returns:
-        Each ticket once, in the order of its address.
-    """
-    found = {(slug or repo, int(n)) for slug, n in CLOSES.findall(body)}
-    return [s.Ref(repo=r, number=n) for r, n in sorted(found)]  # noqa: SLD801
 
 
 def holder(labels: Set[str], gates: Gates) -> str:
@@ -133,7 +119,7 @@ class Flags:
         behind: whether its rules require it to be up to date with a base it is
             behind.
         gate: what the gate statuses of the head say, empty with none.
-        moved: the failed jobs that started before an input they read changed.
+        reds: why the failed checks failed, by what their workflows read.
     """
 
     draft: bool
@@ -145,7 +131,7 @@ class Flags:
     digests: Sequence[str]
     behind: bool
     gate: str
-    moved: Sequence[s.Job]
+    reds: Reds
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
@@ -280,6 +266,20 @@ def standing(pull: Fields, rules: str) -> tuple[bool, bool]:
     return answers.get(how, (False, False))
 
 
+def reds_of(texts: Texts) -> Reds:
+    """Say why the failed checks failed, by what their workflows read.
+
+    Args:
+        texts: what was read.
+
+    Returns:
+        The stale jobs and the failures another repository's file causes.
+    """
+    runs = red_runs(texts.checks)
+    jobs = moved_jobs(runs, texts.learned)
+    return Reds(jobs=jobs, causes=causes_of(runs, texts.learned, jobs))
+
+
 def flags_of(texts: Texts, pull: Fields, body: str, gates: Gates) -> Flags:
     """Read what a PR says about itself.
 
@@ -306,7 +306,7 @@ def flags_of(texts: Texts, pull: Fields, body: str, gates: Gates) -> Flags:
         digests=digests,
         behind=behind,
         gate=gates_of(texts.statuses),
-        moved=moved_jobs(texts.checks, texts.inputs),
+        reds=reds_of(texts),
     )
 
 
@@ -380,21 +380,3 @@ def look(texts: Texts, repo: str, gates: Gates) -> Seen:
         blocked=still_open(texts.blockers),
         ready=ready_of(handle, repo, texts.rules, pull),
     )
-
-
-def refs_of(text: str, repo: str) -> Sequence[s.Ref]:
-    """Read the tickets a PR answer says it fixes, for the caller to read them.
-
-    Args:
-        text: the answer.
-        repo: ``owner/name``.
-
-    Returns:
-        The tickets, none when the answer cannot be read (``pull`` then says why).
-    """
-    try:
-        return refs(
-            text_or_empty(s.Source.PULL, one(s.Source.PULL, text), "body"), repo
-        )
-    except Bad:
-        return []

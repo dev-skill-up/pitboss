@@ -178,8 +178,9 @@ def reds(r: Seen) -> tuple[Sequence[str], Sequence[str], Sequence[str]]:
         The names that failed, the names that are stale (a comment reruns them)
         and the names the lint refused.
     """
-    again = {j.name for j in r.flags.moved}
-    failed = [n for n, x in r.lights if x is Light.RED and n not in again]
+    again = {j.name for j in r.flags.reds.jobs}
+    crossed = {c.check for c in r.flags.reds.causes}
+    failed = [n for n, x in r.lights if x is Light.RED and n not in again | crossed]
     stale = [n for n, x in r.lights if x is Light.OUTDATED]
     return failed, stale, [n for n, x in r.lights if x is Light.REFUSED]
 
@@ -195,23 +196,29 @@ def gated(r: Seen) -> s.PullState | None:
     """
     missing = [n for n in ("Plan", "Execution") if n not in r.flags.sections]
     failed, stale, refused = reds(r)
-    states: list[s.PullState] = [
-        s.NoSections(pr=r.pr, missing=missing),
-        s.Conflict(pr=r.pr),
-        s.Behind(pr=r.pr, gate=r.flags.gate),
-        s.CheckRed(pr=r.pr, failed=failed),
-        s.Outdated(pr=r.pr, checks=stale, jobs=r.flags.moved),
-        refusal(r),
+    held: list[tuple[bool, s.PullState]] = [
+        (bool(missing), s.NoSections(pr=r.pr, missing=missing)),
+        (r.flags.conflict, s.Conflict(pr=r.pr)),
+        (r.flags.behind, s.Behind(pr=r.pr, gate=r.flags.gate)),
+        (bool(r.flags.reds.causes), s.CrossRepo(pr=r.pr, causes=r.flags.reds.causes)),
+        (bool(failed), s.CheckRed(pr=r.pr, failed=failed)),
+        (bool(stale or r.flags.reds.jobs), outdated(r, stale)),
+        (bool(refused), refusal(r)),
     ]
-    holds = [
-        bool(missing),
-        r.flags.conflict,
-        r.flags.behind,
-        bool(failed),
-        bool(stale or r.flags.moved),
-        bool(refused),
-    ]
-    return next((x for x, on in zip(states, holds, strict=True) if on), None)
+    return next((state for on, state in held if on), None)
+
+
+def outdated(r: Seen, stale: Sequence[str]) -> s.PullState:
+    """Name the state of failures that were before a change they read.
+
+    Args:
+        r: what was read.
+        stale: the statuses that failed before the newest finished check.
+
+    Returns:
+        ``Outdated``.
+    """
+    return s.Outdated(pr=r.pr, checks=stale, jobs=r.flags.reds.jobs)
 
 
 def refusal(r: Seen) -> s.PullState:

@@ -4,6 +4,7 @@ import json
 from collections.abc import Sequence
 
 from pitboss import digests, parse
+from pitboss.handles import Input
 from pitboss import states as s
 
 HEAD = "a" * 40
@@ -121,7 +122,7 @@ def texts(
         The texts.
     """
     extra = {k: str(over.pop(k)) for k in ("statuses", "checks", "rules") if k in over}
-    inputs = over.pop("inputs", ())
+    learned = over.pop("learned", ())
     return parse.Texts(
         pull=pull(**over),
         comments=comments(*thread),
@@ -129,7 +130,7 @@ def texts(
         files=files(*changed),
         statuses=extra.get("statuses", "[]"),
         rules=extra.get("rules", "[]"),
-        inputs=inputs,  # type: ignore[arg-type]
+        learned=learned,  # type: ignore[arg-type]
     )
 
 
@@ -156,3 +157,126 @@ def why(found: object) -> tuple[s.Source, str]:
     """
     assert isinstance(found, s.Unparseable)
     return found.source, found.field
+
+
+PWA_FILE = """name: canonical-files
+on: pull_request
+jobs:
+  check:
+    uses: bats-lang/repository-prototype/.github/workflows/canonical-files-check.yml@abc
+    with:
+      tools-ref: abc
+"""
+
+
+CHECK_FILE = """name: canonical-files-check
+jobs:
+  check:
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: bats-lang/repository-prototype
+          ref: main
+          path: main
+      - uses: actions/checkout@v4
+        with:
+          repository: bats-lang/repository-prototype
+          ref: ${{ inputs.tools-ref }}
+      - name: pinned
+        uses: actions/checkout@v4
+        with:
+          repository: 'o/pinned'
+          ref: 0123456789abcdef0123456789abcdef01234567
+      - uses: actions/checkout@v4
+        with:
+          repository: o/default
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          ref: ignored
+"""
+
+
+SELF = """jobs:
+  a:
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 'release'
+  b:
+    uses: ./.github/workflows/other.yml
+"""
+
+
+BEFORE = "2026-11-29T20:00:00Z"
+
+
+AFTER = "2026-11-29T20:16:00Z"
+
+
+URL = "https://github.com/o/r/actions/runs/77/job/88"
+
+
+PROTOTYPE = "bats-lang/repository-prototype"
+
+
+CHECK_PATH = ".github/workflows/canonical-files-check.yml"
+
+
+def commits(at: str) -> str:
+    """The commits answer of a branch whose newest commit was made at a time.
+
+    Args:
+        at: when.
+
+    Returns:
+        The slurped answer.
+    """
+    return json.dumps([{"commit": {"committer": {"date": at}}}])
+
+
+def failed(url: str | None = URL, started: str = "2026-11-29T20:10:00Z") -> str:
+    """One failed check run that started at a time.
+
+    Args:
+        url: its address, none for a run that has none.
+        started: when it started.
+
+    Returns:
+        The slurped answer.
+    """
+    row = {"id": 1, "name": "canonical-files", "status": "completed"}
+    row |= {"conclusion": "failure", "started_at": started}
+    return json.dumps(
+        [{"check_runs": [{**row, **({"details_url": url} if url else {})}]}]
+    )
+
+
+ALLOWLIST = "listed in tools/pin-audit/allowlist.txt line 15"
+
+
+NOTES = json.dumps(
+    [
+        [
+            {"message": "Process completed with exit code 1."},
+            {"message": f"bats: check.yml: not canonical: {ALLOWLIST}"},
+        ]
+    ]
+)
+
+
+def seen(check: str, said: str, there: str = "[]", own: str = "[]") -> Input:
+    """A branch a failed check read, as the edge reads it.
+
+    Args:
+        check: the failed check.
+        said: its commits.
+        there: its tree.
+        own: the tree of the PR's head.
+
+    Returns:
+        The input.
+    """
+    return Input(
+        check=check, repo=PROTOTYPE, commits=said, tree=there, own=own, notes=NOTES
+    )

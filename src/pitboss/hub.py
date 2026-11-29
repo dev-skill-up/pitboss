@@ -94,9 +94,13 @@ def get(run: Runner, path: str) -> str:
         path: the path under the API root.
 
     Returns:
-        What ``gh`` printed.
+        What ``gh`` printed, or what it said when it failed: the parser reads either,
+        and text that is no answer is an ``Unparseable`` that quotes it.
     """
-    return run(["api", "--paginate", "--slurp", path])
+    try:
+        return run(["api", "--paginate", "--slurp", path])
+    except actions.Failure as failure:
+        return failure.message
 
 
 def items(run: Runner, refs: Sequence[s.Ref]) -> Sequence[tuple[s.Ref, str]]:
@@ -156,11 +160,11 @@ def fetch(run: Runner, repo: str, number: int) -> seen.Texts:
     pull = get(run, f"{root}/pulls/{number}")
     head = pulls.head_of(pull)
     comments = get(run, f"{root}/issues/{number}/comments")
-    tickets = items(run, seen.refs_of(pull, repo))
+    tickets = items(run, pulls.refs_of(pull, repo))
     checks = on_head(run, root, head, "check-runs")
     return seen.Texts(
         tickets=tickets,
-        inputs=learn.inputs(lambda p: get(run, p), repo, checks),
+        learned=learn.inputs(lambda p: get(run, p), repo, head, checks),
         blockers=items(run, waiting.wanted(pull, comments, tickets, repo)),
         pull=pull,
         comments=comments,

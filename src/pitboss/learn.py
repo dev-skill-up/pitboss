@@ -9,9 +9,12 @@ import base64
 from collections.abc import Callable, Sequence
 
 from . import states as s
+from .handles import Input
 from . import workflows
-from .fields import text_of, text_or_empty
-from .lights import JOB, Light, check_light, named_by, newest_checks
+from .fields import text_of, text_or_empty, whole
+from .bad import Bad, Fields
+from .causes import JOB
+from .lights import red_runs
 from .reading import one
 
 Get = Callable[[str], str]
@@ -57,26 +60,90 @@ def floats(
     return found
 
 
-def inputs(get: Get, repo: str, checks: str) -> Sequence[tuple[str, str]]:
-    """Read the branches each failed run checked out.
+def inputs(get: Get, repo: str, head: str, checks: str) -> Sequence[Input]:
+    """Read the branches each failed check's workflow checks out.
+
+    A workflow that cannot be read says nothing of what its run read, so the check
+    is left as it is.
 
     Args:
         get: reads one REST path.
         repo: ``owner/name`` of the PR.
+        head: the PR's head sha.
         checks: the check runs of its head.
 
     Returns:
-        The name of a failed check and the newest commits of one branch it read.
+        Each branch, with what the parser needs of it.
     """
-    out: list[tuple[str, str]] = []
-    for row in newest_checks(checks):
-        found = JOB.search(text_or_empty(s.Source.CHECKS, row, "details_url"))
-        if found is None or check_light(row) is not Light.RED:
-            continue
-        run = one(s.Source.RUNS, get(f"repos/{repo}/actions/runs/{found.group(1)}"))
-        path = text_of(s.Source.RUNS, run, "path").split("@")[0]  # noqa: SLD801
-        where = (repo, path, text_of(s.Source.RUNS, run, "head_sha"))  # noqa: SLD801
-        name = named_by(s.Source.CHECKS, row, "name")
-        for r, ref in sorted(set(floats(get, repo, where, DEPTH))):
-            out.append((name, get(f"repos/{r}/commits/{ref}")))
-    return out
+    try:
+        runs = red_runs(checks)
+    except Bad:
+        return []
+    own = get(f"repos/{repo}/git/trees/{head}?recursive=1")
+    return [i for row in runs for i in read_branches(get, repo, own, row)]
+
+
+def read_branches(get: Get, repo: str, own: str, row: Fields) -> Sequence[Input]:
+    """Read the branches the workflow of one failed check checks out.
+
+    Args:
+        get: reads one REST path.
+        repo: ``owner/name`` of the PR.
+        own: the tree of the PR's head.
+        row: the failed check run.
+
+    Returns:
+        Each branch, none when the workflow cannot be read.
+    """
+    try:
+        found = floating_of(get, repo, row)
+    except (Bad, ValueError):
+        return []
+    notes = get(
+        f"repos/{repo}/check-runs/{whole(s.Source.CHECKS, row, 'id')}/annotations"
+    )
+    check = text_of(s.Source.CHECKS, row, "name")
+    return [read_input(get, (check, r, ref), own, notes) for r, ref in found]
+
+
+def read_input(get: Get, what: tuple[str, str, str], own: str, notes: str) -> Input:
+    """Read one branch a failed check's workflow checks out.
+
+    Args:
+        get: reads one REST path.
+        what: the check, the repository and the ref.
+        own: the tree of the PR's head.
+        notes: the annotations of the check.
+
+    Returns:
+        The input.
+    """
+    check, repo, ref = what
+    return Input(
+        check=check,
+        repo=repo,
+        commits=get(f"repos/{repo}/commits/{ref}"),
+        tree=get(f"repos/{repo}/git/trees/{ref}?recursive=1"),
+        own=own,
+        notes=notes,
+    )
+
+
+def floating_of(get: Get, repo: str, row: Fields) -> Sequence[tuple[str, str]]:
+    """Read the branches the workflow of a failed run checks out.
+
+    Args:
+        get: reads one REST path.
+        repo: ``owner/name`` of the PR.
+        row: the failed check run.
+
+    Returns:
+        The repository and the ref of each, none when the run is not a job of Actions.
+    """
+    found = JOB.search(text_or_empty(s.Source.CHECKS, row, "details_url"))
+    if found is None:
+        return []
+    run = one(s.Source.RUNS, get(f"repos/{repo}/actions/runs/{found.group(1)}"))
+    path = text_of(s.Source.RUNS, run, "path").split("@")[0]  # noqa: SLD801
+    where = (repo, path, text_of(s.Source.RUNS, run, "head_sha"))  # noqa: SLD801
+    return sorted(set(floats(get, repo, where, DEPTH)))
