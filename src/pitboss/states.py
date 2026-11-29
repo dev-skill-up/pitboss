@@ -1,9 +1,8 @@
 """The states: a closed, written-down set of algebraic types.
 
 Each state carries everything the brief of its action reads. Some fields are strings;
-nothing downstream parses them. The parser makes states, the machine reads their types,
-the actions and the briefs read their fields.
-"""
+nothing downstream parses them. The parser makes states, the machine reads their
+types, the actions and the briefs read their fields."""
 
 import dataclasses
 from collections.abc import Sequence
@@ -58,8 +57,7 @@ class Subject:
         body_digest: the digest of the whole body.
         plan_digest: the digest of the Plan section.
         tickets: each ticket the body fixes and the digest of its body.
-        forms: the forms of review comment the repository reads, in the order
-            they are written.
+        forms: the forms of review comment to write, in order.
     """
 
     body_digest: str
@@ -187,7 +185,7 @@ class ReviewRefused:  # noqa: SLD801
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
 class DraftReviewRefused:  # noqa: SLD801
-    """The lint refused the review of a draft: a fresh Plan review replaces it.
+    """The lint refused a draft's review: a fresh Plan review replaces it.
 
     Attributes:
         pr: the PR.
@@ -202,13 +200,15 @@ class DraftReviewRefused:  # noqa: SLD801
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
 class PlanUnchecked:  # noqa: SLD801
-    """No plan check is recorded.
+    """No plan check is recorded for the Plan as it is now.
 
     Attributes:
         pr: the PR.
+        subject: what a check records.
     """
 
     pr: Handle
+    subject: Subject
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
@@ -218,10 +218,12 @@ class PlanRefused:
     Attributes:
         pr: the PR.
         grounds: what the plan check says.
+        subject: what a check records.
     """
 
     pr: Handle
     grounds: str
+    subject: Subject
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
@@ -239,7 +241,7 @@ class Unreviewed:  # noqa: SLD801
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
 class Ungated:  # noqa: SLD801
-    """The queue approves the head and the repository's gate has no review of it.
+    """The queue approves the head; the gate has no approving review of it.
 
     Attributes:
         pr: the PR.

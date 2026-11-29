@@ -96,8 +96,8 @@ def review(
     return "\n".join([*lines, "", "because"])
 
 
-PLAN_OK = "Plan check\nPlan check: ok"
-PLAN_NO = "Plan check\nPlan check: refused\n\nthin"
+PLAN_OK = f"Plan check\nPlan check: ok\nPlan-digest: {PLAN}"
+PLAN_NO = f"Plan check\nPlan check: refused\nPlan-digest: {PLAN}\n\nthin"
 GREEN = (("ci", "completed", "success"),)
 
 

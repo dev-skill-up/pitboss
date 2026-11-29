@@ -5,7 +5,15 @@ import dataclasses
 from . import states as s
 from .lights import Light
 from .seen import Seen
-from .thread import Event, ReviewNote, gate_head, grounds, ruling_marks, ruling_words
+from .thread import (
+    Event,
+    ReviewNote,
+    checked_plan,
+    gate_head,
+    grounds,
+    ruling_marks,
+    ruling_words,
+)
 
 
 def ruled(r: Seen) -> s.PullState | None:
@@ -45,7 +53,7 @@ def steps_state(r: Seen, said: str) -> s.PullState:
         bool(body) and body != r.subject.body_digest,
     ]
     if any(moved):
-        return unreviewed(r)
+        return planned(r) or unreviewed(r)
     return s.RulingSteps(pr=r.pr, steps=said)
 
 
@@ -62,11 +70,13 @@ def planned(r: Seen) -> s.PullState | None:
         (e, t)
         for e, t in zip(r.events, r.texts, strict=True)  # noqa: SLD801
         if e in {Event.PLAN_OK, Event.PLAN_REFUSED}
+        and checked_plan(t) == r.subject.plan_digest
     ]
     if not marks:
-        return s.PlanUnchecked(pr=r.pr)
+        return s.PlanUnchecked(pr=r.pr, subject=r.subject)
     if marks[-1][0] is Event.PLAN_REFUSED:
-        return s.PlanRefused(pr=r.pr, grounds=grounds(marks[-1][1]))
+        said = grounds(marks[-1][1])
+        return s.PlanRefused(pr=r.pr, grounds=said, subject=r.subject)
     return None
 
 

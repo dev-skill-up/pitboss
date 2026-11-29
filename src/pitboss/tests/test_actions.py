@@ -78,8 +78,10 @@ class TestActions(unittest.TestCase):
     def test_plan_check(self) -> None:
         """Plan check."""
         ask = actions.Ask(verdict=s.Verdict.REFUSED)
-        _, wrote = ran(Verb.PLAN_CHECK, s.PlanUnchecked(pr=PR), ask)
-        assert_that(wrote[0].text, equal_to("Plan check\nPlan check: refused"))
+        _, wrote = ran(Verb.PLAN_CHECK, s.PlanUnchecked(pr=PR, subject=SUBJECT), ask)
+        assert_that(
+            wrote[0].text, equal_to("Plan check\nPlan check: refused\nPlan-digest: p1")
+        )
 
     def test_report(self) -> None:
         """Report."""

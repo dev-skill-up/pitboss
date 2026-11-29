@@ -250,6 +250,19 @@ def plan_check(text: str) -> Event:
     return {"ok": Event.PLAN_OK, "refused": Event.PLAN_REFUSED}[word.group(1)]
 
 
+def checked_plan(text: str) -> str:
+    """Read the digest of the Plan a plan check was made of.
+
+    Args:
+        text: the comment.
+
+    Returns:
+        The digest, empty when the check records none.
+    """
+    found = PLAN_DIGEST.search(text)
+    return found.group(1) if found else ""
+
+
 def gate_review(text: str) -> Event:
     """Read a review in the form of a gate.
 

@@ -4,13 +4,18 @@ import unittest
 
 from hamcrest import assert_that, equal_to, instance_of
 
-from pitboss import digests
+from pitboss import actions, digests
 from pitboss import states as s
+from pitboss.states import Action as Verb
 
 from . import world
+from .doubles import ran
 
 OLD_REVIEW = f"Verdict: changes needed. Reviewed head {world.HEAD}."
-OLD_PLAN_CHECK = "Plan check\nPlan check: refused, Done-when edit findings: 1"
+OLD_PLAN_CHECK = (
+    "Plan check\nPlan check: refused, Done-when edit findings: 1\n"
+    f"Plan-digest: {world.PLAN}"
+)
 
 
 BODY_NOW = digests.text_digest(world.BODY)
@@ -89,12 +94,45 @@ class TestOldForms(unittest.TestCase):
         found = world.state(thread=[ruling_at(world.HEAD, BODY_NOW)])
         assert_that(found, instance_of(s.RulingSteps))  # noqa: SLD801
 
-    def test_body_change_finishes_the_steps(self) -> None:
+    def test_body_change_finishes_the_steps(self) -> None:  # noqa: SLD801
         """A body that is not the ruling's means the steps were done."""
-        found = world.state(thread=[ruling_at(world.HEAD, "0" * 16)])
+        found = world.state(thread=[world.PLAN_OK, ruling_at(world.HEAD, "0" * 16)])
         assert_that(found, instance_of(s.Unreviewed))  # noqa: SLD801
 
     def test_head_change_finishes_the_steps(self) -> None:
         """A head that is not the ruling's means the steps were done."""
-        found = world.state(thread=[ruling_at("b" * 40, BODY_NOW)])
+        found = world.state(thread=[world.PLAN_OK, ruling_at("b" * 40, BODY_NOW)])
         assert_that(found, instance_of(s.Unreviewed))  # noqa: SLD801
+
+
+class TestPlanEdited(unittest.TestCase):
+    """A Plan whose digest has no plan check is checked before any review."""
+
+    def test_a_ruling_then_a_plan_edit_needs_a_plan_check(self) -> None:
+        """The steps edited the Plan: the old check is of the old digest."""
+        old = f"Plan check\nPlan check: ok\nPlan-digest: {'0' * 16}"
+        found = world.state(
+            thread=[old, world.review(), ruling_at(world.HEAD, "0" * 16)]
+        )
+        assert_that(found, instance_of(s.PlanUnchecked))  # noqa: SLD801
+
+    def test_the_new_plan_check_then_leaves_the_review(self) -> None:  # noqa: SLD801
+        """A check of the current digest, after the edit, is a plan to review."""
+        found = world.state(thread=[world.PLAN_OK, ruling_at(world.HEAD, "0" * 16)])
+        assert_that(found, instance_of(s.Unreviewed))  # noqa: SLD801
+
+    def test_an_old_refusal_does_not_hold_an_edited_plan(self) -> None:
+        """A refusal of an earlier Plan says nothing of this one."""
+        old = f"Plan check\nPlan check: refused\nPlan-digest: {'0' * 16}\n\nthin"
+        assert_that(
+            world.state(thread=[old]), instance_of(s.PlanUnchecked)
+        )  # noqa: SLD801
+
+    def test_the_written_check_covers_the_plan_it_checked(self) -> None:
+        """Round trip: the action's comment ends PlanUnchecked."""
+        first = world.state(thread=[])
+        assert isinstance(first, s.PlanUnchecked)
+        _, wrote = ran(Verb.PLAN_CHECK, first, actions.Ask(text="fine"))
+        assert_that(
+            world.state(thread=[wrote[0].text]), instance_of(s.Unreviewed)
+        )  # noqa: SLD801
