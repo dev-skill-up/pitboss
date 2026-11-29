@@ -1,10 +1,11 @@
 """Commands: ``next``, ``act`` (a PR), ``act-ticket`` and ``file-ticket``."""
 
 import argparse
+import pathlib
 import sys
 from collections.abc import Sequence
 
-from . import actions, blocking, briefs, hub, machine, parse, tickets
+from . import actions, blocking, briefs, expansion, hub, machine, parse, tickets
 from . import states as s
 
 GRADES = {"approved": s.Grade.APPROVED, "changes-needed": s.Grade.CHANGES_NEEDED}
@@ -134,7 +135,8 @@ def command_line() -> argparse.ArgumentParser:
     """
     top = argparse.ArgumentParser(prog="pitboss")
     sub = top.add_subparsers(dest="command", required=True)
-    for word in COMMANDS:
+    sub.add_parser("expand").add_argument("template")
+    for word in REPO_COMMANDS:
         one = sub.add_parser(word)
         one.add_argument("repo")
         one.add_argument("number", type=int, nargs="?", default=0)
@@ -203,6 +205,25 @@ def block_command(
     return 0
 
 
+def expand_command(
+    options: argparse.Namespace, call: hub.Runner, git: hub.Runner
+) -> int:
+    """Run the commands of a template and print it with each one's block.
+
+    Args:
+        options: the command line; ``template`` is a path.
+        call: unused.
+        git: runs ``git``, for the commit the commands ran at.
+
+    Returns:
+        The exit status.
+    """
+    text = pathlib.Path(options.template).read_text()
+    head = git(["rev-parse", "HEAD"]).strip()
+    print(expansion.expand(text, options.shell, head), end="")
+    return 0
+
+
 def act_command(options: argparse.Namespace, call: hub.Runner, git: hub.Runner) -> int:
     """Run the next action of a PR or a ticket.
 
@@ -262,19 +283,21 @@ def items_of(said: Sequence[str], repo: str) -> Sequence[s.Ref]:
     ]
 
 
-COMMANDS = {
+REPO_COMMANDS = {
     "next": next_command,
     "file-ticket": file_command,
     "block": block_command,
     "act": act_command,
     "act-ticket": act_command,
 }
+COMMANDS = {**REPO_COMMANDS, "expand": expand_command}
 
 
 def main(
     argv: Sequence[str] | None = None,
     call: hub.Runner = hub.call_gh,
     git: hub.Runner = hub.call_git,
+    shell: expansion.Shell = hub.call_shell,
 ) -> int:
     """Run a command.
 
@@ -282,11 +305,13 @@ def main(
         argv: the arguments, ``sys.argv`` by default.
         call: runs ``gh``.
         git: runs ``git``.
+        shell: runs a command line for ``expand``.
 
     Returns:
         The exit status.
     """
     options = command_line().parse_args(argv)
+    options.shell = shell
     return COMMANDS[options.command](options, call, git)
 
 

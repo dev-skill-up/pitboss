@@ -43,6 +43,25 @@ def call_program(program: str, args: Sequence[str]) -> str:
     return done.stdout
 
 
+def call_shell(command: str) -> str:
+    """Run a command line and return what it printed, whatever its status.
+
+    Args:
+        command: the command line, run by ``sh -c``.
+
+    Returns:
+        Standard output and standard error together.
+    """
+    done = subprocess.run(
+        ["sh", "-c", command],
+        check=False,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+    )
+    return done.stdout
+
+
 def call_gh(args: Sequence[str]) -> str:
     """Run ``gh``.
 
