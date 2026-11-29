@@ -1,0 +1,155 @@
+"""The state of a PR: the first rule that holds, over what was read."""
+
+from . import states as s
+from .seen import Light, Seen
+from .thread import Event, RULING, ReviewNote, grounds
+
+
+def ruled(r: Seen) -> s.PullState | None:
+    """Name the state when the newest event is a ruling.
+
+    Args:
+        r: what was read.
+
+    Returns:
+        The state, None when the newest event is not a ruling.
+    """
+    if not r.events:
+        return None
+    words = RULING.search(r.texts[-1])
+    said = words.group(1) if words else ""  # noqa: SLD801
+    kinds: dict[Event, s.PullState] = {
+        Event.RULING_STEPS: s.RulingSteps(pr=r.pr, steps=said),
+        Event.RULING_OWNER: s.RulingOwner(pr=r.pr, words=said),
+    }
+    return kinds.get(r.events[-1])
+
+
+def planned(r: Seen) -> s.PullState | None:
+    """Name the state when the plan check asks for something.
+
+    Args:
+        r: what was read.
+
+    Returns:
+        The state, None when the newest plan check passed.
+    """
+    marks = [
+        (e, t)
+        for e, t in zip(r.events, r.texts, strict=True)
+        if e in {Event.PLAN_OK, Event.PLAN_REFUSED}
+    ]
+    if not marks:
+        return s.PlanUnchecked(pr=r.pr)
+    if marks[-1][0] is Event.PLAN_REFUSED:
+        return s.PlanRefused(pr=r.pr, grounds=grounds(marks[-1][1]))
+    return None
+
+
+def graded(r: Seen, last: ReviewNote) -> s.PullState:
+    """Name the state from the newest review of the head.
+
+    Args:
+        r: what was read.
+        last: the newest review of the head.
+
+    Returns:
+        The state.
+    """
+    if "changes needed" in (last.plan, last.execution):
+        why = [
+            x.grounds for x in r.reviews if "changes needed" in (x.plan, x.execution)
+        ]
+        if len(why) >= 2:
+            return s.RejectedAgain(pr=r.pr, reasons=why)
+        return s.Rejected(pr=r.pr, reasons=why)
+    if last.execution != "approved":
+        if last.plan == "approved":
+            return s.PlanApproved(pr=r.pr, issues=[last.grounds])
+        return s.Unreviewed(pr=r.pr, subject=r.subject)  # noqa: SLD801
+    return approved(r)
+
+
+def approved(r: Seen) -> s.PullState:
+    """Name the state of an approved PR.
+
+    Args:
+        r: what was read.
+
+    Returns:
+        The state.
+    """
+    if r.flags.draft:
+        what: dict[bool, tuple[s.PullState, str]] = {
+            True: (s.DraftNeedsE2E(pr=r.pr), "dispatch"),
+            False: (s.DraftApproved(pr=r.pr), "undraft"),
+        }
+        draft, waiting = what[r.flags.e2e]
+        why = r.flags.held or (
+            "runner pressure" if r.flags.pressed and r.flags.e2e else ""
+        )
+        return held_or(r, waiting, why, draft)
+    pending = [n for n, x in r.lights if x is not Light.GREEN]
+    if pending or not r.lights:
+        return s.ChecksPending(pr=r.pr, pending=pending)
+    why = r.flags.held or ("runner pressure" if r.flags.pressed else "")
+    return held_or(r, "merge", why, s.Mergeable(pr=r.pr))
+
+
+def held_or(r: Seen, waiting: str, why: str, free: s.PullState) -> s.PullState:
+    """Name a write as held when something holds it.
+
+    Args:
+        r: what was read.
+        waiting: the action that waits.
+        why: what holds it, empty with nothing.
+        free: the state when nothing holds it.
+
+    Returns:
+        ``Held`` or the state as it is.
+    """
+    return s.Held(pr=r.pr, waiting=waiting, why=why) if why else free
+
+
+def gated(r: Seen) -> s.PullState | None:
+    """Name the state when the PR is not ready to be checked or reviewed.
+
+    Args:
+        r: what was read.
+
+    Returns:
+        The state, None when nothing stands in the way.
+    """
+    missing = [n for n in ("Plan", "Execution") if n not in r.flags.sections]
+    failed = [n for n, x in r.lights if x is Light.RED]
+    states: list[s.PullState] = [
+        s.NoSections(pr=r.pr, missing=missing),
+        s.Conflict(pr=r.pr),
+        s.CheckRed(pr=r.pr, failed=failed),
+    ]
+    holds = [bool(missing), r.flags.conflict, bool(failed)]
+    return next((x for x, on in zip(states, holds, strict=True) if on), None)
+
+
+def named(r: Seen) -> s.PullState:
+    """Name the state of a PR.
+
+    Args:
+        r: what was read.
+
+    Returns:
+        The one state, the first rule that holds.
+    """
+    mine = [
+        x
+        for x in r.reviews
+        if r.pr.head.startswith(x.sha) or x.sha.startswith(r.pr.head)
+    ]
+    first = ruled(r) or gated(r) or planned(r)
+    if first is not None:
+        return first
+    if not mine:
+        return s.Unreviewed(pr=r.pr, subject=r.subject)  # noqa: SLD801
+    if mine[-1].digest and mine[-1].digest not in r.flags.digests:
+        return s.PlanEdited(pr=r.pr, subject=r.subject, pinned=mine[-1].digest)
+    return graded(r, mine[-1])

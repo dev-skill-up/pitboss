@@ -1,179 +1,149 @@
-"""Builders and fakes the tests share."""
+"""Builders of the text GitHub gives, for the tests."""
 
-import dataclasses
 import json
-from collections.abc import Mapping, MutableSequence, Sequence
+from collections.abc import Sequence
 
-from .. import actions
-from .. import jsonish as j
-from .. import parse
+from pitboss import digests, parse
+from pitboss import states as s
 
-SHA = "a" * 40
-TRUSTED = frozenset({"MEMBER"})
-LABELS = frozenset({"hold", "e2e"})
-BODY = "Fixes #3\n\n## Plan\n1. x\n\n## Execution\ndone\n"
-DIGEST = parse.digests_of(BODY)[0]
-HEAD = f"Independent review (a separate reviewer agent) of head {SHA}"
-APPROVED = f"{HEAD}: approved\nPlan: approved\nVerdict: approved\nPlan-digest: {DIGEST}"
-REJECTED = f"{HEAD}: changes needed\nVerdict: changes needed"
-PLAN_ONLY = f"{HEAD}: approved\nPlan: approved"
-BARE = f"{HEAD}: approved"
-CHECKED = "Plan check\nPlan check: ok"
-REFUSED = "Plan check\nPlan check: refused"
-STEPS_RULING = "Opus ruling\nRuling: do these steps"
-ESCALATES = "Opus ruling\nRuling: escalate to the owner"
-UNREADABLE = "Opus ruling\nno ruling line"
-READY = [CHECKED, APPROVED]
+HEAD = "a" * 40
+BODY = "## Plan\nDo it\n## Execution\nDone\nFixes #7\n"
+PLAN = digests.plan_digests(BODY)[0]
 
 
-def comment(text: str, who: str = "MEMBER") -> j.JsonObject:
-    """Build an issue comment.
+def pull(**over: object) -> str:
+    """A PR answer.
 
     Args:
-        text: its body.
-        who: its author association.
+        **over: fields to replace.
+
+    Returns:
+        The slurped text.
+    """
+    data: dict[str, object] = {
+        "number": 3,
+        "node_id": "NODE",
+        "draft": False,
+        "mergeable_state": "clean",
+        "body": BODY,
+        "labels": [],
+        "head": {"sha": HEAD, "ref": "branch"},
+    }
+    return json.dumps([{**data, **over}])
+
+
+def comments(*bodies: str, who: str = "OWNER") -> str:
+    """Comments of one author association.
+
+    Args:
+        *bodies: the comment texts.
+        who: the association.
+
+    Returns:
+        The slurped text.
+    """
+    return json.dumps([[{"author_association": who, "body": b} for b in bodies]])
+
+
+def checks(*each: tuple[str, str, str | None]) -> str:
+    """Check runs.
+
+    Args:
+        *each: name, status, conclusion.
+
+    Returns:
+        The slurped text.
+    """
+    runs = [{"name": n, "status": s, "conclusion": c} for n, s, c in each]
+    return json.dumps([{"check_runs": runs}])
+
+
+def files(*names: str) -> str:
+    """Changed files.
+
+    Args:
+        *names: the paths.
+
+    Returns:
+        The slurped text.
+    """
+    return json.dumps([[{"filename": n} for n in names]])
+
+
+def review(
+    plan: str | None = "approved",
+    execution: str | None = "approved",
+    head: str = HEAD,
+    digest: str = PLAN,
+) -> str:
+    """A review comment.
+
+    Args:
+        plan: the Plan grade, None for no line.
+        execution: the Execution grade, None for no line.
+        head: the head it names.
+        digest: the Plan digest it records.
 
     Returns:
         The comment.
     """
-    return {"body": text, "author_association": who}
+    lines = [f"Independent review (x) of head {head}: approved"]
+    lines += [f"Plan: {plan}"] if plan else []
+    lines += [f"Verdict: {execution}"] if execution else []
+    lines += [f"Plan-digest: {digest}"] if digest else []
+    return "\n".join([*lines, "", "because"])
 
 
-def pull_data(tags: str, body: str) -> j.JsonObject:
-    """Build the JSON of a PR.
-
-    Args:
-        tags: words: ``draft``, ``dirty`` and the labels.
-        body: its body.
-
-    Returns:
-        The PR as GitHub gives it.
-    """
-    words = tags.split()
-    return {
-        "number": 7,
-        "node_id": "N",
-        "head": {"sha": SHA, "ref": "b"},
-        "draft": "draft" in words,
-        "mergeable_state": "dirty" if "dirty" in words else "clean",
-        "labels": [{"name": n} for n in words if n in LABELS],
-        "body": BODY if "bare" not in words else "Fixes #3",
-    }
+PLAN_OK = "Plan check\nPlan check: ok"
+PLAN_NO = "Plan check\nPlan check: refused\n\nthin"
+GREEN = (("ci", "completed", "success"),)
 
 
-def pull(
-    tags: str = "",
-    runs: Sequence[str] = ("success",),
-    comments: Sequence[str] = (),
-    files: Sequence[str] = (),
-) -> parse.Pull:
-    """Build a parsed PR.
+def texts(
+    thread: Sequence[str] = (PLAN_OK, review()),
+    run: Sequence[tuple[str, str, str | None]] = GREEN,
+    changed: Sequence[str] = ("src/a.py",),
+    **over: object,
+) -> parse.Texts:
+    """The answers for one PR.
 
     Args:
-        tags: words: ``draft``, ``dirty``, ``bare`` (no sections), the labels.
-        runs: the conclusions of its check runs.
-        comments: the bodies of its trusted comments, oldest first.
-        files: the paths it changes.
+        thread: its trusted comments.
+        run: its check runs.
+        changed: its files.
+        **over: fields of the PR to replace.
 
     Returns:
-        The PR.
+        The texts.
     """
-    done: list[j.JsonObject] = [
-        {"status": "in_progress" if c == "pending" else "completed", "conclusion": c}
-        for c in runs
-    ]
-    thread = parse.thread_of([comment(c) for c in comments], TRUSTED)
-    paths = [*files, *[x for x in tags.split() if "/" in x]]
-    return parse.pull_from(pull_data(tags, BODY), done, thread, paths)
+    return parse.Texts(
+        pull=pull(**over),
+        comments=comments(*thread),
+        checks=checks(*run),
+        files=files(*changed),
+    )
 
 
-@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
-class Fake:
-    """Records the writes of ``actions.Hub``."""
-
-    _log: MutableSequence[tuple[str, int]] = dataclasses.field(default_factory=list)
-
-    def seen(self) -> Sequence[tuple[str, int]]:
-        """The writes so far.
-
-        Returns:
-            Each verb and PR.
-        """
-        return list(self._log)
-
-    def write(self, ask: actions.Ask, number: int) -> None:
-        """Record a write.
-
-        Args:
-            ask: the verb.
-            number: the PR.
-        """
-        self._log.append((ask.verb, number))
-
-
-PAGES: Mapping[str, j.JsonValue] = {
-    "pulls?state=open": [[{"number": 7}]],
-    "issues?state=open": [
-        [
-            {"number": 3, "state": "open", "labels": [], "body": ""},
-            {"number": 7, "state": "open", "labels": [], "pull_request": {}},
-        ]
-    ],
-    "pulls/8": [pull_data("bare", BODY)],
-    "issues/10/comments": [[comment(CHECKED)]],
-    "issues/4": [{"number": 4, "state": "open", "labels": [], "body": ""}],
-    "check-runs": [{"check_runs": [{"status": "completed", "conclusion": "success"}]}],
-    "issues/7/comments": [[comment(c) for c in READY]],
-    "pulls/7/files": [[{"filename": "x.py"}]],
-    "actions/runs?head_sha="
-    + SHA: [
-        {
-            "workflow_runs": [
-                {"id": 5, "conclusion": "failure"},
-                {"id": 6, "conclusion": "success"},
-            ]
-        }
-    ],
-}
-
-
-def page(path: str) -> j.JsonValue:
-    """Answer a read.
+def state(**kw: object) -> s.PullState | s.Unparseable:
+    """Parse a PR made by the world builder.
 
     Args:
-        path: the REST path.
+        **kw: what ``world.texts`` takes.
 
     Returns:
-        The pages.
+        The state.
     """
-    for tail, answer in PAGES.items():
-        if path.endswith(tail) or tail in path:
-            return answer
-    return [pull_data("", BODY)]
+    return parse.pull(texts(**kw), "o/r", 3)  # type: ignore[arg-type]
 
 
-@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
-class Runner:
-    """A fake ``gh``: answers reads from ``PAGES``, records every call."""
+def why(found: object) -> tuple[s.Source, str]:
+    """Say what an Unparseable names.
 
-    _log: MutableSequence[Sequence[str]] = dataclasses.field(default_factory=list)
+    Args:
+        found: an Unparseable.
 
-    def seen(self) -> Sequence[Sequence[str]]:
-        """The calls so far.
-
-        Returns:
-            Each call's arguments.
-        """
-        return list(self._log)
-
-    def __call__(self, args: Sequence[str]) -> str:
-        """Answer one ``gh`` call.
-
-        Args:
-            args: the arguments after ``gh``.
-
-        Returns:
-            What ``gh`` would print.
-        """
-        self._log.append(list(args))
-        return json.dumps(page(args[-1])) if "--slurp" in args else ""
+    Returns:
+        Its source and field.
+    """
+    assert isinstance(found, s.Unparseable)
+    return found.source, found.field

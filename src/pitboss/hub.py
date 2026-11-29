@@ -1,22 +1,22 @@
-"""The edge: GitHub over ``gh api`` (REST, every list paginated). The only I/O."""
+"""The edge: GitHub over ``gh api`` and git. The only I/O."""
 
 import dataclasses
 import subprocess
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from typing import Protocol
 
-from . import actions
-from . import jsonish as j
+from . import actions, seen
+from .states import Action as Verb
 
 
 class Runner(Protocol):
-    """Runs ``gh``."""
+    """Runs a program."""
 
     def __call__(self, args: Sequence[str]) -> str:
-        """Run ``gh`` with arguments.
+        """Run with arguments.
 
         Args:
-            args: the arguments after ``gh``.
+            args: the arguments after the program.
 
         Returns:
             Standard output.
@@ -38,7 +38,7 @@ def call_program(program: str, args: Sequence[str]) -> str:
 
 
 def call_gh(args: Sequence[str]) -> str:
-    """Run ``gh`` and return what it printed.
+    """Run ``gh``.
 
     Args:
         args: the arguments after ``gh``.
@@ -50,7 +50,7 @@ def call_gh(args: Sequence[str]) -> str:
 
 
 def call_git(args: Sequence[str]) -> str:
-    """Run ``git`` and return what it printed.
+    """Run ``git``.
 
     Args:
         args: the arguments after ``git``.
@@ -61,40 +61,63 @@ def call_git(args: Sequence[str]) -> str:
     return call_program("git", args)
 
 
-def get(run: Runner, path: str) -> j.JsonValue:
-    """Read one REST path, every page.
+def get(run: Runner, path: str) -> str:
+    """Read one REST path, every page, as text.
 
     Args:
         run: runs ``gh``.
         path: the path under the API root.
 
     Returns:
-        The decoded JSON, the pages of a list joined.
+        What ``gh`` printed.
     """
-    pages = j.decode(run(["api", "--paginate", "--slurp", path]))
-    first = j.obj(pages[0] if isinstance(pages, list) and pages else None)
-    if isinstance(pages, list) and pages and isinstance(pages[0], list):
-        return [item for page in pages if isinstance(page, list) for item in page]
-    if "check_runs" in first and isinstance(pages, list):
-        return [r for page in pages for r in j.rows(j.obj(page).get("check_runs"))]
-    return first
+    return run(["api", "--paginate", "--slurp", path])
 
 
-ROUTES: Mapping[str, tuple[str, str, Sequence[str]]] = {
-    "merge": ("PUT", "pulls/{n}/merge", ("merge_method=merge",)),
-    "close": ("PATCH", "pulls/{n}", ("state=closed",)),
-    "update-branch": ("PUT", "pulls/{n}/update-branch", ()),
-    "comment": ("POST", "issues/{n}/comments", ("body={text}",)),
-    "label": ("POST", "issues/{n}/labels", ("labels[]={text}",)),
-    "review": ("POST", "issues/{n}/comments", ("body={text}",)),
-    "plan-check": ("POST", "issues/{n}/comments", ("body={text}",)),
-    "ruling": ("POST", "issues/{n}/comments", ("body={text}",)),
-    "pr-create": (
+def fetch(run: Runner, repo: str, number: int) -> seen.Texts:
+    """Read one PR.
+
+    Args:
+        run: runs ``gh``.
+        repo: ``owner/name``.
+        number: the PR.
+
+    Returns:
+        The text of each answer; the checks are of the PR's head.
+    """
+    root = f"repos/{repo}"
+    pull = get(run, f"{root}/pulls/{number}")
+    head = seen.head_of(pull)
+    return seen.Texts(
+        tickets=[
+            (r, get(run, f"repos/{r.repo}/issues/{r.number}"))
+            for r in seen.refs_of(pull, repo)
+        ],
+        pull=pull,
+        comments=get(run, f"{root}/issues/{number}/comments"),
+        checks=get(run, f"{root}/commits/{head}/check-runs") if head else "[]",
+        files=get(run, f"{root}/pulls/{number}/files"),
+    )
+
+
+Route = tuple[str, str, Sequence[str]]
+ROUTES: Mapping[Verb, Route] = {
+    Verb.MERGE: ("PUT", "pulls/{n}/merge", ("merge_method=merge",)),
+    Verb.UPDATE_BRANCH: ("PUT", "pulls/{n}/update-branch", ()),
+    Verb.REVIEW: ("POST", "issues/{n}/comments", ("body={text}",)),
+    Verb.PLAN_CHECK: ("POST", "issues/{n}/comments", ("body={text}",)),
+    Verb.RULING: ("POST", "issues/{n}/comments", ("body={text}",)),
+    Verb.PR_CREATE: (
         "POST",
         "pulls",
-        ("head={text}", "base=main", "title={text}", "draft=true"),
+        ("head={branch}", "base=main", "title={text}", "draft=true"),
     ),
-    "file-ticket": ("POST", "issues", ("title={text}",)),
+    Verb.FILE_TICKET: ("POST", "issues", ("title={text}",)),
+    Verb.DISPATCH: (
+        "POST",
+        "actions/workflows/check.yml/dispatches",
+        ("ref={branch}",),
+    ),
 }
 READY = (
     "mutation($id:ID!){markPullRequestReadyForReview"
@@ -102,119 +125,65 @@ READY = (
 )
 
 
-def pull_field(call: Runner, repo: str, number: int, *path: str) -> str:
-    """Read one string of a PR, by its path of keys.
-
-    Args:
-        call: runs ``gh``.
-        repo: ``owner/name``.
-        number: the PR.
-        *path: the keys, outermost first.
-
-    Returns:
-        The string, empty when missing.
-    """
-    value = get(call, f"repos/{repo}/pulls/{number}")
-    for key in path:
-        value = j.obj(value).get(key)
-    return j.text(value)
-
-
-def send(call: Runner, repo: str, route: tuple[str, str, Sequence[str]]) -> None:
+def send(run: Runner, repo: str, route: Route, w: actions.Write) -> None:
     """Write one REST call.
 
     Args:
-        call: runs ``gh``.
+        run: runs ``gh``.
         repo: ``owner/name``.
         route: the method, the path under the repository and the ``key=value`` fields.
+        w: the write that fills the route.
     """
     method, path, fields = route
-    base = ["api", "-X", method, f"repos/{repo}/{path}"]
-    call([*base, *[x for f in fields for x in ("-f", f)]])
+    base = ["api", "-X", method, f"repos/{repo}/{path.format(n=w.number)}"]
+    filled = [f.format(text=w.text, branch=w.branch) for f in fields]
+    run([*base, *[x for f in filled for x in ("-f", f)]])
 
 
-def undraft(call: Runner, repo: str, ask: actions.Ask, number: int) -> None:
+def routed(run: Runner, repo: str, w: actions.Write) -> None:
+    """Write an action that is one REST call.
+
+    Args:
+        run: runs ``gh``.
+        repo: ``owner/name``.
+        w: the write.
+
+    """
+    send(run, repo, ROUTES[w.do], w)
+
+
+def undraft(run: Runner, repo: str, w: actions.Write) -> None:
     """Mark a PR ready.
 
     Args:
-        call: runs ``gh``.
+        run: runs ``gh``.
         repo: ``owner/name``.
-        ask: the verb.
-        number: the PR.
+        w: the write.
+
     """
-    node = pull_field(call, repo, number, "node_id")
-    call(["api", "graphql", "-f", f"id={node}", "-f", f"query={READY}"])
+    run(["api", "graphql", "-f", f"id={w.node}", "-f", f"query={READY}"])
 
 
-def rerun(call: Runner, repo: str, ask: actions.Ask, number: int) -> None:
-    """Run the failed jobs of the PR's head again.
-
-    Args:
-        call: runs ``gh``.
-        repo: ``owner/name``.
-        ask: the verb.
-        number: the PR.
-    """
-    head = pull_field(call, repo, number, "head", "sha")
-    found = j.obj(get(call, f"repos/{repo}/actions/runs?head_sha={head}"))
-    for each in j.rows(found.get("workflow_runs")):
-        if each.get("conclusion") == "failure":
-            ident = j.count(each.get("id"))
-            send(call, repo, ("POST", f"actions/runs/{ident}/rerun-failed-jobs", ()))
-
-
-def dispatch(call: Runner, repo: str, ask: actions.Ask, number: int) -> None:
-    """Start ``check.yml`` on the PR's branch.
-
-    Args:
-        call: runs ``gh``.
-        repo: ``owner/name``.
-        ask: the verb.
-        number: the PR.
-    """
-    ref = pull_field(call, repo, number, "head", "ref")
-    send(
-        call, repo, ("POST", "actions/workflows/check.yml/dispatches", (f"ref={ref}",))
-    )
-
-
-def routed(call: Runner, repo: str, ask: actions.Ask, number: int) -> None:
-    """Write a verb that is one REST call.
-
-    Args:
-        call: runs ``gh``.
-        repo: ``owner/name``.
-        ask: the verb and its text.
-        number: the PR.
-    """
-    method, path, fields = ROUTES[ask.verb]
-    path = path.format(n=number)
-    send(call, repo, (method, path, [f.format(text=ask.text) for f in fields]))
-
-
-ACTS = {
-    "undraft": undraft,
-    "rerun": rerun,
-    "dispatch": dispatch,
-    **{verb: routed for verb in ROUTES},
+WRITERS: Mapping[Verb, Callable[[Runner, str, actions.Write], None]] = {
+    **{do: routed for do in ROUTES},
+    Verb.UNDRAFT: undraft,
 }
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
 class Github:
-    """The writes of ``actions.Hub`` for one repository."""
+    """The ``gh`` writes of one repository."""
 
     _repo: str
     _run: Runner = call_gh
 
-    def write(self, ask: actions.Ask, number: int) -> None:
-        """Write one verb on one PR.
+    def write(self, w: actions.Write) -> None:
+        """Write one action.
 
         Args:
-            ask: the verb and its text.
-            number: the PR.
+            w: the write.
         """
-        ACTS[ask.verb](self._run, self._repo, ask, number)
+        WRITERS[w.do](self._run, self._repo, w)
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
@@ -223,11 +192,10 @@ class Git:
 
     _run: Runner = call_git
 
-    def write(self, ask: actions.Ask, number: int) -> None:
-        """Push the head to the branch named in the ask.
+    def write(self, w: actions.Write) -> None:
+        """Push the head to the branch.
 
         Args:
-            ask: the verb ``push`` and the branch name.
-            number: the PR.
+            w: the write.
         """
-        self._run(["push", "origin", f"HEAD:{ask.text}"])
+        self._run(["push", "origin", f"HEAD:{w.branch}"])
