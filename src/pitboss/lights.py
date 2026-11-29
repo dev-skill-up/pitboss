@@ -17,6 +17,7 @@ STATUS_LIGHTS = {
 }
 GREEN = {"success", "neutral", "skipped"}
 PENDING = {"queued", "in_progress", "waiting", "pending", "requested"}
+E2E_PREFIX = "e2e ("
 RERUN_BY_COMMENT = {"guidelines-lint"}
 RED = {
     "failure",
@@ -152,11 +153,16 @@ def lights_of(checks: str, statuses: str) -> Sequence[tuple[str, Light]]:
     Returns:
         Each check's name and what it says.
     """
-    runs = newest(s.Source.CHECKS, joined(s.Source.CHECKS, checks), "name")
+    runs = newest(  # noqa: SLD801
+        s.Source.CHECKS, joined(s.Source.CHECKS, checks), "name"
+    )  # noqa: SLD801
     states = newest(s.Source.STATUSES, joined(s.Source.STATUSES, statuses), "context")
     last = finished(runs)
     return [
-        *[(named_by(s.Source.CHECKS, c, "name"), check_light(c)) for c in runs],
+        *[
+            (named_by(s.Source.CHECKS, c, "name"), check_light(c))  # noqa: SLD801
+            for c in runs  # noqa: SLD801
+        ],  # noqa: SLD801
         *[
             (named_by(s.Source.STATUSES, c, "context"), status_state(c, last))
             for c in states
@@ -176,3 +182,22 @@ def named_by(source: s.Source, row: Fields, field: str) -> str:
         The name.
     """
     return text_of(source, row, field)
+
+
+def e2e_succeeded(checks: str) -> bool:
+    """Say whether an e2e group succeeded at the head, whenever it ran.
+
+    Args:
+        checks: the check runs of the head.
+
+    Returns:
+        Whether the newest run of some ``e2e (<group>)`` ended in success.
+    """
+    runs = newest(  # noqa: SLD801
+        s.Source.CHECKS, joined(s.Source.CHECKS, checks), "name"
+    )  # noqa: SLD801
+    return any(
+        named_by(s.Source.CHECKS, c, "name").startswith(E2E_PREFIX)  # noqa: SLD801
+        and text_or_empty(s.Source.CHECKS, c, "conclusion") == "success"  # noqa: SLD801
+        for c in runs
+    )

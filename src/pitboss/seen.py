@@ -10,7 +10,7 @@ from .bad import Bad, Fields
 from .fields import one_of, text_of, text_or_empty, truth, whole
 from .reading import items, joined, object_of, one
 from .blocking import still_open
-from .lights import Light, lights_of
+from .lights import Light, e2e_succeeded, lights_of
 from .thread import Event, ReviewNote, thread
 
 MERGEABLE = {
@@ -112,7 +112,8 @@ class Flags:
         conflict: whether it conflicts.
         held: what holds its writes, empty with nothing.
         pressed: whether the runner pressure withholds its writes but the undraft.
-        e2e: whether it changes e2e files and has no e2e label.
+        e2e: whether it changes e2e files, has no e2e label and no e2e run of the
+            head succeeded.
         sections: the names of the sections the body has.
         digests: the Plan digests a review may record.
     """
@@ -236,7 +237,9 @@ def flags_of(texts: Texts, pull: Fields, body: str, gates: Gates) -> Flags:
         conflict=one_of(s.Source.PULL, "mergeable_state", state, MERGEABLE) == "dirty",
         held=holder(labels, gates),
         pressed=gates.pressure,
-        e2e=any(f.startswith("e2e/") for f in files) and "e2e" not in labels,
+        e2e=any(f.startswith("e2e/") for f in files)
+        and "e2e" not in labels
+        and not e2e_succeeded(texts.checks),
         sections=sections,
         digests=digests,
     )
