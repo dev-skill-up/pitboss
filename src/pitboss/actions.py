@@ -298,7 +298,7 @@ def plan_check(state: s.PlanUnchecked | s.PlanRefused, ask: Ask, hub: Hub) -> Ou
     Returns:
         ``Done``.
     """
-    text = composed.plan_check_text(ask)
+    text = composed.plan_check_text(ask, state)
     return written(hub, Write(do=Verb.PLAN_CHECK, number=state.pr.number, text=text))
 
 

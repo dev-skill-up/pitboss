@@ -166,7 +166,10 @@ class TestCli(unittest.TestCase):
         call = Fake(thread=())
         run("act", "o/r", "3", "--verdict", "refused", call=call)
         assert_that(  # noqa: SLD801
-            call.calls[-1][-1], equal_to("body=Plan check\nPlan check: refused")
+            call.calls[-1][-1],
+            equal_to(
+                f"body=Plan check\nPlan check: refused\nPlan-digest: {world.PLAN}"
+            ),
         )
 
     def test_act_ticket(self) -> None:

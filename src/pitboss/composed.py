@@ -157,16 +157,24 @@ def each_form(ask: asks.Ask, state: Reviewable) -> Sequence[str]:
     return [WRITERS[f](ask, state) for f in state.subject.forms]
 
 
-def plan_check_text(ask: asks.Ask) -> str:
+def plan_check_text(ask: asks.Ask, state: s.PlanUnchecked | s.PlanRefused) -> str:
     """Compose a plan check comment in the form the queue reads.
 
     Args:
         ask: what the check says.
+        state: the PR and the Plan the check is of.
 
     Returns:
-        The comment.
+        The comment, which records the digest of the Plan it checked.
     """
-    return f"Plan check\nPlan check: {VERDICT_TEXT[ask.verdict]}\n\n{ask.text}".rstrip()
+    lines = [
+        "Plan check",
+        f"Plan check: {VERDICT_TEXT[ask.verdict]}",
+        f"Plan-digest: {state.subject.plan_digest}",
+        "",
+        ask.text,
+    ]
+    return "\n".join(lines).rstrip()
 
 
 def ruling_text(ask: asks.Ask, state: s.RejectedAgain) -> str:
