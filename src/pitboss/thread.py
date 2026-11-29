@@ -64,6 +64,7 @@ class Event(enum.Enum):
         REVIEW: a review.
         RULING_STEPS: a ruling that gives steps.
         RULING_OWNER: a ruling that escalates.
+        STEPS_DONE: the worker says the steps of the ruling are done.
         PLAN_OK: a plan check that passed.
         PLAN_REFUSED: a plan check that refused.
         GATE_APPROVED: a review in the form of a gate, approving.
@@ -73,6 +74,7 @@ class Event(enum.Enum):
     REVIEW = enum.auto()
     RULING_STEPS = enum.auto()
     RULING_OWNER = enum.auto()
+    STEPS_DONE = enum.auto()
     PLAN_OK = enum.auto()
     PLAN_REFUSED = enum.auto()
     GATE_APPROVED = enum.auto()
@@ -230,6 +232,18 @@ def ruling(text: str) -> Event:
     raise Bad(Source.COMMENTS, "Ruling", words)  # noqa: SLD801
 
 
+def steps_done(text: str) -> Event:
+    """Read the comment that says the steps of a ruling are done.
+
+    Args:
+        text: the comment.
+
+    Returns:
+        ``STEPS_DONE``.
+    """
+    return Event.STEPS_DONE
+
+
 def plan_check(text: str) -> Event:
     """Read a plan check.
 
@@ -335,6 +349,7 @@ FORMS = {
     "Independent review": None,
     "Verdict:": None,
     "Opus ruling": ruling,
+    "Ruling steps done": steps_done,
     "Plan check": plan_check,
     "## Adversarial review": gate_review,
 }

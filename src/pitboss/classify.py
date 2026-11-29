@@ -55,7 +55,7 @@ def steps_state(r: Seen, said: str) -> s.PullState:
     ]
     if any(moved):
         return planned(r) or unreviewed(r)
-    return s.RulingSteps(pr=r.pr, steps=said)
+    return s.RulingSteps(pr=r.pr, steps=said, body=r.subject.body_digest)
 
 
 def planned(r: Seen) -> s.PullState | None:

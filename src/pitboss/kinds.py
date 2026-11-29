@@ -48,6 +48,7 @@ class Action(enum.Enum):
         REVIEW_PLAN: post a review of the Plan of a draft.
         PLAN_CHECK: post a plan check.
         RULING: post a ruling.
+        STEPS_DONE: post that the steps of a ruling are done.
         PR_CREATE: open a draft PR for a ticket.
         FILE_TICKET: file a ticket.
         RERUN: comment, which starts the checks that listen for comments.
@@ -66,6 +67,7 @@ class Action(enum.Enum):
     REVIEW_PLAN = enum.auto()
     PLAN_CHECK = enum.auto()
     RULING = enum.auto()
+    STEPS_DONE = enum.auto()
     PR_CREATE = enum.auto()
     FILE_TICKET = enum.auto()
     RERUN = enum.auto()

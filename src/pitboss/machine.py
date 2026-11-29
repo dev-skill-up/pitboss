@@ -54,7 +54,7 @@ RULES: Mapping[type, Rule] = {
         Verb.REVIEW, s.RejectedAgain, s.ChecksPending, *REVIEWED
     ),
     s.Ungated: then_do(Verb.REVIEW, s.ChecksPending, s.Mergeable, s.Queueable, s.Held),
-    s.RulingSteps: then_do(Verb.PUSH, *WORKED),
+    s.RulingSteps: then_do(Verb.STEPS_DONE, *WORKED),
     s.RulingOwner: then_do(Verb.REPORT, s.RulingOwner),
     s.NoSections: then_do(Verb.PUSH, s.NoSections, *WORKED),
     s.Conflict: then_do(Verb.UPDATE_BRANCH, *WORKED),

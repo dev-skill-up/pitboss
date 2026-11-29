@@ -67,10 +67,12 @@ class RulingSteps:
     Attributes:
         pr: the PR.
         steps: the words of the ruling.
+        body: the digest of the PR body, which the steps-done comment records.
     """
 
     pr: Handle
     steps: str
+    body: str
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)

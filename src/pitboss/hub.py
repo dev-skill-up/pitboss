@@ -178,6 +178,7 @@ ROUTES: Mapping[Verb, Route] = {
     Verb.UNDRAFT: ("POST", "pulls/{n}/ccr/ready_for_review", ()),
     Verb.REVIEW: ("POST", "issues/{n}/comments", ("body={text}",)),
     Verb.REVIEW_PLAN: ("POST", "issues/{n}/comments", ("body={text}",)),
+    Verb.STEPS_DONE: ("POST", "issues/{n}/comments", ("body={text}",)),
     Verb.RERUN: ("POST", "issues/{n}/comments", ("body={text}",)),
     Verb.RERUN_JOB: ("POST", "actions/jobs/{job}/rerun", ()),
     Verb.BLOCK: ("POST", "issues/{n}/comments", ("body={text}",)),

@@ -14,7 +14,7 @@ def brief_pull(state: s.PullState) -> str:
     """
     match state:
         case s.RulingSteps(pr=pr, steps=steps):
-            return f"PR #{pr.number}: do the steps of the ruling: {steps}"
+            return f"PR #{pr.number}: do the steps of the ruling, then say so: {steps}"
         case s.RulingOwner(pr=pr, words=words):
             return f"PR #{pr.number}: the ruling goes to the owner: {words}"
         case s.NoSections(pr=pr, missing=missing):

@@ -144,7 +144,7 @@ def dispatch(state: s.DraftNeedsE2E, ask: Ask, hub: Hub) -> Outcome:
 
 
 def push(
-    state: s.RulingSteps | s.NoSections | s.CheckRed | s.Rejected,
+    state: s.NoSections | s.CheckRed | s.Rejected,
     ask: Ask,
     hub: Hub,
 ) -> Outcome:
@@ -284,6 +284,21 @@ def plan_check(state: s.PlanUnchecked | s.PlanRefused, ask: Ask, hub: Hub) -> Ou
     return written(hub, Write(do=Verb.PLAN_CHECK, number=state.pr.number, text=text))
 
 
+def steps_done(state: s.RulingSteps, ask: Ask, hub: Hub) -> Outcome:
+    """Say that the steps of the newest ruling are done.
+
+    Args:
+        state: the PR and the ruling's steps.
+        ask: unused.
+        hub: the edge that writes.
+
+    Returns:
+        ``Done``.
+    """
+    text = composed.steps_done_text(state)
+    return written(hub, Write(do=Verb.STEPS_DONE, number=state.pr.number, text=text))
+
+
 def ruling(state: s.RejectedAgain, ask: Ask, hub: Hub) -> Outcome:
     """Post the ruling.
 
@@ -355,6 +370,7 @@ DO: Mapping[Verb, Act] = {
     Verb.RERUN: rerun,
     Verb.PLAN_CHECK: plan_check,
     Verb.RULING: ruling,
+    Verb.STEPS_DONE: steps_done,
     Verb.PR_CREATE: pr_create,
     Verb.REPORT: report,
 }

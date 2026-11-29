@@ -14,7 +14,7 @@ SUBJECT = s.Subject(body_digest="b", plan_digest="p", tickets=())
 BAD = s.Unparseable(number=3, source=s.Source.PULL, field="draft", value="'x'")
 
 CASES: Sequence[tuple[s.State, str]] = [
-    (s.RulingSteps(pr=PR, steps="do it"), "do it"),
+    (s.RulingSteps(pr=PR, steps="do it", body="b"), "do it"),
     (s.RulingOwner(pr=PR, words="escalate"), "escalate"),
     (s.NoSections(pr=PR, missing=["Plan"]), "Plan"),
     (s.Conflict(pr=PR), "br"),
