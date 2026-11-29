@@ -10,8 +10,16 @@ from .bad import Bad, Fields
 from .fields import one_of, text_of, text_or_empty, truth, whole
 from .reading import items, joined, object_of, one
 from .blocking import still_open
-from .lights import Light, e2e_succeeded, forms_of, lights_of, refused_by
-from .pulls import ready_of
+from .lights import (
+    Light,
+    e2e_succeeded,
+    forms_of,
+    gates_of,
+    lights_of,
+    moved_jobs,
+    refused_by,
+)
+from .pulls import queued_by, ready_of
 from .thread import Event, ReviewNote, thread
 
 MERGEABLE = {
@@ -41,6 +49,8 @@ class Texts:
         rules: the rules of its base branch.
         blockers: each item it waits for, with that item's answer.
         tickets: the text of each ticket its body fixes.
+        inputs: for each failed check, the newest commits of a branch its workflow
+            checks out.
     """
 
     pull: str
@@ -51,6 +61,7 @@ class Texts:
     rules: str = "[]"
     blockers: Sequence[tuple[s.Ref, str]] = ()
     tickets: Sequence[tuple[s.Ref, str]] = ()
+    inputs: Sequence[tuple[str, str]] = ()
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
@@ -119,6 +130,10 @@ class Flags:
             head succeeded.
         sections: the names of the sections the body has.
         digests: the Plan digests a review may record.
+        behind: whether its rules require it to be up to date with a base it is
+            behind.
+        gate: what the gate statuses of the head say, empty with none.
+        moved: the failed jobs that started before an input they read changed.
     """
 
     draft: bool
@@ -128,6 +143,9 @@ class Flags:
     e2e: bool
     sections: Set[str]
     digests: Sequence[str]
+    behind: bool
+    gate: str
+    moved: Sequence[s.Job]
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
@@ -158,7 +176,7 @@ class Seen:
     flags: Flags
     refusal: str
     blocked: Sequence[s.Ref]
-    ready: s.Mergeable | s.Queueable
+    ready: s.Ready
 
 
 def handle_of(pull: Fields, body: str, repo: str) -> s.Handle:
@@ -224,6 +242,44 @@ def files_of(text: str) -> Sequence[str]:
     ]
 
 
+def needs_e2e(files: Sequence[str], labels: Set[str], checks: str) -> bool:
+    """Say whether a PR changes e2e files with no e2e label and no e2e run to show.
+
+    Args:
+        files: the files it changes.
+        labels: its labels.
+        checks: the check runs of its head.
+
+    Returns:
+        Whether an e2e run is wanted.
+    """
+    changes = any(f.startswith("e2e/") for f in files)
+    return changes and "e2e" not in labels and not e2e_succeeded(checks)
+
+
+def standing(pull: Fields, rules: str) -> tuple[bool, bool]:
+    """Say whether a PR conflicts with its base, or is behind it where that matters.
+
+    A merge queue brings a branch up to date itself, so a PR under one is not
+    behind.
+
+    Args:
+        pull: the PR.
+        rules: the rules of its base branch.
+
+    Returns:
+        Whether it conflicts, and whether it is behind.
+    """
+    how = one_of(
+        s.Source.PULL,
+        "mergeable_state",
+        text_of(s.Source.PULL, pull, "mergeable_state"),  # noqa: SLD801
+        MERGEABLE,
+    )
+    answers = {"dirty": (True, False), "behind": (False, not queued_by(rules))}
+    return answers.get(how, (False, False))
+
+
 def flags_of(texts: Texts, pull: Fields, body: str, gates: Gates) -> Flags:
     """Read what a PR says about itself.
 
@@ -238,19 +294,19 @@ def flags_of(texts: Texts, pull: Fields, body: str, gates: Gates) -> Flags:
     """
     labels = labels_of(pull)
     files = files_of(texts.files)
-    state = text_of(s.Source.PULL, pull, "mergeable_state")
+    conflict, behind = standing(pull, texts.rules)
     digests = plan_digests(body)
-    sections = sections_of(body, digests)
     return Flags(
         draft=truth(s.Source.PULL, pull, "draft"),  # noqa: SLD801
-        conflict=one_of(s.Source.PULL, "mergeable_state", state, MERGEABLE) == "dirty",
+        conflict=conflict,
         held=holder(labels, gates),
         pressed=gates.pressure,
-        e2e=any(f.startswith("e2e/") for f in files)
-        and "e2e" not in labels
-        and not e2e_succeeded(texts.checks),
-        sections=sections,
+        e2e=needs_e2e(files, labels, texts.checks),
+        sections=sections_of(body, digests),
         digests=digests,
+        behind=behind,
+        gate=gates_of(texts.statuses),
+        moved=moved_jobs(texts.checks, texts.inputs),
     )
 
 
@@ -322,7 +378,7 @@ def look(texts: Texts, repo: str, gates: Gates) -> Seen:
         flags=flags_of(texts, pull, body, gates),
         refusal=refused_by(texts.statuses),
         blocked=still_open(texts.blockers),
-        ready=ready_of(handle, repo, texts.rules),
+        ready=ready_of(handle, repo, texts.rules, pull),
     )
 
 

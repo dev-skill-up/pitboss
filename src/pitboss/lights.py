@@ -2,13 +2,14 @@
 
 import datetime
 import enum
+import re
 from collections.abc import Mapping, Sequence
 
 from . import states as s
 from .bad import Fields
 from .fields import moment, one_of, text_of, text_or_empty, whole
 from .kinds import Form
-from .reading import joined
+from .reading import joined, object_of
 
 STATUS_LIGHTS = {
     "success": "GREEN",
@@ -268,6 +269,24 @@ def lights_of(checks: str, statuses: str) -> Sequence[tuple[str, Light]]:
     ]
 
 
+def gates_of(statuses: str) -> str:
+    """Say what the gate statuses of a head say.
+
+    Args:
+        statuses: the commit statuses.
+
+    Returns:
+        Each gate's context, state and description, empty when it has none.
+    """
+    src = s.Source.STATUSES
+    return "; ".join(
+        f"{named_by(src, c, 'context')} {text_of(src, c, 'state')}"
+        f": {text_or_empty(src, c, 'description')}"
+        for c in newest_statuses(statuses)
+        if named_by(src, c, "context") in GATES  # noqa: SLD801
+    )
+
+
 def named_by(source: s.Source, row: Fields, field: str) -> str:
     """Read the name of a check run or a status.
 
@@ -296,3 +315,58 @@ def e2e_succeeded(checks: str) -> bool:
         and text_or_empty(s.Source.CHECKS, c, "conclusion") == "success"  # noqa: SLD801
         for c in newest_checks(checks)
     )
+
+
+JOB = re.compile(r"/actions/runs/(\d+)/job/(\d+)")
+EPOCH = datetime.datetime.min.replace(tzinfo=datetime.UTC)
+
+
+def changed_at(answer: str) -> datetime.datetime:
+    """Read when the newest commit of an answer was made.
+
+    Args:
+        answer: the commits of a branch, or one commit.
+
+    Returns:
+        The newest committer date.
+    """
+    dates = [
+        moment(
+            s.Source.COMMITS,
+            object_of(
+                s.Source.COMMITS,
+                "committer",
+                object_of(s.Source.COMMITS, "commit", c.get("commit")).get("committer"),
+            ),
+            "date",
+        )
+        for c in joined(s.Source.COMMITS, answer)
+    ]
+    return max(dates, default=EPOCH)
+
+
+def moved_jobs(checks: str, inputs: Sequence[tuple[str, str]]) -> Sequence[s.Job]:
+    """Name the failed jobs that started before an input they read changed.
+
+    Args:
+        checks: the check runs of the head.
+        inputs: the name of a check and the newest commits of an input it reads.
+
+    Returns:
+        Each such job, with its number from the run's address; a run with no job
+        address cannot be run again by itself and is not one.
+    """
+    moved: dict[str, datetime.datetime] = {}
+    for name, answer in inputs:
+        moved[name] = max(moved.get(name, EPOCH), changed_at(answer))
+    out: list[s.Job] = []
+    for row in newest_checks(checks):
+        name = named_by(s.Source.CHECKS, row, "name")
+        found = JOB.search(text_or_empty(s.Source.CHECKS, row, "details_url"))
+        if (
+            found
+            and check_light(row) is Light.RED
+            and moment(s.Source.CHECKS, row, "started_at") < moved.get(name, EPOCH)
+        ):
+            out.append(s.Job(name=name, id=int(found.group(2))))
+    return out

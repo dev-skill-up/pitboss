@@ -1,7 +1,7 @@
 """What the parser reads of a PR answer before the rest of it is asked for."""
 
 from . import states as s
-from .bad import Bad
+from .bad import Bad, Fields
 from .fields import text_of
 from .reading import joined, object_of, one
 
@@ -50,17 +50,21 @@ def queued_by(rules: str) -> bool:
     return "merge_queue" in found
 
 
-def ready_of(pr: s.Handle, repo: str, rules: str) -> s.Mergeable | s.Queueable:
+def ready_of(pr: s.Handle, repo: str, rules: str, pull: Fields) -> s.Ready:
     """Name the state of an approved, green PR by what its base branch requires.
 
     Args:
         pr: the PR.
         repo: ``owner/name``.
         rules: the rules of the base branch, every page.
+        pull: the PR.
 
     Returns:
-        ``Queueable`` when a rule is the merge queue, else ``Mergeable``.
+        ``Queued`` when the PR has auto-merge enabled, ``Queueable`` when a rule is
+        the merge queue, else ``Mergeable``.
     """
+    if pull.get("auto_merge") is not None:
+        return s.Queued(pr=pr)
     if queued_by(rules):
         return s.Queueable(pr=pr, repo=repo)
     return s.Mergeable(pr=pr)

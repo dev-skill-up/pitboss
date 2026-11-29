@@ -1,6 +1,7 @@
 """The state of a PR: the first rule that holds, over what was read."""
 
 import dataclasses
+from collections.abc import Sequence
 
 from . import states as s
 from .lights import Light
@@ -54,7 +55,7 @@ def steps_state(r: Seen, said: str) -> s.PullState:
     ]
     if any(moved):
         return planned(r) or unreviewed(r)
-    return s.RulingSteps(pr=r.pr, steps=said)
+    return s.RulingSteps(pr=r.pr, steps=said, body=r.subject.body_digest)
 
 
 def planned(r: Seen) -> s.PullState | None:
@@ -164,6 +165,25 @@ def held_or(r: Seen, waiting: str, why: str, free: s.PullState) -> s.PullState:
     return s.Held(pr=r.pr, waiting=waiting, why=why) if why else free
 
 
+def reds(r: Seen) -> tuple[Sequence[str], Sequence[str], Sequence[str]]:
+    """Name the checks that failed for good, the stale ones and the refused ones.
+
+    A job that started before an input it reads changed is run again by itself, so
+    it is not a failure to fix.
+
+    Args:
+        r: what was read.
+
+    Returns:
+        The names that failed, the names that are stale (a comment reruns them)
+        and the names the lint refused.
+    """
+    again = {j.name for j in r.flags.moved}
+    failed = [n for n, x in r.lights if x is Light.RED and n not in again]
+    stale = [n for n, x in r.lights if x is Light.OUTDATED]
+    return failed, stale, [n for n, x in r.lights if x is Light.REFUSED]
+
+
 def gated(r: Seen) -> s.PullState | None:
     """Name the state when the PR is not ready to be checked or reviewed.
 
@@ -174,21 +194,21 @@ def gated(r: Seen) -> s.PullState | None:
         The state, None when nothing stands in the way.
     """
     missing = [n for n in ("Plan", "Execution") if n not in r.flags.sections]
-    failed = [n for n, x in r.lights if x is Light.RED]
-    stale = [n for n, x in r.lights if x is Light.OUTDATED]
-    refused = [n for n, x in r.lights if x is Light.REFUSED]
+    failed, stale, refused = reds(r)
     states: list[s.PullState] = [
         s.NoSections(pr=r.pr, missing=missing),
         s.Conflict(pr=r.pr),
+        s.Behind(pr=r.pr, gate=r.flags.gate),
         s.CheckRed(pr=r.pr, failed=failed),
-        s.Outdated(pr=r.pr, checks=stale),
+        s.Outdated(pr=r.pr, checks=stale, jobs=r.flags.moved),
         refusal(r),
     ]
     holds = [
         bool(missing),
         r.flags.conflict,
+        r.flags.behind,
         bool(failed),
-        bool(stale),
+        bool(stale or r.flags.moved),
         bool(refused),
     ]
     return next((x for x, on in zip(states, holds, strict=True) if on), None)

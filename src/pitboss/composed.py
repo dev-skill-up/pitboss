@@ -198,6 +198,25 @@ def ruling_text(ask: asks.Ask, state: s.RejectedAgain) -> str:
     )
 
 
+def steps_done_text(state: s.RulingSteps) -> str:
+    """Compose the comment the parser reads as the end of the newest ruling.
+
+    Args:
+        state: the PR and the ruling's steps.
+
+    Returns:
+        The comment.
+    """
+    return "\n".join(
+        [
+            f"Ruling steps done at head {state.pr.head}.",
+            f"Body: {state.body}",
+            "",
+            state.steps,
+        ]
+    )
+
+
 def rerun_text(state: s.Outdated) -> str:
     """Compose the comment that runs the checks that listen for comments again.
 

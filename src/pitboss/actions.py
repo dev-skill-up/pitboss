@@ -30,6 +30,7 @@ class Write:
         text: the comment or title.
         branch: the PR's branch.
         head: the PR's head sha.
+        job: the job of a workflow run.
     """
 
     do: Verb
@@ -37,6 +38,7 @@ class Write:
     text: str = ""
     branch: str = ""
     head: str = ""
+    job: int = 0
 
 
 class Hub(Protocol):
@@ -113,7 +115,7 @@ def undraft(state: s.DraftApproved, ask: Ask, hub: Hub) -> Outcome:
     return written(hub, Write(do=Verb.UNDRAFT, number=state.pr.number))
 
 
-def update_branch(state: s.Conflict, ask: Ask, hub: Hub) -> Outcome:
+def update_branch(state: s.Conflict | s.Behind, ask: Ask, hub: Hub) -> Outcome:
     """Merge the base into the PR's branch.
 
     Args:
@@ -142,7 +144,7 @@ def dispatch(state: s.DraftNeedsE2E, ask: Ask, hub: Hub) -> Outcome:
 
 
 def push(
-    state: s.RulingSteps | s.NoSections | s.CheckRed | s.Rejected,
+    state: s.NoSections | s.CheckRed | s.Rejected,
     ask: Ask,
     hub: Hub,
 ) -> Outcome:
@@ -234,7 +236,19 @@ def rerun(state: s.Outdated, ask: Ask, hub: Hub) -> Outcome:
         ``Done``.
     """
     text = composed.rerun_text(state)
-    return written(hub, Write(do=Verb.RERUN, number=state.pr.number, text=text))
+    writes_: list[Write] = [
+        *(
+            [Write(do=Verb.RERUN, number=state.pr.number, text=text)]
+            if state.checks
+            else []
+        ),
+        *[
+            Write(do=Verb.RERUN_JOB, number=state.pr.number, job=j.id)
+            for j in state.jobs
+        ],
+    ]
+    outcomes = [written(hub, w) for w in writes_]
+    return next((o for o in outcomes if not isinstance(o, Done)), outcomes[-1])
 
 
 def block(number: int, ask: Ask, hub: Hub) -> Outcome:
@@ -268,6 +282,21 @@ def plan_check(state: s.PlanUnchecked | s.PlanRefused, ask: Ask, hub: Hub) -> Ou
     """
     text = composed.plan_check_text(ask, state)
     return written(hub, Write(do=Verb.PLAN_CHECK, number=state.pr.number, text=text))
+
+
+def steps_done(state: s.RulingSteps, ask: Ask, hub: Hub) -> Outcome:
+    """Say that the steps of the newest ruling are done.
+
+    Args:
+        state: the PR and the ruling's steps.
+        ask: unused.
+        hub: the edge that writes.
+
+    Returns:
+        ``Done``.
+    """
+    text = composed.steps_done_text(state)
+    return written(hub, Write(do=Verb.STEPS_DONE, number=state.pr.number, text=text))
 
 
 def ruling(state: s.RejectedAgain, ask: Ask, hub: Hub) -> Outcome:
@@ -341,6 +370,7 @@ DO: Mapping[Verb, Act] = {
     Verb.RERUN: rerun,
     Verb.PLAN_CHECK: plan_check,
     Verb.RULING: ruling,
+    Verb.STEPS_DONE: steps_done,
     Verb.PR_CREATE: pr_create,
     Verb.REPORT: report,
 }

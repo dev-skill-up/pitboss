@@ -2,7 +2,7 @@
 
 import unittest
 
-from hamcrest import assert_that, equal_to, instance_of
+from hamcrest import assert_that, contains_string, equal_to, instance_of
 
 from pitboss import actions, composed, machine, waiting
 from pitboss import states as s
@@ -50,6 +50,26 @@ class TestRoundTrip(unittest.TestCase):
             actions.Ask(text="go"),
         )
         assert_that(world.state(thread=[text]), instance_of(s.RulingSteps))
+
+    def test_old_ruling_then_steps_done_is_planned_again(self) -> None:
+        """A ruling that names no head or body ends when the steps are said done."""
+        old = "Opus ruling\nRuling: do these steps\nSteps: fix it"
+        found = world.state(thread=[old])
+        assert isinstance(found, s.RulingSteps)
+        assert_that(machine.next_rule(found).do, equal_to(Verb.STEPS_DONE))
+        done = written(Verb.STEPS_DONE, found, actions.Ask())
+        assert_that(world.state(thread=[old, done]), instance_of(s.PlanUnchecked))
+
+    def test_new_ruling_then_steps_done_is_planned_again(self) -> None:
+        """The same for a ruling that names the head and the body."""
+        pr = world.state().pr  # type: ignore[union-attr]
+        rejected = s.RejectedAgain(pr=pr, reasons=[], subject=subject())  # noqa: SLD801
+        text = written(Verb.RULING, rejected, actions.Ask(text="go"))
+        found = world.state(thread=[text])
+        assert isinstance(found, s.RulingSteps)
+        done = written(Verb.STEPS_DONE, found, actions.Ask())
+        assert_that(done, contains_string(f"head {pr.head}"))
+        assert_that(world.state(thread=[text, done]), instance_of(s.PlanUnchecked))
 
     def test_ruling_escalated(self) -> None:
         """A ruling that escalates is read as an escalation."""

@@ -54,10 +54,11 @@ RULES: Mapping[type, Rule] = {
         Verb.REVIEW, s.RejectedAgain, s.ChecksPending, *REVIEWED
     ),
     s.Ungated: then_do(Verb.REVIEW, s.ChecksPending, s.Mergeable, s.Queueable, s.Held),
-    s.RulingSteps: then_do(Verb.PUSH, *WORKED),
+    s.RulingSteps: then_do(Verb.STEPS_DONE, *WORKED),
     s.RulingOwner: then_do(Verb.REPORT, s.RulingOwner),
     s.NoSections: then_do(Verb.PUSH, s.NoSections, *WORKED),
     s.Conflict: then_do(Verb.UPDATE_BRANCH, *WORKED),
+    s.Behind: then_do(Verb.UPDATE_BRANCH, *WORKED),
     s.CheckRed: then_do(Verb.PUSH, *WORKED),
     s.Outdated: then_do(Verb.RERUN, s.Outdated, *WORKED),
     s.PlanUnchecked: then_do(  # noqa: SLD801
@@ -80,7 +81,8 @@ RULES: Mapping[type, Rule] = {
         Verb.REPORT, s.ChecksPending, s.CheckRed, s.Mergeable, s.Queueable
     ),
     s.Mergeable: then_do(Verb.MERGE),
-    s.Queueable: then_do(Verb.ENQUEUE),
+    s.Queueable: then_do(Verb.ENQUEUE, s.Queued),
+    s.Queued: then_do(Verb.REPORT, s.Queued),
     s.Held: then_do(Verb.REPORT, s.Held),
     s.TicketClosed: then_do(Verb.REPORT, s.TicketClosed),
     s.TicketNeedsPr: then_do(Verb.PR_CREATE, s.TicketHasPr),

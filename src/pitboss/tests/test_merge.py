@@ -4,9 +4,9 @@ import dataclasses
 import json
 import unittest
 
-from hamcrest import assert_that, equal_to, instance_of
+from hamcrest import assert_that, contains_string, equal_to, instance_of
 
-from pitboss import actions, hub, machine
+from pitboss import actions, briefs, hub, machine
 from pitboss import states as s
 from pitboss.states import Action as Verb
 
@@ -39,7 +39,16 @@ class TestMergeHow(unittest.TestCase):
     def test_queue_rule(self) -> None:
         """A merge queue rule on the base makes the state a queue merge."""
         found = world.state(rules=QUEUE)
-        assert_that(found, instance_of(s.Queueable))
+        assert_that(found, instance_of(s.Queueable))  # noqa: SLD801
+
+    def test_auto_merge_enabled_is_queued(self) -> None:
+        """Auto-merge on the PR means the queue has it: wait."""
+        found = world.state(rules=QUEUE, auto_merge={"merge_method": "MERGE"})
+        assert isinstance(found, s.Queued)
+        assert_that(machine.next_rule(found).do, equal_to(Verb.REPORT))  # noqa: SLD801
+        assert_that(  # noqa: SLD801
+            briefs.brief(found), contains_string("wait for the queue")
+        )  # noqa: SLD801
 
     def test_no_queue_rule(self) -> None:
         """Without one, the merge is direct."""

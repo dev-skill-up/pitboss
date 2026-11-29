@@ -270,7 +270,9 @@ class TestLists(unittest.TestCase):
 
     def test_ticket_without_number(self) -> None:
         """Ticket without number."""
-        found = tickets.ticket_states(json.dumps([[{"state": "open"}]]), "o/r", [])
+        found = tickets.ticket_states(
+            json.dumps([[{"state": "open"}]]), "o/r", []  # noqa: SLD801
+        )  # noqa: SLD801
         assert isinstance(found[0], s.Unparseable)
         assert_that(found[0].number, equal_to(0))
 
