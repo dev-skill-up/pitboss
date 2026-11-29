@@ -87,3 +87,28 @@ def ruling_text(ask: asks.Ask, state: s.RejectedAgain) -> str:
             ask.text,
         ]
     )
+
+
+def rerun_text(state: s.Outdated) -> str:
+    """Compose the comment that runs the checks that listen for comments again.
+
+    Args:
+        state: the PR and its stale statuses.
+
+    Returns:
+        The comment.
+    """
+    return f"Run {', '.join(state.checks)} again at head {state.pr.head}."
+
+
+def blocked_text(on: Sequence[s.Ref]) -> str:
+    """Compose the line the parser reads as a dependency.
+
+    Args:
+        on: the items the PR cannot be worked on until.
+
+    Returns:
+        The comment.
+    """
+    waits = ", ".join(f"{r.repo}#{r.number}" for r in on)  # noqa: SLD801
+    return f"This cannot be worked on until {waits}."

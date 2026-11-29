@@ -1,5 +1,6 @@
 """The typed readers of one field of a decoded object."""
 
+import datetime
 from collections.abc import Mapping, Set
 
 from .bad import Bad
@@ -98,3 +99,27 @@ def one_of(source: Source, field: str, value: str, known: Set[str]) -> str:
     if value not in known:
         raise Bad(source, field, value)
     return value
+
+
+def moment(source: Source, data: Mapping[str, object], field: str) -> datetime.datetime:
+    """Read a time field that GitHub writes as ISO 8601 with a zone.
+
+    Args:
+        source: the input.
+        data: the object.
+        field: the field.
+
+    Returns:
+        The time.
+
+    Raises:
+        Bad: when it is not one.
+    """
+    value = text_of(source, data, field)
+    try:
+        said = datetime.datetime.fromisoformat(value)
+    except ValueError:
+        raise Bad(source, field, value) from None
+    if said.tzinfo is None:
+        raise Bad(source, field, value)
+    return said

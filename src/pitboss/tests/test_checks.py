@@ -100,4 +100,6 @@ class TestStatuses(unittest.TestCase):
     def test_unknown_status_is_unparseable(self) -> None:
         """A state of no known kind is unparseable."""
         found = world.state(statuses=statuses(("ci", "odd")))  # noqa: SLD801
-        assert_that(world.why(found), equal_to((s.Source.STATUSES, "state")))
+        assert_that(  # noqa: SLD801
+            world.why(found), equal_to((s.Source.STATUSES, "state"))
+        )  # noqa: SLD801

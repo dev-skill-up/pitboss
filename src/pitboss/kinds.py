@@ -36,11 +36,14 @@ class Action(enum.Enum):
         UPDATE_BRANCH: merge the base into the branch.
         DISPATCH: start the e2e checks.
         PUSH: push the checked-out head to the PR's branch.
-        REVIEW: post a review.
+        REVIEW: post a review of the Plan and the Execution.
+        REVIEW_PLAN: post a review of the Plan of a draft.
         PLAN_CHECK: post a plan check.
         RULING: post a ruling.
         PR_CREATE: open a draft PR for a ticket.
         FILE_TICKET: file a ticket.
+        RERUN: comment, which starts the checks that listen for comments.
+        BLOCK: state what a PR cannot be worked on until.
         REPORT: print the brief of the state.
     """
 
@@ -50,10 +53,13 @@ class Action(enum.Enum):
     DISPATCH = enum.auto()
     PUSH = enum.auto()
     REVIEW = enum.auto()
+    REVIEW_PLAN = enum.auto()
     PLAN_CHECK = enum.auto()
     RULING = enum.auto()
     PR_CREATE = enum.auto()
     FILE_TICKET = enum.auto()
+    RERUN = enum.auto()
+    BLOCK = enum.auto()
     REPORT = enum.auto()
 
 

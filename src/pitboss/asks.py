@@ -17,6 +17,7 @@ class Ask:
         execution: the grade of the Execution, none when the review does not grade it.
         branch: the branch a PR is opened from.
         ruling: what a ruling says.
+        on: the items a PR cannot be worked on until.
     """
 
     text: str = ""
@@ -25,3 +26,4 @@ class Ask:
     execution: Sequence[s.Grade] = ()
     branch: str = ""
     ruling: s.Ruling = s.Ruling.STEPS
+    on: Sequence[s.Ref] = ()

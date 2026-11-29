@@ -37,16 +37,19 @@ def then_do(do: Verb, *then: type) -> Rule:
 
 
 WORKED = (s.Conflict, s.CheckRed, s.PlanUnchecked, s.Unreviewed)
-REVIEWED = (s.Rejected, s.PlanApproved, s.DraftApproved, s.DraftNeedsE2E, s.Mergeable)
+REVIEWED = (s.Rejected, s.DraftApproved, s.DraftNeedsE2E, s.Mergeable)
 
 RULES: Mapping[type, Rule] = {
     s.Blocked: then_do(Verb.REPORT, s.Blocked),
-    s.DraftUnreviewed: then_do(Verb.REVIEW, s.DraftUnreviewed, s.PlanApproved),
+    s.DraftUnreviewed: then_do(
+        Verb.REVIEW_PLAN, s.Rejected, s.DraftApproved, s.DraftNeedsE2E, s.Held
+    ),
     s.RulingSteps: then_do(Verb.PUSH, *WORKED),
     s.RulingOwner: then_do(Verb.REPORT, s.RulingOwner),
     s.NoSections: then_do(Verb.PUSH, s.NoSections, *WORKED),
     s.Conflict: then_do(Verb.UPDATE_BRANCH, *WORKED),
     s.CheckRed: then_do(Verb.PUSH, *WORKED),
+    s.Outdated: then_do(Verb.RERUN, s.Outdated, *WORKED),
     s.PlanUnchecked: then_do(  # noqa: SLD801
         Verb.PLAN_CHECK, s.PlanRefused, s.Unreviewed
     ),  # noqa: SLD801
@@ -59,7 +62,6 @@ RULES: Mapping[type, Rule] = {
     s.PlanEdited: then_do(  # noqa: SLD801
         Verb.REVIEW, s.RejectedAgain, s.ChecksPending, *REVIEWED
     ),  # noqa: SLD801
-    s.PlanApproved: then_do(Verb.PUSH, *WORKED),
     s.Rejected: then_do(Verb.PUSH, *WORKED),
     s.RejectedAgain: then_do(Verb.RULING, s.RulingSteps, s.RulingOwner),
     s.DraftNeedsE2E: then_do(Verb.DISPATCH, s.DraftApproved, s.DraftNeedsE2E),

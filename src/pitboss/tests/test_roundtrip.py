@@ -2,9 +2,9 @@
 
 import unittest
 
-from hamcrest import assert_that, instance_of
+from hamcrest import assert_that, equal_to, instance_of
 
-from pitboss import actions
+from pitboss import actions, composed, waiting
 from pitboss import states as s
 from pitboss.states import Action as Verb
 
@@ -96,3 +96,42 @@ class TestRoundTrip(unittest.TestCase):
             world.state(thread=[world.PLAN_OK, text]),  # noqa: SLD801
             instance_of(s.Rejected),  # noqa: SLD801
         )  # noqa: SLD801
+
+
+PLAN_ONLY = actions.Ask(text="plan fine")
+
+
+class TestDraftPlanReview(unittest.TestCase):
+    """A review of the Plan of a draft."""
+
+    def test_draft_with_a_plan_only_review_goes_on_to_ready(self) -> None:
+        """The grounds are not execution rejections."""
+        draft = world.state(draft=True, thread=[world.PLAN_OK])  # noqa: SLD801
+        text = written(Verb.REVIEW_PLAN, draft, PLAN_ONLY)  # noqa: SLD801
+        found = world.state(draft=True, thread=[world.PLAN_OK, text])
+        assert_that(found, instance_of(s.DraftApproved))  # noqa: SLD801
+
+    def test_ready_with_a_plan_only_review_is_unreviewed(self) -> None:
+        """Out of draft, the Execution still needs a review."""
+        draft = world.state(draft=True, thread=[world.PLAN_OK])  # noqa: SLD801
+        text = written(Verb.REVIEW_PLAN, draft, PLAN_ONLY)  # noqa: SLD801
+        found = world.state(thread=[world.PLAN_OK, text])  # noqa: SLD801
+        assert_that(found, instance_of(s.Unreviewed))
+
+    def test_a_review_that_asks_for_changes_is_rejected(self) -> None:
+        """A draft whose Plan needs changes is answered, not marked ready."""
+        draft = world.state(draft=True, thread=[world.PLAN_OK])  # noqa: SLD801
+        ask = actions.Ask(text="no", plan=s.Grade.CHANGES_NEEDED)  # noqa: SLD801
+        text = written(Verb.REVIEW_PLAN, draft, ask)
+        found = world.state(draft=True, thread=[world.PLAN_OK, text])
+        assert_that(found, instance_of(s.Rejected))
+
+
+class TestBlockedComment(unittest.TestCase):
+    """What the block verb writes, the parser reads."""
+
+    def test_the_comment_is_read_back(self) -> None:
+        """Each item written is read as a dependency."""
+        on = [s.Ref(repo="a/b", number=329), s.Ref(repo="o/r", number=12)]
+        said = world.comments(composed.blocked_text(on))
+        assert_that(waiting.wanted(world.pull(), said, [], "o/r"), equal_to(on))

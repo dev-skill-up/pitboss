@@ -120,6 +120,9 @@ ROUTES: Mapping[Verb, Route] = {
     Verb.MERGE: ("PUT", "pulls/{n}/merge", ("merge_method=merge",)),
     Verb.UPDATE_BRANCH: ("PUT", "pulls/{n}/update-branch", ()),
     Verb.REVIEW: ("POST", "issues/{n}/comments", ("body={text}",)),
+    Verb.REVIEW_PLAN: ("POST", "issues/{n}/comments", ("body={text}",)),
+    Verb.RERUN: ("POST", "issues/{n}/comments", ("body={text}",)),
+    Verb.BLOCK: ("POST", "issues/{n}/comments", ("body={text}",)),
     Verb.PLAN_CHECK: ("POST", "issues/{n}/comments", ("body={text}",)),
     Verb.RULING: ("POST", "issues/{n}/comments", ("body={text}",)),
     Verb.PR_CREATE: (

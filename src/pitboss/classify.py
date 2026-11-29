@@ -85,11 +85,9 @@ def graded(r: Seen, last: ReviewNote) -> s.PullState:
         if len(why) >= 2:
             return s.RejectedAgain(pr=r.pr, reasons=why, subject=r.subject)
         return s.Rejected(pr=r.pr, reasons=why)
-    if last.execution != "approved":
-        if last.plan == "approved":
-            return s.PlanApproved(pr=r.pr, issues=[last.grounds])
-        return unreviewed(r)
-    return approved(r)
+    if last.execution == "approved" or (last.plan == "approved" and r.flags.draft):
+        return approved(r)
+    return unreviewed(r)
 
 
 def approved(r: Seen) -> s.PullState:
@@ -144,12 +142,14 @@ def gated(r: Seen) -> s.PullState | None:
     """
     missing = [n for n in ("Plan", "Execution") if n not in r.flags.sections]
     failed = [n for n, x in r.lights if x is Light.RED]
+    stale = [n for n, x in r.lights if x is Light.OUTDATED]
     states: list[s.PullState] = [
         s.NoSections(pr=r.pr, missing=missing),
         s.Conflict(pr=r.pr),
         s.CheckRed(pr=r.pr, failed=failed),
+        s.Outdated(pr=r.pr, checks=stale),
     ]
-    holds = [bool(missing), r.flags.conflict, bool(failed)]
+    holds = [bool(missing), r.flags.conflict, bool(failed), bool(stale)]
     return next((x for x, on in zip(states, holds, strict=True) if on), None)
 
 
