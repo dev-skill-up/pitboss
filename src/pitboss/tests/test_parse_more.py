@@ -222,10 +222,13 @@ class TestRefusals(unittest.TestCase):
             reading.decode(s.Source.PULL, "x")
 
 
+HIGH_LABEL = [{"name": "p1"}]
+HIGH = {"labels": HIGH_LABEL}
+NORMAL_LABEL = [{"name": "p2"}]
 WANTED = [
     s.TicketHasPr(number=7, pull=3),
     s.TicketClosed(number=8),
-    s.TicketNeedsPr(number=9, title="v"),
+    s.TicketNeedsPr(number=9, form=world.ticket_form("v")),
 ]
 
 
@@ -244,7 +247,7 @@ class TestLists(unittest.TestCase):
                 [
                     {"number": 7, "state": "open", "title": "t"},
                     {"number": 8, "state": "closed", "title": "u"},
-                    {"number": 9, "state": "open", "title": "v"},
+                    {"number": 9, "state": "open", "title": "v", **HIGH},
                     {"number": 10, "state": "open", "pull_request": {}},
                 ]
             ]
@@ -254,7 +257,9 @@ class TestLists(unittest.TestCase):
 
     def test_unparseable_pull_holds_tickets_back(self) -> None:
         """Unparseable pull holds tickets back."""
-        text = json.dumps([[{"number": 9, "state": "open", "title": "v"}]])
+        text = json.dumps(
+            [[{"number": 9, "state": "open", "title": "v", "labels": HIGH_LABEL}]]
+        )
         found = tickets.ticket_states(text, "o/r", [world.state(draft=1)])
         assert_that(
             world.why(found[0]), equal_to((s.Source.PULL, "fixes"))  # noqa: SLD801
@@ -285,9 +290,16 @@ class TestLists(unittest.TestCase):
 
     def test_issue(self) -> None:
         """Issue."""
-        text = json.dumps([{"number": 9, "state": "open", "title": None}])
+        text = json.dumps(
+            [{"number": 9, "state": "open", "title": None, "labels": NORMAL_LABEL}]
+        )
         found = tickets.issue(text, "o/r", 9, [])
-        assert_that(found, equal_to(s.TicketNeedsPr(number=9, title="")))
+        assert_that(
+            found,
+            equal_to(  # noqa: SLD801
+                s.TicketNeedsPr(number=9, form=world.ticket_form("", s.Priority.NORMAL))
+            ),
+        )
 
     def test_issue_unreadable(self) -> None:
         """Issue unreadable."""

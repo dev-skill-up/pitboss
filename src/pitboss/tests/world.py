@@ -280,3 +280,32 @@ def seen(check: str, said: str, there: str = "[]", own: str = "[]") -> Input:
     return Input(
         check=check, repo=PROTOTYPE, commits=said, tree=there, own=own, notes=NOTES
     )
+
+
+def ticket_form(title: str, priority: s.Priority = s.Priority.HIGH) -> s.TicketForm:
+    """A ticket's form with no text and no claims.
+
+    Args:
+        title: its title.
+        priority: its priority.
+
+    Returns:
+        The form.
+    """
+    return s.TicketForm(title=title, priority=priority, body="", done_when=[])
+
+
+def form(title: str = "Do", body: str = "") -> s.TicketForm:
+    """A ticket's form with one claim.
+
+    Args:
+        title: its title.
+        body: its text.
+
+    Returns:
+        The form.
+    """
+    claims = [s.Claim(claim="it works", evidence="bats check")]
+    return s.TicketForm(
+        title=title, priority=s.Priority.HIGH, body=body, done_when=claims
+    )

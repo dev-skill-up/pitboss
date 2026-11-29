@@ -7,6 +7,7 @@ from hamcrest import assert_that, contains_string
 
 from pitboss import briefs
 from pitboss import states as s
+from . import world
 from .doubles import mergeable
 
 PR = s.Handle(number=3, head="hh", branch="br", fixes=())  # noqa: SLD801
@@ -33,7 +34,7 @@ CASES: Sequence[tuple[s.State, str]] = [
     (mergeable(PR), "merge"),
     (s.Held(pr=PR, waiting="merge", why="hold label"), "hold label"),
     (s.TicketClosed(number=7), "closed"),
-    (s.TicketNeedsPr(number=7, title="Do"), "Do"),
+    (s.TicketNeedsPr(number=7, form=world.form()), "Do"),
     (s.TicketHasPr(number=7, pull=3), "#3"),
     (BAD, "fix the parsing issue"),
 ]

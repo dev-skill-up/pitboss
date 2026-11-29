@@ -214,8 +214,8 @@ def brief(state: s.State) -> str:
     match state:
         case s.TicketClosed(number=number):
             return f"ticket #{number}: closed"
-        case s.TicketNeedsPr(number=number, title=title):
-            return f"ticket #{number}: open a PR for {title}"
+        case s.TicketNeedsPr(number=number, form=form):
+            return f"ticket #{number}: open a PR for {form.title}"
         case s.TicketHasPr(number=number, pull=pull):
             return f"ticket #{number}: wait for PR #{pull}"
         case s.Unparseable(number=number, source=source, field=field, value=value):
