@@ -95,9 +95,9 @@ def command_line(repo_words: Iterable[str]) -> argparse.ArgumentParser:
     sub.add_parser("expand").add_argument("template")
     add_filing(sub)
     add_stale_branches(sub)
-    every = sub.add_parser("census")
-    every.add_argument("owner")
-    every.add_argument("--repo", action="append", default=[])
+    for every in (sub.add_parser("census"), sub.add_parser("owner-count")):
+        every.add_argument("owner")
+        every.add_argument("--repo", action="append", default=[])
     for word in set(repo_words) - {"file-ticket"}:
         one = sub.add_parser(word)
         one.add_argument("repo")

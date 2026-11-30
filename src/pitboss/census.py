@@ -9,6 +9,7 @@ from . import any_state
 from . import ticket_states
 from . import kinds
 
+OWNER = (kinds.Tag.RULING_OWNER, kinds.Tag.UNPRIORITIZED)
 BLOCKED = (kinds.Tag.BLOCKED, kinds.Tag.TICKET_BLOCKED)
 
 
@@ -21,12 +22,14 @@ class Counted:
         unparseable: how many items are ``Unparseable``.
         blocked: how many items are blocked on open items, PRs and tickets.
         conditional: how many tickets state a dependency that names no item.
+        owner: how many items are paused for the owner.
     """
 
     lines: Sequence[str]
     unparseable: int
     blocked: int
     conditional: int
+    owner: int
 
 
 def number_of(state: any_state.State) -> int:
@@ -89,7 +92,22 @@ def of_repos(
         unparseable=sum(isinstance(x, kinds.Unparseable) for _, x in found),
         blocked=sum(x.tag in BLOCKED for _, x in found),
         conditional=sum(x.tag is kinds.Tag.TICKET_CONDITIONAL for _, x in found),
+        owner=sum(x.tag in OWNER for _, x in found),
     )
+
+
+def paused_line(found: Counted | kinds.Unparseable) -> str:
+    """Say how many items are paused for the owner, the one thing reported to them.
+
+    Args:
+        found: what the census found, or the list of repositories that could not
+            be read.
+
+    Returns:
+        One line; the count is 0 when nothing could be read.
+    """
+    count = 0 if isinstance(found, kinds.Unparseable) else found.owner
+    return f"Paused for owner: {count}"
 
 
 def totals(found: Counted) -> Sequence[str]:

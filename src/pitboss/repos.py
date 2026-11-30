@@ -2,7 +2,7 @@
 
 from collections.abc import Sequence
 
-from . import kinds
+from . import hub, kinds
 from .bad import Bad
 from .fields import text_of, truth
 from .reading import joined
@@ -29,3 +29,16 @@ def live(text: str) -> Names:
         ]
     except Bad as bad:
         return unparseable(bad, 0)
+
+
+def live_names(run: hub.Runner, owner: str) -> Names:
+    """Read the repositories of an owner that are not archived.
+
+    Args:
+        run: runs ``gh``.
+        owner: the organization.
+
+    Returns:
+        Their ``owner/name``, or ``Unparseable``.
+    """
+    return live(hub.at(run, "orgs", owner, "repos"))
