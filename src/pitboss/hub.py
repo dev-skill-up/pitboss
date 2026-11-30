@@ -1,9 +1,10 @@
 """The edge: GitHub over ``gh api`` and git. The only I/O."""
 
 import dataclasses
+import functools
 import subprocess
 import urllib.parse
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 
 from . import learn, outcomes, probes, pulls, readback, seen, waiting, writes
 from .runner import Runner as Runner, get as get
@@ -180,7 +181,7 @@ ROUTES: Mapping[Verb, Route] = {
 }
 
 
-def send(run: Runner, repo: str, route: Route, w: writes.Write) -> None:
+def send(run: Runner, repo: str, route: Route, w: writes.Write) -> str:
     """Write one REST call.
 
     Args:
@@ -188,6 +189,9 @@ def send(run: Runner, repo: str, route: Route, w: writes.Write) -> None:
         repo: ``owner/name``.
         route: the method, the path under the repository and the ``key=value`` fields.
         w: the write that fills the route.
+
+    Returns:
+        What GitHub answered, which names what a write made.
     """
     method, path, fields = route
     tail = path.format(n=w.number, job=w.job, branch=urllib.parse.quote(w.branch, "/"))
@@ -196,7 +200,7 @@ def send(run: Runner, repo: str, route: Route, w: writes.Write) -> None:
         f.format(text=w.text, branch=w.branch, body=w.body, label=w.label)
         for f in fields
     ]
-    run([*base, *[x for f in filled for x in ("-f", f)]])
+    return run([*base, *[x for f in filled for x in ("-f", f)]])
 
 
 def defined(w: writes.Write) -> tuple[Route, probes.Probe]:
@@ -218,7 +222,31 @@ def defined(w: writes.Write) -> tuple[Route, probes.Probe]:
     return route, probe
 
 
-def landed(run: Runner, repo: str, w: writes.Write) -> None:
+def shown(
+    read: Callable[[writes.Write], int], w: writes.Write, answer: str, before: int
+) -> int:
+    """Read back a write that returned, numbering a new item by GitHub's answer.
+
+    Args:
+        read: the read-back of the write.
+        w: the write.
+        answer: what GitHub answered to it.
+        before: what the read-back showed before the write.
+
+    Returns:
+        The item it made, 0 for a write that makes none.
+
+    Raises:
+        outcomes.Unlanded: GitHub does not show the write.
+    """
+    created = 0 if w.number else readback.number(answer, "number")
+    made = dataclasses.replace(w, number=w.number or created)
+    if read(made) <= before:
+        raise outcomes.Unlanded(f"{w.do.name} returned and GitHub does not show it")
+    return created
+
+
+def landed(run: Runner, repo: str, w: writes.Write) -> int:
     """Make one write and read GitHub back: the one way the package changes GitHub.
 
     The command's exit is never the proof. A command that raised, with the write shown,
@@ -229,20 +257,23 @@ def landed(run: Runner, repo: str, w: writes.Write) -> None:
         repo: ``owner/name``.
         w: the write.
 
+    Returns:
+        The item it made, read from GitHub's answer to the write; 0 for a write that
+        makes none.
+
     Raises:
-        outcomes.Failure: the command failed and GitHub does not show the write.
-        outcomes.Unlanded: the command returned and GitHub does not show the write.
+        outcomes.Failure: the command failed and GitHub does not show the write; a
+            command that returned and is not shown is ``outcomes.Unlanded``.
     """
     route, probe = defined(w)
     before = probe(run, repo, w)
     try:
-        send(run, repo, route, w)
+        answer = send(run, repo, route, w)
     except outcomes.Failure:
         if probe(run, repo, w) > before:
-            return
+            return 0
         raise
-    if probe(run, repo, w) <= before:
-        raise outcomes.Unlanded(f"{w.do.name} returned and GitHub does not show it")
+    return shown(functools.partial(probe, run, repo), w, answer, before)
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
@@ -252,13 +283,16 @@ class Github:
     _repo: str
     _run: Runner = call_gh
 
-    def write(self, w: writes.Write) -> None:
+    def write(self, w: writes.Write) -> int:
         """Write one action, read back.
 
         Args:
             w: the write.
+
+        Returns:
+            The PR or ticket it made or changed.
         """
-        landed(self._run, self._repo, w)
+        return landed(self._run, self._repo, w)
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
@@ -278,13 +312,17 @@ class Dry:
         """
         return self._held
 
-    def write(self, w: writes.Write) -> None:
+    def write(self, w: writes.Write) -> int:
         """Keep the write and make none.
 
         Args:
             w: the write.
+
+        Returns:
+            0: nothing was made.
         """
         self._held.append(w)
+        return 0
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
@@ -315,7 +353,7 @@ class Git:
         if base != w.head:
             raise outcomes.Refusal(f"the PR's head {w.head!r} is not in this checkout")
 
-    def write(self, w: writes.Write) -> None:
+    def write(self, w: writes.Write) -> int:
         """Push the head to the branch, and read the remote.
 
         A push that raised while the remote shows the head is done; a push that
@@ -323,6 +361,9 @@ class Git:
 
         Args:
             w: the write.
+
+        Returns:
+            0: a push makes no PR or ticket.
 
         Raises:
             outcomes.Failure: the push failed and the remote does not show the head.
@@ -336,9 +377,10 @@ class Git:
         except outcomes.Failure:
             if not self.remote_is(*shown):
                 raise
-            return
+            return 0
         if not self.remote_is(*shown):
             raise outcomes.Unlanded(f"the remote's {w.branch!r} is not at {pushed}")
+        return 0
 
     def remote_is(self, branch: str, sha: str) -> bool:
         """Read the remote and say whether it shows the branch at the commit.

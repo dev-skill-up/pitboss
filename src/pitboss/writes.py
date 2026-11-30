@@ -35,11 +35,14 @@ class Write:
 class Hub(Protocol):
     """The edge that writes."""
 
-    def write(self, w: Write) -> None:
+    def write(self, w: Write) -> int:
         """Write one action.
 
         Args:
             w: the write.
+
+        Returns:
+            The PR or ticket it made or changed, 0 when it names none.
         """
 
 
@@ -54,11 +57,11 @@ def written(hub: Hub, w: Write) -> Done | Refused | Failed | NotLanded:
         ``Done``, ``Refused``, ``Failed`` or ``NotLanded``.
     """
     try:
-        hub.write(w)
+        number = hub.write(w)
     except Refusal as refusal:
         return Refused(do=w.do, why=str(refusal))
     except Unlanded as unlanded:
         return NotLanded(do=w.do, why=str(unlanded))
     except Failure as failure:
         return Failed(do=w.do, status=failure.status, message=failure.message)
-    return Done(do=w.do)
+    return Done(do=w.do, number=number)

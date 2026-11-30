@@ -86,6 +86,27 @@ def branch_gone(run: Runner, repo: str, w: writes.Write) -> int:
     return 0
 
 
+ISSUE = reading("issues/{n}", readback.titled)
+
+
+def issue_shown(run: Runner, repo: str, w: writes.Write) -> int:
+    """Say whether GitHub shows the new ticket the write made, by its number.
+
+    The list of issues lags a create (pitboss#570), so the issue is read by the
+    number GitHub answered with. Before the write there is none, and a create that
+    raised has none either: it is not shown, so it is not made again unseen.
+
+    Args:
+        run: runs ``gh``.
+        repo: ``owner/name``.
+        w: the write, numbered once GitHub answered.
+
+    Returns:
+        1 when the issue is shown with the written title, else 0.
+    """
+    return ISSUE(run, repo, w) if w.number else 0
+
+
 COMMENTED = (
     Verb.REVIEW,
     Verb.REVIEW_PLAN,
@@ -105,7 +126,7 @@ PROBES: Mapping[Verb, Probe] = {
     Verb.BLOCK_TICKET: reading("issues/{n}", readback.described),
     Verb.DELETE_BRANCH: branch_gone,
     Verb.PR_CREATE: reading("pulls?state=open&head={owner}:{branch}", readback.listed),
-    Verb.FILE_TICKET: reading("issues?state=all&labels={label}", readback.titled),
+    Verb.FILE_TICKET: issue_shown,
     Verb.DISPATCH: reading(
         "actions/workflows/check.yml/runs?event=workflow_dispatch&branch={branch}",
         readback.dispatched,
