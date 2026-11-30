@@ -92,6 +92,7 @@ RULES: Mapping[Tag, Rule] = {
     Tag.TICKET_NEEDS_PR: then_do(Verb.PR_CREATE, Tag.TICKET_HAS_PR),
     Tag.TICKET_HAS_PR: then_do(Verb.REPORT, Tag.TICKET_HAS_PR),
     Tag.TICKET_CONDITIONAL: then_do(Verb.REPORT, Tag.TICKET_CONDITIONAL),
+    Tag.TICKET_PRESSED: then_do(Verb.REPORT, Tag.TICKET_PRESSED),
     Tag.TICKET_BLOCKED: then_do(Verb.REPORT, Tag.TICKET_BLOCKED, Tag.TICKET_NEEDS_PR),
     Tag.BRANCH_STALE: then_do(Verb.DELETE_BRANCH),
     Tag.BRANCH_KEPT: then_do(Verb.REPORT, Tag.BRANCH_KEPT),

@@ -87,7 +87,32 @@ class TicketConditional:
     tag: ClassVar[Tag] = Tag.TICKET_CONDITIONAL
 
 
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
+class TicketPressed:
+    """The ticket is ready to start and the runners are under pressure.
+
+    Local work and a worker go on; only the push, the PR, the merge and the re-run
+    are held, so nothing here opens a PR.
+
+    Attributes:
+        number: the ticket.
+        form: what it says of itself.
+        tag: its tag.
+    """
+
+    number: int
+    form: TicketForm
+    tag: ClassVar[Tag] = Tag.TICKET_PRESSED
+
+
 TicketClosed = functools.partial(Numbered, tag=Tag.TICKET_CLOSED)
 Unprioritized = functools.partial(Numbered, tag=Tag.UNPRIORITIZED)
 
-TicketState = Numbered | TicketNeedsPr | TicketHasPr | TicketBlocked | TicketConditional
+TicketState = (
+    Numbered
+    | TicketNeedsPr
+    | TicketHasPr
+    | TicketBlocked
+    | TicketConditional
+    | TicketPressed
+)

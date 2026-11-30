@@ -227,16 +227,61 @@ def brief_ticket(state: s.PullState | ticket_states.TicketState) -> str:
             return f"ticket #{number}: closed"
         case ticket_states.Numbered(number=number):
             return f"ticket #{number}: no priority label; only the owner sets it, skip"
+        case (
+            ticket_states.TicketNeedsPr()
+            | ticket_states.TicketPressed()
+            | ticket_states.TicketHasPr()
+            | ticket_states.TicketConditional()
+            | ticket_states.TicketBlocked()
+        ):
+            return brief_stopped(state)
+        case _:
+            return brief_pull(state)
+
+
+def brief_stopped(
+    state: (
+        ticket_states.TicketNeedsPr
+        | ticket_states.TicketPressed
+        | ticket_states.TicketHasPr
+        | ticket_states.TicketConditional
+        | ticket_states.TicketBlocked
+    ),
+) -> str:
+    """Say what a ticket that is not opened a PR for yet waits for.
+
+    Args:
+        state: the state.
+
+    Returns:
+        One line.
+    """
+    match state:
         case ticket_states.TicketNeedsPr(number=number, form=form):
             return f"ticket #{number}: open a PR for {form.title}"
+        case ticket_states.TicketPressed():
+            return brief_pressed(state)
         case ticket_states.TicketHasPr(number=number, pull=pull):
             return f"ticket #{number}: wait for PR #{pull}"
         case ticket_states.TicketConditional():
             return brief_condition(state)
-        case ticket_states.TicketBlocked():
-            return brief_blocked(state)
         case _:
-            return brief_pull(state)
+            return brief_blocked(state)
+
+
+def brief_pressed(state: ticket_states.TicketPressed) -> str:
+    """Say a ticket to start while the runners are under pressure.
+
+    Args:
+        state: the state.
+
+    Returns:
+        One line.
+    """
+    return (
+        f"ticket #{state.number}: start a worker on {state.form.title}; its push, "
+        "PR, merge and re-run are held by runner pressure, local work goes on"
+    )
 
 
 def brief_condition(state: ticket_states.TicketConditional) -> str:

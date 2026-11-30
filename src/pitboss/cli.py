@@ -16,6 +16,7 @@ from . import (
     hub,
     machine,
     parse,
+    pressure,
     repos,
     tickets,
 )
@@ -94,7 +95,8 @@ def listing(
     pulls = read_open(run, repo, gates)
     text = hub.at(run, "repos", repo, "issues?state=open")
     answers = answers_of(run, text, repo)
-    return [*pulls, *tickets.ticket_states(text, repo, pulls, answers)]
+    pressed = pressure.GATE[gates.pressure]
+    return [*pulls, *map(pressed, tickets.ticket_states(text, repo, pulls, answers))]
 
 
 def read_ticket(
@@ -114,7 +116,8 @@ def read_ticket(
     text = hub.at(run, "repos", repo, f"issues/{number}")
     answers = answers_of(run, text, repo)
     asked = handles.Ref(repo=repo, number=number)
-    return tickets.issue(text, asked, read_open(run, repo, gates), answers)
+    found = tickets.issue(text, asked, read_open(run, repo, gates), answers)
+    return pressure.GATE[gates.pressure](found)
 
 
 READS = {"act": read_pull, "act-ticket": read_ticket}
