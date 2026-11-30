@@ -72,7 +72,22 @@ class TicketBlocked:
     tag: ClassVar[Tag] = Tag.TICKET_BLOCKED
 
 
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
+class TicketConditional:
+    """The ticket states a dependency that names no item, so none can be read open.
+
+    Attributes:
+        number: the ticket.
+        conditions: the words of each condition it states.
+        tag: its tag.
+    """
+
+    number: int
+    conditions: Sequence[str]
+    tag: ClassVar[Tag] = Tag.TICKET_CONDITIONAL
+
+
 TicketClosed = functools.partial(Numbered, tag=Tag.TICKET_CLOSED)
 Unprioritized = functools.partial(Numbered, tag=Tag.UNPRIORITIZED)
 
-TicketState = Numbered | TicketNeedsPr | TicketHasPr | TicketBlocked
+TicketState = Numbered | TicketNeedsPr | TicketHasPr | TicketBlocked | TicketConditional

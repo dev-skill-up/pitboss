@@ -201,6 +201,36 @@ ADDRESSES: Mapping[str, Address] = {
 }
 
 
+CONDITIONS: Mapping[str, Sequence[str]] = {
+    "Not started while a dependent still calls the old form. Done when: x": [
+        "a dependent still calls the old form"
+    ],
+    "## Not before\n\nEvery dependent has moved. A dependent moves in a PR.": [
+        "Every dependent has moved"
+    ],
+    "Depends on nothing for the program (the other ticket).": [],
+    "Not started before that is published.": [],
+    'Quoted: "This ticket cannot be worked on until piece 2 is resolved."': [],
+    "Dependency: bridge's new form is published. No relock is needed.": [],
+    "The first is held by a view. Worked after it has merged.": [],
+    "Depends on #5. Not started while a caller remains.": ["a caller remains"],
+    "Not started while a caller remains. Blocked by x. Blocked by x.": [
+        "a caller remains",
+        "x",
+    ],
+}
+
+
+class TestConditions(unittest.TestCase):
+    """The dependencies that name no item."""
+
+    def test_each_text_says_its_conditions(self) -> None:
+        """A condition is the words of a wording with no item; some words are none."""
+        for text, wanted in CONDITIONS.items():
+            with self.subTest(text):
+                same(blocking.conditions(text), wanted)
+
+
 class TestAddresses(unittest.TestCase):
     """What an address names."""
 
