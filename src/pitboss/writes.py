@@ -3,7 +3,7 @@
 import dataclasses
 from typing import Protocol
 
-from .outcomes import Done, Failed, Failure, Refusal, Refused
+from .outcomes import Done, Failed, Failure, NotLanded, Refusal, Refused, Unlanded
 from .kinds import Action as Verb
 
 
@@ -43,7 +43,7 @@ class Hub(Protocol):
         """
 
 
-def written(hub: Hub, w: Write) -> Done | Refused | Failed:
+def written(hub: Hub, w: Write) -> Done | Refused | Failed | NotLanded:
     """Write and say so.
 
     Args:
@@ -51,12 +51,14 @@ def written(hub: Hub, w: Write) -> Done | Refused | Failed:
         w: the write.
 
     Returns:
-        ``Done``, ``Refused`` or ``Failed``.
+        ``Done``, ``Refused``, ``Failed`` or ``NotLanded``.
     """
     try:
         hub.write(w)
     except Refusal as refusal:
         return Refused(do=w.do, why=str(refusal))
+    except Unlanded as unlanded:
+        return NotLanded(do=w.do, why=str(unlanded))
     except Failure as failure:
         return Failed(do=w.do, status=failure.status, message=failure.message)
     return Done(do=w.do)

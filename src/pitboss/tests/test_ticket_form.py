@@ -1,7 +1,6 @@
 """A ticket filed with a form is read back as the same form (keyword: ticket-form)."""
 
 import unittest
-from collections.abc import Sequence
 
 from pitboss import actions, cli, filing, hub
 import pitboss.ticket_states as ticket_states
@@ -10,7 +9,7 @@ from pitboss import ticketed
 from pitboss.kinds import Action as Verb
 
 from . import world
-from .doubles import Spy
+from .doubles import Landing, Spy, Table
 from .patterns import typed, read_filed, same
 
 CLAIMS = [
@@ -47,16 +46,12 @@ class TestRoundTrip(unittest.TestCase):
 
     def test_the_command_line_files_the_same_form(self) -> None:
         """The arguments of ``file-ticket`` reach GitHub and come back."""
-        sent: list[Sequence[str]] = []
-
-        def gh(args: Sequence[str]) -> str:
-            sent.append(args)
-            return ""
+        gh = Landing(inner=Table())
 
         argv = ["file-ticket", "o/r", "--title", "T", "--priority", "p0", "--body", "B"]
         argv += ["--done-when", "it holds", "pytest -q"]
         same(cli.main(argv, gh, gh), 0)
-        fields = dict(f.split("=", 1) for f in sent[0] if "=" in f)
+        fields = dict(f.split("=", 1) for f in gh.written[0] if "=" in f)
         write = actions.Write(
             do=Verb.FILE_TICKET,
             text=fields["title"],

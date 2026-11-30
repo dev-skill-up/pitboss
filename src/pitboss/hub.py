@@ -4,25 +4,11 @@ import dataclasses
 import subprocess
 import urllib.parse
 from collections.abc import Mapping, Sequence
-from typing import Protocol
 
-from . import learn, outcomes, pulls, seen, waiting, writes
+from . import learn, outcomes, probes, pulls, readback, seen, waiting, writes
+from .runner import Runner as Runner, get as get
 from . import handles
 from .kinds import Action as Verb
-
-
-class Runner(Protocol):
-    """Runs a program."""
-
-    def __call__(self, args: Sequence[str]) -> str:
-        """Run with arguments.
-
-        Args:
-            args: the arguments after the program.
-
-        Returns:
-            Standard output.
-        """
 
 
 def call_program(program: str, args: Sequence[str]) -> str:
@@ -85,23 +71,6 @@ def call_git(args: Sequence[str]) -> str:
         Standard output.
     """
     return call_program("git", args)
-
-
-def get(run: Runner, path: str) -> str:
-    """Read one REST path, every page, as text.
-
-    Args:
-        run: runs ``gh``.
-        path: the path under the API root.
-
-    Returns:
-        What ``gh`` printed, or what it said when it failed: the parser reads either,
-        and text that is no answer is an ``Unparseable`` that quotes it.
-    """
-    try:
-        return run(["api", "--paginate", "--slurp", path])
-    except outcomes.Failure as failure:
-        return failure.message
 
 
 def at(run: Runner, root: str, name: str, tail: str) -> str:
@@ -245,16 +214,50 @@ def send(run: Runner, repo: str, route: Route, w: writes.Write) -> None:
     run([*base, *[x for f in filled for x in ("-f", f)]])
 
 
-def routed(run: Runner, repo: str, w: writes.Write) -> None:
-    """Write an action that is one REST call.
+def defined(w: writes.Write) -> tuple[Route, probes.Probe]:
+    """Find the call and the read-back of a write.
+
+    Args:
+        w: the write.
+
+    Returns:
+        The route and the probe.
+
+    Raises:
+        outcomes.Refusal: no route or no read-back is defined for the action.
+    """
+    probe = probes.PROBES.get(w.do)
+    route = ROUTES.get(w.do)
+    if probe is None or route is None:
+        raise outcomes.Refusal(f"no read-back is defined for {w.do.name}")
+    return route, probe
+
+
+def landed(run: Runner, repo: str, w: writes.Write) -> None:
+    """Make one write and read GitHub back: the one way the package changes GitHub.
+
+    The command's exit is never the proof. A command that raised, with the write shown,
+    is not made again; a command that returned, with the write not shown, is lost.
 
     Args:
         run: runs ``gh``.
         repo: ``owner/name``.
         w: the write.
 
+    Raises:
+        outcomes.Failure: the command failed and GitHub does not show the write.
+        outcomes.Unlanded: the command returned and GitHub does not show the write.
     """
-    send(run, repo, ROUTES[w.do], w)
+    route, probe = defined(w)
+    before = probe(run, repo, w)
+    try:
+        send(run, repo, route, w)
+    except outcomes.Failure:
+        if probe(run, repo, w) > before:
+            return
+        raise
+    if probe(run, repo, w) <= before:
+        raise outcomes.Unlanded(f"{w.do.name} returned and GitHub does not show it")
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
@@ -265,12 +268,12 @@ class Github:
     _run: Runner = call_gh
 
     def write(self, w: writes.Write) -> None:
-        """Write one action.
+        """Write one action, read back.
 
         Args:
             w: the write.
         """
-        routed(self._run, self._repo, w)
+        landed(self._run, self._repo, w)
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
@@ -305,8 +308,8 @@ class Git:
 
     _run: Runner = call_git
 
-    def write(self, w: writes.Write) -> None:
-        """Push the head to the branch, when the checkout is the PR's.
+    def checked_out(self, w: writes.Write) -> None:
+        """Say that the checkout is the PR's branch and holds the PR's head.
 
         Args:
             w: the write.
@@ -326,4 +329,44 @@ class Git:
             base = ""
         if base != w.head:
             raise outcomes.Refusal(f"the PR's head {w.head!r} is not in this checkout")
-        self._run(["push", "origin", f"HEAD:{w.branch}"])
+
+    def write(self, w: writes.Write) -> None:
+        """Push the head to the branch, and read the remote.
+
+        A push that raised while the remote shows the head is done; a push that
+        returned while the remote does not show it is lost.
+
+        Args:
+            w: the write.
+
+        Raises:
+            outcomes.Failure: the push failed and the remote does not show the head.
+            outcomes.Unlanded: the push returned and the remote does not show it.
+        """
+        self.checked_out(w)
+        pushed = self._run(["rev-parse", "HEAD"]).strip()
+        shown = (w.branch, pushed)
+        try:
+            self._run(["push", "origin", f"HEAD:{w.branch}"])
+        except outcomes.Failure:
+            if not self.remote_is(*shown):
+                raise
+            return
+        if not self.remote_is(*shown):
+            raise outcomes.Unlanded(f"the remote's {w.branch!r} is not at {pushed}")
+
+    def remote_is(self, branch: str, sha: str) -> bool:
+        """Read the remote and say whether it shows the branch at the commit.
+
+        Args:
+            branch: the branch.
+            sha: the commit.
+
+        Returns:
+            Whether it does; a remote that cannot be read shows nothing.
+        """
+        try:
+            listing = self._run(["ls-remote", "origin", f"refs/heads/{branch}"])
+        except outcomes.Failure:
+            return False
+        return readback.remote_sha(listing) == sha

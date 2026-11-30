@@ -1,6 +1,7 @@
 """What an action gives back: written, reported, refused, or failed."""
 
 import dataclasses
+import sys
 
 from .kinds import Action as Verb
 
@@ -55,6 +56,25 @@ class Failed:
     message: str
 
 
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
+class NotLanded:
+    """The action wrote, and GitHub does not show it.
+
+    Attributes:
+        do: the action.
+        why: what was read back instead.
+        exit: the exit status of the command that reports it.
+    """
+
+    do: Verb
+    why: str
+    exit: int = 2
+
+
+class Unlanded(Exception):
+    """The edge wrote, read GitHub back, and the write is not there."""
+
+
 class Refusal(Exception):
     """The edge refuses a write it cannot show is safe."""
 
@@ -98,4 +118,21 @@ class Failure(Exception):
         return str(self.args[1])
 
 
-Outcome = Done | Reported | Refused | Failed
+Outcome = Done | Reported | Refused | Failed | NotLanded
+
+
+def exited(outcome: Outcome, status: int) -> int:
+    """Say a write GitHub does not show, and give the status of the outcome.
+
+    Args:
+        outcome: what the action gave.
+        status: the status when GitHub shows the write.
+
+    Returns:
+        The exit status of a write that is not shown (``NOT LANDED`` is said on
+        standard error), else the status.
+    """
+    if isinstance(outcome, NotLanded):
+        print(f"NOT LANDED: {outcome}", file=sys.stderr)
+        return outcome.exit
+    return status
