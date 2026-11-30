@@ -66,6 +66,7 @@ RULES: Mapping[Tag, Rule] = {
     Tag.CONFLICT: then_do(Verb.UPDATE_BRANCH, *WORKED),
     Tag.BEHIND: then_do(Verb.UPDATE_BRANCH, *WORKED),
     Tag.CROSS_REPO: then_do(Verb.REPORT, Tag.CROSS_REPO, *WORKED),
+    Tag.NO_SECRETS: then_do(Verb.DISPATCH, Tag.NO_SECRETS, Tag.CHECKS_PENDING, *WORKED),
     Tag.CHECK_RED: then_do(Verb.PUSH, *WORKED),
     Tag.OUTDATED: then_do(Verb.RERUN, Tag.OUTDATED, *WORKED),
     Tag.PLAN_UNCHECKED: PLAN_CHECK,

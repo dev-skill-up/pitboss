@@ -7,10 +7,10 @@ from collections.abc import Sequence, Set
 from . import states as s
 from . import handles
 from . import kinds
-from .handles import Input, Reds
+from .handles import Input, Note, Reds
 from .digests import plan_digests, text_digest
 from .bad import Fields
-from .causes import causes_of, moved_jobs
+from . import causes
 from .fields import PULL_TEXT, one_of, text_of, text_or_empty, truth, whole
 from .reading import items, joined, object_of, one
 from .blocking import still_open
@@ -23,7 +23,7 @@ from .lights import (
     red_runs,
     refused_by,
 )
-from .pulls import queued_by, ready_of, refs
+from .pulls import author_of, queued_by, ready_of, refs
 from .thread import Event, ReviewNote, thread
 
 MERGEABLE = {
@@ -53,6 +53,7 @@ class Texts:
         blockers: each item it waits for, with that item's answer.
         tickets: the text of each ticket its body fixes.
         learned: each branch a failed check's workflow checks out, as read.
+        notes: what each failed check run says of its failed lines, as read.
     """
 
     pull: str
@@ -64,6 +65,7 @@ class Texts:
     blockers: Sequence[tuple[handles.Ref, str]] = ()
     tickets: Sequence[tuple[handles.Ref, str]] = ()
     learned: Sequence[Input] = ()
+    notes: Sequence[Note] = ()
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
@@ -273,28 +275,24 @@ def standing(pull: Fields, rules: str) -> tuple[bool, bool]:
     Returns:
         Whether it conflicts, and whether it is behind.
     """
-    how = one_of(
-        kinds.Source.PULL,
-        "mergeable_state",
-        PULL_TEXT(pull, "mergeable_state"),
-        MERGEABLE,
-    )
+    state = PULL_TEXT(pull, "mergeable_state")
+    how = one_of(kinds.Source.PULL, "mergeable_state", state, MERGEABLE)
     answers = {"dirty": (True, False), "behind": (False, not queued_by(rules))}
     return answers.get(how, (False, False))
 
 
-def reds_of(texts: Texts) -> Reds:
-    """Say why the failed checks failed, by what their workflows read.
+def reds_of(texts: Texts, pull: Fields) -> Reds:
+    """Say why the failed checks failed, by what their workflows and runs say.
 
     Args:
         texts: what was read.
+        pull: the PR.
 
     Returns:
-        The stale jobs and the failures another repository's file causes.
+        The stale jobs, the failures another repository's file or a secret causes.
     """
     runs = red_runs(texts.checks)
-    jobs = moved_jobs(runs, texts.learned)
-    return Reds(jobs=jobs, causes=causes_of(runs, texts.learned, jobs))
+    return causes.reds_of(runs, texts.learned, texts.notes, author_of(pull))
 
 
 def flags_of(texts: Texts, pull: Fields, body: str, gates: Gates) -> Flags:
@@ -323,7 +321,7 @@ def flags_of(texts: Texts, pull: Fields, body: str, gates: Gates) -> Flags:
         digests=digests,
         behind=behind,
         gate=gates_of(texts.statuses),
-        reds=reds_of(texts),
+        reds=reds_of(texts, pull),
     )
 
 

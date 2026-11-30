@@ -42,6 +42,19 @@ def head_of(text: str) -> str:
     return ref_field(text, "head", "sha")
 
 
+def author_of(pull: Fields) -> str:
+    """Read who opened a PR.
+
+    Args:
+        pull: the PR.
+
+    Returns:
+        Its author's login.
+    """
+    src = kinds.Source.PULL
+    return text_of(src, object_of(src, "user", pull.get("user")), "login")
+
+
 def queued_by(rules: str) -> bool:
     """Say whether a rule of the base branch is the merge queue.
 

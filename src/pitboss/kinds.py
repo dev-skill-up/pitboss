@@ -152,6 +152,7 @@ class Tag(enum.Enum):
         CONFLICT: the PR conflicts with its base.
         BEHIND: the branch is behind its base.
         CROSS_REPO: a file of another repository fails a check.
+        NO_SECRETS: a Dependabot PR's check failed for a secret its run is not given.
         CHECK_RED: a check of the head failed.
         OUTDATED: a failure older than what it read.
         PLAN_UNCHECKED: no plan check of the Plan as it is.
@@ -191,6 +192,7 @@ class Tag(enum.Enum):
     CONFLICT = enum.auto()
     BEHIND = enum.auto()
     CROSS_REPO = enum.auto()
+    NO_SECRETS = enum.auto()
     CHECK_RED = enum.auto()
     OUTDATED = enum.auto()
     PLAN_UNCHECKED = enum.auto()

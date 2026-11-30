@@ -103,21 +103,6 @@ def items(
     return [(r, get(run, f"repos/{r.repo}/issues/{r.number}")) for r in refs]
 
 
-def on_head(run: Runner, root: str, head: str, what: str) -> str:
-    """Read what GitHub says of a head commit.
-
-    Args:
-        run: runs ``gh``.
-        root: ``repos/owner/name``.
-        head: the sha, empty when the PR could not be read.
-        what: ``check-runs`` or ``status``.
-
-    Returns:
-        The answer, an empty list without a head.
-    """
-    return get(run, f"{root}/commits/{head}/{what}") if head else "[]"
-
-
 def on_base(run: Runner, root: str, base: str) -> str:
     """Read the rules of a base branch.
 
@@ -141,24 +126,24 @@ def fetch(run: Runner, repo: str, number: int) -> seen.Texts:
         number: the PR.
 
     Returns:
-        The text of each answer; the checks are of the PR's head.
+        The text of each answer.
     """
-    root = f"repos/{repo}"
-    pull = get(run, f"{root}/pulls/{number}")
+    pull = get(run, f"repos/{repo}/pulls/{number}")
     head = pulls.head_of(pull)
-    comments = get(run, f"{root}/issues/{number}/comments")
+    comments = get(run, f"repos/{repo}/issues/{number}/comments")
     tickets = items(run, pulls.refs_of(pull, repo))
-    checks = on_head(run, root, head, "check-runs")
+    checks, statuses, learned, notes = learn.checked(run, repo, head)
     return seen.Texts(
         tickets=tickets,
-        learned=learn.inputs(lambda p: get(run, p), repo, head, checks),
+        learned=learned,
+        notes=notes,
         blockers=items(run, waiting.wanted(pull, comments, tickets, repo)),
         pull=pull,
         comments=comments,
         checks=checks,
-        files=get(run, f"{root}/pulls/{number}/files"),
-        statuses=on_head(run, root, head, "status"),
-        rules=on_base(run, root, pulls.base_of(pull)),
+        files=get(run, f"repos/{repo}/pulls/{number}/files"),
+        statuses=statuses,
+        rules=on_base(run, f"repos/{repo}", pulls.base_of(pull)),
     )
 
 
