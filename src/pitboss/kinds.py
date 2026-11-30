@@ -24,6 +24,7 @@ class Source(enum.Enum):
         ANNOTATIONS: what a check run says of the lines that failed.
         REPOS: the repositories of an owner.
         BRANCHES: the remote branches of a repository.
+        RUNNERS: the workflow runs of a repository, which say its runner pressure.
     """
 
     LIST = enum.auto()
@@ -41,6 +42,7 @@ class Source(enum.Enum):
     ANNOTATIONS = enum.auto()
     REPOS = enum.auto()
     BRANCHES = enum.auto()
+    RUNNERS = enum.auto()
 
 
 class Action(enum.Enum):
@@ -179,6 +181,10 @@ class Tag(enum.Enum):
         TICKET_PRESSED: a ticket to start now; its push and PR wait for the runners.
         BRANCH_STALE: a remote branch whose every PR is merged or closed.
         BRANCH_KEPT: a remote branch that is not deleted.
+        PRESSURE_CLEAR: no run waits for a runner that matters.
+        PRESSURE_QUEUE: jobs of merge queue runs wait for a runner.
+        PRESSURE_BACKLOG: runs of other events wait and none is running.
+        PRESSURE_TOLD: the caller says the runners are under pressure (deprecated).
         UNPARSEABLE: an input the parser could not classify.
     """
 
@@ -220,6 +226,10 @@ class Tag(enum.Enum):
     TICKET_PRESSED = enum.auto()
     BRANCH_STALE = enum.auto()
     BRANCH_KEPT = enum.auto()
+    PRESSURE_CLEAR = enum.auto()
+    PRESSURE_QUEUE = enum.auto()
+    PRESSURE_BACKLOG = enum.auto()
+    PRESSURE_TOLD = enum.auto()
     UNPARSEABLE = enum.auto()
 
 

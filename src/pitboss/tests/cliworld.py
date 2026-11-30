@@ -3,7 +3,7 @@
 import contextlib
 import io
 import json
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 
 from pitboss import hub
 
@@ -42,6 +42,7 @@ def fake(
     thread: Sequence[str] = (world.PLAN_OK, world.review()),
     broken: bool = False,
     lands: bool = True,
+    runs: Mapping[str, str] | None = None,
 ) -> Writing:
     """A ``gh`` that answers from a table.
 
@@ -49,11 +50,13 @@ def fake(
         thread: the comments of PR 3.
         broken: answer every call with text that is not JSON.
         lands: whether GitHub shows a write once it is made.
+        runs: the answers for the workflow runs of the repository, by path.
 
     Returns:
         The runner.
     """
     answers = {
+        **(runs or {}),
         "pulls?state=open": json.dumps([[{"number": 3}]]),
         "issues?state=open": ISSUES,
         "pulls/3/files": world.files("a"),

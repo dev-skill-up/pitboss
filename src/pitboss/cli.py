@@ -6,16 +6,18 @@ from collections.abc import Mapping, Sequence
 
 from . import (
     actions,
+    ambients,
     arguments,
     branch_command,
-    dispatch,
     blocking,
     census,
+    dispatch,
     expansion,
     filing,
     hub,
     machine,
     parse,
+    pressing,
     pressure,
     repos,
     tickets,
@@ -25,6 +27,7 @@ from . import any_state, outcomes
 from . import handles
 from . import kinds
 from .bad import Bad
+from .pressing import read as pressure_read
 from .refusal import unparseable
 
 
@@ -122,18 +125,6 @@ def read_ticket(
 READS = {"act": read_pull, "act-ticket": read_ticket}
 
 
-def gates_of(options: argparse.Namespace) -> parse.Gates:
-    """Read the holds and pressure the caller gives.
-
-    Args:
-        options: the command line.
-
-    Returns:
-        The gates.
-    """
-    return parse.Gates(hold=options.hold, pressure=options.pressure)
-
-
 def github_of(options: argparse.Namespace, call: hub.Runner) -> actions.Hub:
     """Make the GitHub edge of the repository the command names.
 
@@ -150,6 +141,8 @@ def github_of(options: argparse.Namespace, call: hub.Runner) -> actions.Hub:
 def next_command(options: argparse.Namespace, call: hub.Runner, git: hub.Runner) -> int:
     """Print the next action and brief of each open PR and ticket.
 
+    The state of the runners is the first line, when no one item is asked for.
+
     Args:
         options: the command line.
         call: runs ``gh``.
@@ -158,9 +151,11 @@ def next_command(options: argparse.Namespace, call: hub.Runner, git: hub.Runner)
     Returns:
         The exit status.
     """
-    print(
-        census.rendered(listing(call, options.repo, gates_of(options)), options.number)
-    )
+    pressed = pressure_read(options, call)
+    if not options.number:
+        print(census.pressure_line(pressed.state))
+    found = listing(call, options.repo, pressed.gates)
+    print(census.rendered(found, options.number))
     return 0
 
 
@@ -298,13 +293,14 @@ def act_command(options: argparse.Namespace, call: hub.Runner, git: hub.Runner) 
     Returns:
         1 when the action was refused or failed, else 0.
     """
-    state = READS[options.command](
-        call, options.repo, options.number, gates_of(options)
-    )
+    pressed = pressing.read(options, call)
+    gates = pressed.gates
+    state = READS[options.command](call, options.repo, options.number, gates)
     step = machine.next_rule(state).do
     github = github_of(options, call)
     edge = {kinds.Action.PUSH: hub.Git(_run=git)}.get(step, github)
-    outcome = dispatch.run(step, state, asked(options), edge)
+    how = pressing.stepping(step, pressed.state, dispatch.run)
+    outcome = how(step, state, asked(options), edge)
     print(outcome)
     return outcomes.exited(
         outcome, int(isinstance(outcome, actions.Refused | outcomes.Failed))
@@ -351,11 +347,14 @@ COMMANDS = {
 }
 
 
+HERE = ambients.Ambient(shell=hub.call_shell)
+
+
 def main(
     argv: Sequence[str] | None = None,
     call: hub.Runner = hub.call_gh,
     git: hub.Runner = hub.call_git,
-    shell: expansion.Shell = hub.call_shell,
+    ambient: ambients.Ambient = HERE,
 ) -> int:
     """Run a command.
 
@@ -363,11 +362,12 @@ def main(
         argv: the arguments, ``sys.argv`` by default.
         call: runs ``gh``.
         git: runs ``git``.
-        shell: runs a command line for ``expand``.
+        ambient: what the process knows besides GitHub and git.
 
     Returns:
         The exit status.
     """
     options = arguments.command_line(REPO_COMMANDS.keys()).parse_args(argv)
-    options.shell = shell
+    options.shell = ambient.shell
+    options.now = ambient.now
     return COMMANDS[options.command](options, call, git)

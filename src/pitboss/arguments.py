@@ -51,7 +51,11 @@ def add_options(one: argparse.ArgumentParser) -> None:
         one: the command.
     """
     one.add_argument("--hold", action="store_true")
-    one.add_argument("--pressure", action="store_true")
+    one.add_argument(
+        "--pressure",
+        action="store_true",
+        help="deprecated (removal: #577): pitboss reads the runners itself",
+    )
     one.add_argument("--text", default="")
     one.add_argument("--branch", default="")
     one.add_argument("--verdict", choices=VERDICTS, default="ok")

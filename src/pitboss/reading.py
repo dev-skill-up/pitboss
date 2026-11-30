@@ -9,7 +9,7 @@ from . import handles
 from .bad import Bad, Fields
 from .kinds import Source
 
-ENVELOPES = ("check_runs", "workflow_runs", "statuses", "tree")
+ENVELOPES = ("check_runs", "workflow_runs", "statuses", "tree", "jobs")
 
 
 def decode(source: Source, text: str) -> object:

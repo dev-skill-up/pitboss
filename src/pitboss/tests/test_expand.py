@@ -9,7 +9,7 @@ from collections.abc import Callable
 
 from hamcrest import assert_that, contains_string, equal_to
 
-from pitboss import cli, digests, expansion, hub
+from pitboss import ambients, cli, digests, expansion, hub
 
 HEAD = "c" * 40
 PLAN = "## Plan\n"
@@ -129,7 +129,9 @@ class TestExpandCommand(unittest.TestCase):
             path = pathlib.Path(where) / "t.md"
             path.write_text("$ echo hi\n")
             code = cli.main(
-                ["expand", str(path)], git=lambda a: HEAD + "\n", shell=said("hi\n")
+                ["expand", str(path)],
+                git=lambda a: HEAD + "\n",
+                ambient=ambients.Ambient(shell=said("hi\n")),
             )
         assert_that(code, equal_to(0))
         assert_that(
