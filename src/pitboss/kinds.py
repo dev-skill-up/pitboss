@@ -175,6 +175,7 @@ class Tag(enum.Enum):
         TICKET_HAS_PR: the ticket is open and a PR fixes it.
         TICKET_BLOCKED: the ticket states a dependency on items that are open.
         TICKET_CONDITIONAL: the ticket states a dependency that names no item.
+        TICKET_SPLIT: the ticket says it is a piece of an item that is open.
         TICKET_PRESSED: a ticket to start now; its push and PR wait for the runners.
         BRANCH_STALE: a remote branch whose every PR is merged or closed.
         BRANCH_KEPT: a remote branch that is not deleted.
@@ -215,6 +216,7 @@ class Tag(enum.Enum):
     TICKET_HAS_PR = enum.auto()
     TICKET_BLOCKED = enum.auto()
     TICKET_CONDITIONAL = enum.auto()
+    TICKET_SPLIT = enum.auto()
     TICKET_PRESSED = enum.auto()
     BRANCH_STALE = enum.auto()
     BRANCH_KEPT = enum.auto()

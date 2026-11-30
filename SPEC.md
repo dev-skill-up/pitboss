@@ -14,6 +14,8 @@ closed set in `states.py`, or `Unparseable`. No I/O.
   that names no head, a mergeable state, an author association, a missing field) is `Unparseable(number, source,
   field, value)`. It is a state like the others, with its own brief: fix the parsing issue, with the input, the
   field and the value. Nothing unknown passes as a fact.
+- A body that says it is a piece, step or part of an open item is `TicketSplit` (`splitting.py`), carrying the
+  parent; the rule folds it into the parent and `file-ticket` refuses it (`SPLIT`, exit 1), a type, never a title list.
 - Holds, the `--hold` gate and runner pressure are decided here: they turn a draft or a mergeable state into
   `Held`. Only trusted comments (OWNER, MEMBER, COLLABORATOR) count.
 

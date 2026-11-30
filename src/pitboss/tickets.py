@@ -17,6 +17,7 @@ from .ticket_states import (
 from . import handles
 from . import kinds
 from . import blocking
+from . import splitting
 from . import ticketed
 from .refusal import unparseable
 from .ticketed import LABELS
@@ -113,38 +114,23 @@ def unfixed(
         answers: the issue answer of each item the ticket states it waits for.
 
     Returns:
-        ``Unprioritized`` when it has no priority label, ``TicketBlocked`` when
-        an item it waits for is open, else ``TicketNeedsPr``.
+        ``Unprioritized`` when it has no priority label, ``TicketSplit`` when it
+        is a piece of an open item, ``TicketBlocked`` when an item it waits for is
+        open, else ``TicketNeedsPr``.
     """
     priority = priority_of(data)
     if priority is None:
         return Unprioritized(number=n)
-    waits = blocking.still_open([(r, read_of(answers, r)) for r in wanted(data, repo)])
+    split = splitting.split_of(n, issue_empty(data, "body"), repo, answers)
+    if split:
+        return split
+    waits = blocking.open_among(answers, wanted(data, repo))
     if waits:
         return TicketBlocked(number=n, refs=waits)
     said = [] if wanted(data, repo) else blocking.conditions(issue_empty(data, "body"))
     if said:
         return TicketConditional(number=n, conditions=said)
     return TicketNeedsPr(number=n, form=form_of(data, priority))
-
-
-def read_of(answers: Answers, ref: handles.Ref) -> str:
-    """Take the issue answer of an item a ticket waits for.
-
-    Args:
-        answers: what was read.
-        ref: the item.
-
-    Returns:
-        Its answer.
-
-    Raises:
-        Bad: when it was not read.
-    """
-    found = answers.get(ref)
-    if found is None:
-        raise Bad(kinds.Source.ISSUE, "blockers", f"{ref.repo}#{ref.number}")
-    return found
 
 
 def body_text(text: str) -> str:
@@ -175,6 +161,22 @@ def wanted(data: Mapping[str, object], repo: str) -> Sequence[handles.Ref]:
         return []
 
 
+def pieces_of(data: Mapping[str, object], repo: str) -> Sequence[handles.Ref]:
+    """Read the items a ticket says it is a piece of.
+
+    Args:
+        data: the issue.
+        repo: ``owner/name`` for a bare ``#N``.
+
+    Returns:
+        The items, none when its body cannot be read.
+    """
+    try:
+        return splitting.parents(issue_empty(data, "body"), repo)
+    except Bad:
+        return []
+
+
 def rows_of(text: str) -> Sequence[Fields]:
     """Read an answer into its issues that are not PRs.
 
@@ -198,7 +200,9 @@ def wanted_by(text: str, repo: str) -> Sequence[handles.Ref]:
         The items, once each; none when the answer cannot be read.
     """
     try:
-        return blocking.ordered(r for x in rows_of(text) for r in wanted(x, repo))
+        return blocking.ordered(
+            r for x in rows_of(text) for r in (*wanted(x, repo), *pieces_of(x, repo))
+        )
     except Bad:
         return []
 

@@ -106,7 +106,9 @@ class TestActions(unittest.TestCase):
     def test_file_ticket(self) -> None:
         """File ticket."""
         spy = dbl.Spy()
-        out = filing.file_ticket(world.form("T"), spy)
+        out = filing.file_ticket(
+            ticket_states.TicketNeedsPr(number=0, form=world.form("T")), spy
+        )
         same(out, actions.Done(do=Verb.FILE_TICKET))
         wrote = spy.recorded[0]
         same((wrote.text, wrote.label), ("T", "p1"))

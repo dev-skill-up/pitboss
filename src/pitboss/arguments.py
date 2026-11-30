@@ -34,6 +34,7 @@ def add_filing(sub: "argparse._SubParsersAction[argparse.ArgumentParser]") -> No
     one.add_argument("--title", required=True)
     one.add_argument("--priority", choices=sorted(tickets.PRIORITIES), required=True)
     one.add_argument("--body", default="")
+    one.add_argument("--dry-run", action="store_true")
     one.add_argument(
         "--done-when",
         nargs=2,

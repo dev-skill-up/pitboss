@@ -88,6 +88,23 @@ class TicketConditional:
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
+class TicketSplit:
+    """The ticket says it is a piece of items that are still open (pitboss#569).
+
+    One task is one thing fixed, so a piece is folded into its parent, not worked.
+
+    Attributes:
+        number: the ticket, 0 for one not filed yet.
+        parents: the open items it says it is a piece of.
+        tag: its tag.
+    """
+
+    number: int
+    parents: Sequence[Ref]
+    tag: ClassVar[Tag] = Tag.TICKET_SPLIT
+
+
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
 class TicketPressed:
     """The ticket is ready to start and the runners are under pressure.
 
@@ -114,5 +131,6 @@ TicketState = (
     | TicketHasPr
     | TicketBlocked
     | TicketConditional
+    | TicketSplit
     | TicketPressed
 )

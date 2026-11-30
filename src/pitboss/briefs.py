@@ -216,6 +216,16 @@ def brief_merge(state: s.PullState) -> str:
             return f"PR #{state.pr.number}: merge it"
 
 
+STOPPED = (
+    ticket_states.TicketNeedsPr,
+    ticket_states.TicketPressed,
+    ticket_states.TicketHasPr,
+    ticket_states.TicketConditional,
+    ticket_states.TicketSplit,
+    ticket_states.TicketBlocked,
+)
+
+
 def brief_ticket(state: s.PullState | ticket_states.TicketState) -> str:
     """Say what to do about a ticket.
 
@@ -230,13 +240,7 @@ def brief_ticket(state: s.PullState | ticket_states.TicketState) -> str:
             return f"ticket #{number}: closed"
         case ticket_states.Numbered(number=number):
             return f"ticket #{number}: no priority label; only the owner sets it, skip"
-        case (
-            ticket_states.TicketNeedsPr()
-            | ticket_states.TicketPressed()
-            | ticket_states.TicketHasPr()
-            | ticket_states.TicketConditional()
-            | ticket_states.TicketBlocked()
-        ):
+        case _ if isinstance(state, STOPPED):
             return brief_stopped(state)
         case _:
             return brief_pull(state)
@@ -248,6 +252,7 @@ def brief_stopped(
         | ticket_states.TicketPressed
         | ticket_states.TicketHasPr
         | ticket_states.TicketConditional
+        | ticket_states.TicketSplit
         | ticket_states.TicketBlocked
     ),
 ) -> str:
@@ -268,8 +273,26 @@ def brief_stopped(
             return f"ticket #{number}: wait for PR #{pull}"
         case ticket_states.TicketConditional():
             return brief_condition(state)
+        case ticket_states.TicketSplit():
+            return brief_split(state)
         case _:
             return brief_blocked(state)
+
+
+def brief_split(state: ticket_states.TicketSplit) -> str:
+    """Say a ticket that is a piece of open items.
+
+    Args:
+        state: the state.
+
+    Returns:
+        One line, which begins with the number and says ``SPLIT``.
+    """
+    return (
+        f"ticket #{state.number}: SPLIT: a piece of "
+        f"{composed.waits_of(state.parents)}; "
+        "fold it into the parent, do not work it"
+    )
 
 
 def brief_pressed(state: ticket_states.TicketPressed) -> str:

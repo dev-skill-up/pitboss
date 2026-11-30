@@ -48,6 +48,7 @@ def number_of(state: any_state.State) -> int:
             | ticket_states.TicketHasPr(number=n)
             | ticket_states.TicketBlocked(number=n)
             | ticket_states.TicketConditional(number=n)
+            | ticket_states.TicketSplit(number=n)
             | ticket_states.TicketPressed(number=n)
             | kinds.Unparseable(number=n)
         ):
