@@ -7,7 +7,7 @@ from collections.abc import Iterator, Mapping, Sequence
 
 from hamcrest import assert_that, empty
 
-from pitboss import cli, hub, outcomes, parse
+from pitboss import cli, hub, parse
 from pitboss import states as s
 from pitboss import handles
 from pitboss import kinds
@@ -278,9 +278,6 @@ def answering(key: str, mode: str) -> hub.Runner:
 
         Returns:
             The answer.
-
-        Raises:
-            outcomes.Failure: when this is the read that fails.
         """
         path = args[-1]
         if key in path and mode == "fail":

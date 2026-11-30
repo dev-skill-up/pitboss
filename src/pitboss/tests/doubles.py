@@ -3,7 +3,7 @@
 import dataclasses
 import json
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping, MutableMapping, Sequence
 from typing import NoReturn, Protocol
 
 from pitboss import actions, outcomes
@@ -20,6 +20,9 @@ def fail(status: int, message: str) -> NoReturn:
     Args:
         status: its exit status.
         message: what it said.
+
+    Returns:
+        Never: it always raises.
 
     Raises:
         outcomes.Failure: always.
@@ -88,8 +91,26 @@ class Recording(Protocol):
         """
 
 
-class Writing(Recording, Protocol):
-    """A runner that also says which of its calls were writes."""
+class Writing(Protocol):
+    """A runner that remembers what it was asked, and which of it was a write."""
+
+    @property
+    def calls(self) -> Sequence[Sequence[str]]:
+        """What it was asked, in order.
+
+        Returns:
+            The calls.
+        """
+
+    def __call__(self, args: Sequence[str]) -> str:
+        """Answer one call.
+
+        Args:
+            args: the arguments of the program.
+
+        Returns:
+            The answer.
+        """
 
     @property
     def written(self) -> Sequence[Sequence[str]]:
@@ -171,16 +192,13 @@ class Git:
 
         Returns:
             The answer.
-
-        Raises:
-            outcomes.Failure: ``merge-base`` has no answer.
         """
         self._tape(args)
         if self.base is None and "merge-base" in args:
             fail(128, "no merge base")
-        if args[0] == "push" and self.push_raises:
+        if "push" in args and self.push_raises:
             fail(1, "rejected")
-        if args[0] == "ls-remote":
+        if "ls-remote" in args:
             return f"{self.remote} refs/heads/{self.branch}\n" if self.remote else ""
         head = HEAD if "HEAD" in args and "--abbrev-ref" not in args else self.branch
         answers = {"rev-parse": head, "merge-base": self.base}
@@ -216,56 +234,86 @@ def checked(
     )
 
 
-def _rows(text: str) -> list[object]:
-    """Flatten a slurped answer into its rows.
+# What GitHub shows once a write is made, by the route of the write: for each read
+# path, the object or the rows it then shows. ``{n}`` is the number in the route (the
+# branch of a ref), ``{body}`` and ``{title}`` the fields of the write.
+SHOWN_AFTER: Mapping[str, Mapping[str, object]] = {
+    "pulls/N/merge": {"pulls/{n}": {"merged": True}},
+    "pulls/N/ccr/ready_for_review": {"pulls/{n}": {"draft": False}},
+    "pulls/N/update-branch": {
+        "pulls/{n}": {"head": {"sha": "s"}, "base": {"ref": "main"}},
+        "compare": {"behind_by": 0},
+    },
+    "issues/N/comments": {"issues/{n}/comments": [{"body": "{body}"}]},
+    "actions/jobs/N/rerun": {
+        "actions/jobs/{n}": {"run_id": 5},
+        "actions/runs/5": {"run_attempt": 2},
+    },
+    "issues/N": {"issues/{n}": {"body": "{body}"}},
+    "git/refs/heads/N": {"git/ref/heads/{n}": None},
+    "pulls": {"pulls?state=open": [{"number": 1}]},
+    "issues": {"issues?state=all": [{"title": "{title}"}]},
+    "actions/workflows/check.yml/dispatches": {
+        "workflows/check.yml/runs": {"total_count": 1}
+    },
+}
+
+
+def filled(value: object, fields: Mapping[str, str]) -> object:
+    """Fill the fields of a write into a template of what GitHub shows.
 
     Args:
-        text: the answer.
+        value: the template: text, a list, an object or something else.
+        fields: the fields of the write.
 
     Returns:
-        The rows.
+        The same shape, with each text formatted.
     """
-    return [r for page in json.loads(text) for r in page]
+    if isinstance(value, str):
+        return value.format(**fields)
+    if isinstance(value, list):
+        return [filled(v, fields) for v in value]
+    if isinstance(value, dict):
+        return {k: filled(v, fields) for k, v in value.items()}
+    return value
 
 
-def _after(tail: str, fields: Mapping[str, str]) -> Mapping[str, object]:
-    """What GitHub would show once a write landed, by the read that shows it.
+def after(tail: str, fields: Mapping[str, str]) -> Mapping[str, object]:
+    """Say what GitHub shows once a write is made.
 
     Args:
-        tail: the path under the repository.
-        fields: the ``-f`` fields.
+        tail: the path of the write under the repository.
+        fields: the ``-f`` fields of the write.
 
     Returns:
-        The answer for each read path the write changes: a row to add to the rows
-        already there for a list, an object for a ``dict``, ``None`` for a path that
-        is gone.
+        The answer for each read path the write changes: a list of rows to add to the
+        rows already there, an object, or ``None`` for a path that is gone.
     """
-    number = "".join(re.findall(r"\d+", tail)[:1])
     ref = tail.startswith("git/refs/heads/")
-    route = "git/refs/heads/N" if ref else re.sub(r"(?<=/)\d+(?=/|$)", "N", tail)
-    routes: Mapping[str, Mapping[str, object]] = {
-        "pulls/N/merge": {f"pulls/{number}": {"merged": True}},
-        "pulls/N/ccr/ready_for_review": {f"pulls/{number}": {"draft": False}},
-        "pulls/N/update-branch": {
-            f"pulls/{number}": {"head": {"sha": "s"}, "base": {"ref": "main"}},
-            "compare": {"behind_by": 0},
-        },
-        "issues/N/comments": {tail: [{"body": fields.get("body", "")}]},
-        "actions/jobs/N/rerun": {
-            f"actions/jobs/{number}": {"run_id": 5},
-            "actions/runs/5": {"run_attempt": 2},
-        },
-        "issues/N": {tail: {"body": fields.get("body", "")}},
-        "git/refs/heads/N": {
-            "git/ref/heads/" + tail.removeprefix("git/refs/heads/"): None
-        },
-        "pulls": {"pulls?state=open": [{"number": 1}]},
-        "issues": {"issues?state=all": [{"title": fields.get("title", "")}]},
-        "actions/workflows/check.yml/dispatches": {
-            "workflows/check.yml/runs": {"total_count": 1}
-        },
+    shape = "git/refs/heads/N" if ref else re.sub(r"(?<=/)\d+(?=/|$)", "N", tail)
+    number = (
+        tail.removeprefix("git/refs/heads/")
+        if ref
+        else "".join(re.findall(r"\d+", tail)[:1])
+    )
+    return {
+        path.format(n=number): filled(found, fields)
+        for path, found in SHOWN_AFTER[shape].items()
     }
-    return routes[route]
+
+
+def kept(shown: MutableMapping[str, object], changes: Mapping[str, object]) -> None:
+    """Keep what a write changed, rows added to the rows already shown.
+
+    Args:
+        shown: what is shown, by read path.
+        changes: what the write changed.
+    """
+    for path, new in changes.items():
+        held = shown.get(path)
+        old = json.loads(held) if isinstance(held, str) else []
+        rows = [r for page in old for r in page]
+        shown[path] = json.dumps([[*rows, *new]]) if isinstance(new, list) else new
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
@@ -309,33 +357,14 @@ class Landing:
 
         Returns:
             The answer.
-
-        Raises:
-            outcomes.Failure: a write that raises, or a read of a path that is gone.
         """
         asked = self.inner(args)
         if "-X" in args:
-            tail = args[3].split("/", 3)[3]
             fields = dict(f.split("=", 1) for f in args[5::2])
             if self.lands:
-                self._land(_after(tail, fields))
-            if self.raises:
-                fail(1, "HTTP 504")
-            return asked
+                kept(self._shown, after(args[3].split("/", 3)[3], fields))
+            return fail(1, "HTTP 504") if self.raises else asked
         shown = next((v for k, v in self._shown.items() if k in args[-1]), asked)
         if shown is None:
             fail(1, "HTTP 404")
         return shown if isinstance(shown, str) else json.dumps([shown])
-
-    def _land(self, changes: Mapping[str, object]) -> None:
-        """Keep what a write changed.
-
-        Args:
-            changes: the answer for each read path.
-        """
-        for path, new in changes.items():
-            held = self._shown.get(path)
-            old = _rows(held) if isinstance(held, str) else []
-            self._shown[path] = (
-                json.dumps([[*old, *new]]) if isinstance(new, list) else new
-            )

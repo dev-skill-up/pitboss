@@ -7,7 +7,7 @@ import unittest
 from collections.abc import Callable, Mapping
 
 import pitboss
-from pitboss import actions, cli, hub, outcomes, writes
+from pitboss import actions, cli, hub, outcomes, probes, writes
 from pitboss.kinds import Action as Verb
 
 from .cliworld import fake
@@ -89,7 +89,7 @@ class TestOneFunnel(unittest.TestCase):
 
     def test_every_route_has_a_read_back_and_no_other_does(self) -> None:
         """A write kind with a route is read back, and the other way round."""
-        same(set(hub.PROBES), set(hub.ROUTES))
+        same(set(probes.PROBES), set(hub.ROUTES))
 
     def test_no_other_module_runs_a_program(self) -> None:
         """Only the edge runs ``gh`` or ``git``."""
@@ -128,7 +128,7 @@ class TestLanded(unittest.TestCase):
         """A failure that is not a 404 does not show the branch deleted."""
 
         w = actions.Write(do=Verb.DELETE_BRANCH, branch="b")
-        same(hub.branch_gone(lambda args: fail(1, "HTTP 500"), "o/r", w), 0)
+        same(probes.branch_gone(lambda args: fail(1, "HTTP 500"), "o/r", w), 0)
 
 
 class TestCommandLine(unittest.TestCase):
@@ -145,4 +145,4 @@ class TestCommandLine(unittest.TestCase):
 
     def test_a_landed_write_keeps_its_status(self) -> None:
         """Landed, the status is the outcome's own."""
-        same(cli.exited(outcomes.Done(do=Verb.MERGE), 1), 1)
+        same(outcomes.exited(outcomes.Done(do=Verb.MERGE), 1), 1)

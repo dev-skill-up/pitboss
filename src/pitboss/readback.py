@@ -2,10 +2,30 @@
 
 import json
 from collections.abc import Callable, Sequence
+from typing import Protocol
 
-from . import writes
 
-Reader = Callable[[str, writes.Write], int]
+class Written(Protocol):
+    """What of a write a reader looks for."""
+
+    @property
+    def text(self) -> str:
+        """The comment or title.
+
+        Returns:
+            The text.
+        """
+
+    @property
+    def body(self) -> str:
+        """The text of a ticket.
+
+        Returns:
+            The text.
+        """
+
+
+Reader = Callable[[str, Written], int]
 
 
 def rows(text: str) -> Sequence[object]:
@@ -100,7 +120,7 @@ def ends(pull: str) -> tuple[str, str]:
     return (nested(first, "head", "sha"), nested(first, "base", "ref"))
 
 
-def merged(text: str, w: writes.Write) -> int:
+def merged(text: str, w: Written) -> int:
     """Say whether the PR is shown merged.
 
     Args:
@@ -113,7 +133,7 @@ def merged(text: str, w: writes.Write) -> int:
     return int(field(text, "merged") is True)
 
 
-def ready(text: str, w: writes.Write) -> int:
+def ready(text: str, w: Written) -> int:
     """Say whether the PR is shown ready for review.
 
     Args:
@@ -137,7 +157,7 @@ def matching(name: str, written: str) -> Reader:
         The reader.
     """
 
-    def reader(text: str, w: writes.Write) -> int:
+    def reader(text: str, w: Written) -> int:
         return count_where(text, name, getattr(w, written))
 
     return reader
@@ -148,7 +168,7 @@ described = matching("body", "body")
 titled = matching("title", "text")
 
 
-def listed(text: str, w: writes.Write) -> int:
+def listed(text: str, w: Written) -> int:
     """Count the rows of a list.
 
     Args:
@@ -161,7 +181,7 @@ def listed(text: str, w: writes.Write) -> int:
     return len(rows(text))
 
 
-def dispatched(text: str, w: writes.Write) -> int:
+def dispatched(text: str, w: Written) -> int:
     """Read how many dispatched runs are listed.
 
     Args:

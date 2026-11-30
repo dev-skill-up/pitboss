@@ -46,4 +46,6 @@ class TestPushRead(unittest.TestCase):
     def test_a_remote_that_cannot_be_read_shows_nothing(self) -> None:
         """A failed read is not a sha."""
 
-        same(hub.Git(_run=lambda args: fail(128, "no remote")).remote("b"), "")
+        same(
+            hub.Git(_run=lambda args: fail(128, "no remote")).remote_is("b", ""), False
+        )

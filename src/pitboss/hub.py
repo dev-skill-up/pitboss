@@ -3,26 +3,12 @@
 import dataclasses
 import subprocess
 import urllib.parse
-from collections.abc import Callable, Mapping, Sequence
-from typing import Protocol
+from collections.abc import Mapping, Sequence
 
-from . import learn, outcomes, pulls, readback, seen, waiting, writes
+from . import learn, outcomes, probes, pulls, readback, seen, waiting, writes
+from .runner import Runner as Runner, get as get
 from . import handles
 from .kinds import Action as Verb
-
-
-class Runner(Protocol):
-    """Runs a program."""
-
-    def __call__(self, args: Sequence[str]) -> str:
-        """Run with arguments.
-
-        Args:
-            args: the arguments after the program.
-
-        Returns:
-            Standard output.
-        """
 
 
 def call_program(program: str, args: Sequence[str]) -> str:
@@ -85,23 +71,6 @@ def call_git(args: Sequence[str]) -> str:
         Standard output.
     """
     return call_program("git", args)
-
-
-def get(run: Runner, path: str) -> str:
-    """Read one REST path, every page, as text.
-
-    Args:
-        run: runs ``gh``.
-        path: the path under the API root.
-
-    Returns:
-        What ``gh`` printed, or what it said when it failed: the parser reads either,
-        and text that is no answer is an ``Unparseable`` that quotes it.
-    """
-    try:
-        return run(["api", "--paginate", "--slurp", path])
-    except outcomes.Failure as failure:
-        return failure.message
 
 
 def at(run: Runner, root: str, name: str, tail: str) -> str:
@@ -245,113 +214,26 @@ def send(run: Runner, repo: str, route: Route, w: writes.Write) -> None:
     run([*base, *[x for f in filled for x in ("-f", f)]])
 
 
-Probe = Callable[[Runner, str, writes.Write], int]
-Reader = readback.Reader
-
-
-def reading(path: str, reader: Reader) -> Probe:
-    """Make the probe that reads one path and reads the answer.
+def defined(w: writes.Write) -> tuple[Route, probes.Probe]:
+    """Find the call and the read-back of a write.
 
     Args:
-        path: the path under the repository, with ``{n}``, ``{branch}``, ``{label}``
-            and ``{owner}`` filled from the write.
-        reader: what the answer shows of the write.
-
-    Returns:
-        The probe.
-    """
-
-    def probe(run: Runner, repo: str, w: writes.Write) -> int:
-        tail = path.format(
-            n=w.number,
-            branch=urllib.parse.quote(w.branch),
-            label=urllib.parse.quote(w.label),
-            owner=repo.split("/")[0],
-        )
-        return reader(get(run, f"repos/{repo}/{tail}"), w)
-
-    return probe
-
-
-def updated_shown(run: Runner, repo: str, w: writes.Write) -> int:
-    """Say whether GitHub shows the PR's head holding all of its base.
-
-    Args:
-        run: runs ``gh``.
-        repo: ``owner/name``.
         w: the write.
 
     Returns:
-        1 when it does, else 0.
+        The route and the probe.
+
+    Raises:
+        outcomes.Refusal: no route or no read-back is defined for the action.
     """
-    sha, base = readback.ends(get(run, f"repos/{repo}/pulls/{w.number}"))
-    tail = f"compare/{base}...{sha}"
-    return readback.caught_up(get(run, f"repos/{repo}/{tail}")) if sha else 0
+    probe = probes.PROBES.get(w.do)
+    route = ROUTES.get(w.do)
+    if probe is None or route is None:
+        raise outcomes.Refusal(f"no read-back is defined for {w.do.name}")
+    return route, probe
 
 
-def job_shown(run: Runner, repo: str, w: writes.Write) -> int:
-    """Read the attempt of the run the job belongs to.
-
-    Args:
-        run: runs ``gh``.
-        repo: ``owner/name``.
-        w: the write.
-
-    Returns:
-        The attempt, which a rerun raises.
-    """
-    job = get(run, f"repos/{repo}/actions/jobs/{w.job}")
-    attempt = get(run, f"repos/{repo}/actions/runs/{readback.number(job, 'run_id')}")
-    return readback.number(attempt, "run_attempt")
-
-
-def branch_gone(run: Runner, repo: str, w: writes.Write) -> int:
-    """Say whether GitHub shows no such branch.
-
-    Args:
-        run: runs ``gh``.
-        repo: ``owner/name``.
-        w: the write.
-
-    Returns:
-        1 when GitHub answers 404 for it, else 0.
-    """
-    path = f"repos/{repo}/git/ref/heads/{urllib.parse.quote(w.branch, '/')}"
-    try:
-        run(["api", path])
-    except outcomes.Failure as failure:
-        return int("404" in failure.message)
-    return 0
-
-
-COMMENTED = (
-    Verb.REVIEW,
-    Verb.REVIEW_PLAN,
-    Verb.STEPS_DONE,
-    Verb.RERUN,
-    Verb.BLOCK,
-    Verb.PLAN_CHECK,
-    Verb.RULING,
-)
-# What each write kind reads back: a number that is higher once GitHub shows the write.
-PROBES: Mapping[Verb, Probe] = {
-    **{do: reading("issues/{n}/comments", readback.commented) for do in COMMENTED},
-    Verb.MERGE: reading("pulls/{n}", readback.merged),
-    Verb.UNDRAFT: reading("pulls/{n}", readback.ready),
-    Verb.UPDATE_BRANCH: updated_shown,
-    Verb.RERUN_JOB: job_shown,
-    Verb.BLOCK_TICKET: reading("issues/{n}", readback.described),
-    Verb.DELETE_BRANCH: branch_gone,
-    Verb.PR_CREATE: reading("pulls?state=open&head={owner}:{branch}", readback.listed),
-    Verb.FILE_TICKET: reading("issues?state=all&labels={label}", readback.titled),
-    Verb.DISPATCH: reading(
-        "actions/workflows/check.yml/runs?event=workflow_dispatch&branch={branch}",
-        readback.dispatched,
-    ),
-}
-
-
-def landed(run: Runner, repo: str, w: writes.Write, route: Route, probe: Probe) -> None:
+def landed(run: Runner, repo: str, w: writes.Write) -> None:
     """Make one write and read GitHub back: the one way the package changes GitHub.
 
     The command's exit is never the proof. A command that raised, with the write shown,
@@ -361,13 +243,12 @@ def landed(run: Runner, repo: str, w: writes.Write, route: Route, probe: Probe) 
         run: runs ``gh``.
         repo: ``owner/name``.
         w: the write.
-        route: the call that makes it.
-        probe: what GitHub shows of it.
 
     Raises:
         outcomes.Failure: the command failed and GitHub does not show the write.
         outcomes.Unlanded: the command returned and GitHub does not show the write.
     """
+    route, probe = defined(w)
     before = probe(run, repo, w)
     try:
         send(run, repo, route, w)
@@ -391,16 +272,8 @@ class Github:
 
         Args:
             w: the write.
-
-        Raises:
-            outcomes.Refusal: no read-back is defined for the action, so nothing
-                was written.
         """
-        probe = PROBES.get(w.do)
-        route = ROUTES.get(w.do)
-        if probe is None or route is None:
-            raise outcomes.Refusal(f"no read-back is defined for {w.do.name}")
-        landed(self._run, self._repo, w, route, probe)
+        landed(self._run, self._repo, w)
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
@@ -435,8 +308,8 @@ class Git:
 
     _run: Runner = call_git
 
-    def write(self, w: writes.Write) -> None:
-        """Push the head to the branch, when the checkout is the PR's.
+    def checked_out(self, w: writes.Write) -> None:
+        """Say that the checkout is the PR's branch and holds the PR's head.
 
         Args:
             w: the write.
@@ -444,7 +317,6 @@ class Git:
         Raises:
             outcomes.Refusal: the checked-out branch is not the PR's, or the PR's head
                 is not in its history.
-            outcomes.Unlanded: the push returned and the remote does not show it.
         """
         branch = self._run(["rev-parse", "--abbrev-ref", "HEAD"]).strip()
         if branch != w.branch:
@@ -457,29 +329,44 @@ class Git:
             base = ""
         if base != w.head:
             raise outcomes.Refusal(f"the PR's head {w.head!r} is not in this checkout")
+
+    def write(self, w: writes.Write) -> None:
+        """Push the head to the branch, and read the remote.
+
+        A push that raised while the remote shows the head is done; a push that
+        returned while the remote does not show it is lost.
+
+        Args:
+            w: the write.
+
+        Raises:
+            outcomes.Failure: the push failed and the remote does not show the head.
+            outcomes.Unlanded: the push returned and the remote does not show it.
+        """
+        self.checked_out(w)
         pushed = self._run(["rev-parse", "HEAD"]).strip()
-        raised: outcomes.Failure | None = None
+        shown = (w.branch, pushed)
         try:
             self._run(["push", "origin", f"HEAD:{w.branch}"])
-        except outcomes.Failure as failure:
-            raised = failure
-        if self.remote(w.branch) == pushed:
+        except outcomes.Failure:
+            if not self.remote_is(*shown):
+                raise
             return
-        if raised:
-            raise raised
-        raise outcomes.Unlanded(f"the remote's {w.branch!r} is not at {pushed}")
+        if not self.remote_is(*shown):
+            raise outcomes.Unlanded(f"the remote's {w.branch!r} is not at {pushed}")
 
-    def remote(self, branch: str) -> str:
-        """Read where the remote says the branch is.
+    def remote_is(self, branch: str, sha: str) -> bool:
+        """Read the remote and say whether it shows the branch at the commit.
 
         Args:
             branch: the branch.
+            sha: the commit.
 
         Returns:
-            The sha, empty when the remote shows none or cannot be read.
+            Whether it does; a remote that cannot be read shows nothing.
         """
         try:
             listing = self._run(["ls-remote", "origin", f"refs/heads/{branch}"])
         except outcomes.Failure:
-            return ""
-        return readback.remote_sha(listing)
+            return False
+        return readback.remote_sha(listing) == sha
