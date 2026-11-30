@@ -55,6 +55,25 @@ class Failed:
     message: str
 
 
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
+class NotLanded:
+    """The action wrote, and GitHub does not show it.
+
+    Attributes:
+        do: the action.
+        why: what was read back instead.
+        exit: the exit status of the command that reports it.
+    """
+
+    do: Verb
+    why: str
+    exit: int = 2
+
+
+class Unlanded(Exception):
+    """The edge wrote, read GitHub back, and the write is not there."""
+
+
 class Refusal(Exception):
     """The edge refuses a write it cannot show is safe."""
 
@@ -98,4 +117,4 @@ class Failure(Exception):
         return str(self.args[1])
 
 
-Outcome = Done | Reported | Refused | Failed
+Outcome = Done | Reported | Refused | Failed | NotLanded

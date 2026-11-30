@@ -13,6 +13,7 @@ from pitboss import handles
 from pitboss import kinds
 from pitboss.handles import Input
 
+from .doubles import fail
 from . import world
 
 JUNK: Sequence[object] = (
@@ -283,7 +284,7 @@ def answering(key: str, mode: str) -> hub.Runner:
         """
         path = args[-1]
         if key in path and mode == "fail":
-            raise outcomes.Failure.of(status=1, message="gh: Not Found (HTTP 404)")
+            fail(1, "gh: Not Found (HTTP 404)")
         return mode if key in path else good(path)
 
     return run

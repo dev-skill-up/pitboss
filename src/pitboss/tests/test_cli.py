@@ -101,7 +101,7 @@ class TestCli(unittest.TestCase):
         code, out = run("act", "o/r", "3", call=call)
         same(code, 0)
         has(out, "Done")
-        same(call.calls[-1][-2:], ["-f", "merge_method=merge"])
+        same(call.written[-1][-2:], ["-f", "merge_method=merge"])
 
     def test_act_held_writes_nothing(self) -> None:
         """Act held writes nothing."""
@@ -131,7 +131,7 @@ class TestCli(unittest.TestCase):
             "none",
             call=call,
         )
-        body = call.calls[-1][-1]
+        body = call.written[-1][-1]
         has(body, "Execution: changes needed")
         has(body, "Ticket: o/r#7 " + digests.text_digest("x"))
 
@@ -140,7 +140,7 @@ class TestCli(unittest.TestCase):
         call = fake(thread=())
         run("act", "o/r", "3", "--verdict", "refused", call=call)
         same(
-            call.calls[-1][-1],
+            call.written[-1][-1],
             f"body=Plan check\nPlan check: refused\nPlan-digest: {world.PLAN}",
         )
 
@@ -210,13 +210,13 @@ class TestBlock(unittest.TestCase):
         )
         same(code, 0)
         has(out, "Done")
-        has(call.calls[-1][-1], "bats-lang/pwa#329, o/r#12")
+        has(call.written[-1][-1], "bats-lang/pwa#329, o/r#12")
 
     def test_block_ticket_edits_the_body(self) -> None:
         """``block-ticket`` patches the body with the line the parser reads."""
         call = fake()
         same(run("block-ticket", "o/r", "7", "--on", "#12", call=call)[0], 0)
-        sent = call.calls[-1]
+        sent = call.written[-1]
         same(
             (sent[3], sent[-1].endswith("until o/r#12.\n")),
             ("repos/o/r/issues/7", True),

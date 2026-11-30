@@ -2,6 +2,7 @@
 
 import argparse
 import pathlib
+import sys
 from collections.abc import Mapping, Sequence
 
 from . import (
@@ -242,8 +243,9 @@ def file_command(options: argparse.Namespace, call: hub.Runner, git: hub.Runner)
         body=options.body,
         done_when=[ticketed.Claim(claim=c, evidence=e) for c, e in options.done_when],
     )
-    print(filing.file_ticket(form, github))
-    return 0
+    outcome = filing.file_ticket(form, github)
+    print(outcome)
+    return exited(outcome, 0)
 
 
 def block_command(
@@ -260,8 +262,9 @@ def block_command(
         The exit status.
     """
     github = github_of(options, call)
-    print(actions.block(options.number, asked(options), github))
-    return 0
+    outcome = actions.block(options.number, asked(options), github)
+    print(outcome)
+    return exited(outcome, 0)
 
 
 def block_ticket_command(
@@ -285,8 +288,9 @@ def block_ticket_command(
         print(census.line(options.repo, unparseable(bad, options.number)))
         return 1
     github = github_of(options, call)
-    print(actions.block_ticket(options.number, body, asked(options), github))
-    return 0
+    outcome = actions.block_ticket(options.number, body, asked(options), github)
+    print(outcome)
+    return exited(outcome, 0)
 
 
 def expand_command(
@@ -308,6 +312,23 @@ def expand_command(
     return 0
 
 
+def exited(outcome: outcomes.Outcome, status: int) -> int:
+    """Say a write GitHub does not show, and give the status of the outcome.
+
+    Args:
+        outcome: what the action gave.
+        status: the status when GitHub shows the write.
+
+    Returns:
+        2 for a write that is not shown (``NOT LANDED`` on standard error), else the
+        status.
+    """
+    if isinstance(outcome, outcomes.NotLanded):
+        print(f"NOT LANDED: {outcome}", file=sys.stderr)
+        return outcome.exit
+    return status
+
+
 def act_command(options: argparse.Namespace, call: hub.Runner, git: hub.Runner) -> int:
     """Run the next action of a PR or a ticket.
 
@@ -327,7 +348,7 @@ def act_command(options: argparse.Namespace, call: hub.Runner, git: hub.Runner) 
     edge = {kinds.Action.PUSH: hub.Git(_run=git)}.get(step, github)
     outcome = dispatch.run(step, state, asked(options), edge)
     print(outcome)
-    return int(isinstance(outcome, actions.Refused | outcomes.Failed))
+    return exited(outcome, int(isinstance(outcome, actions.Refused | outcomes.Failed)))
 
 
 def asked(options: argparse.Namespace) -> actions.Ask:

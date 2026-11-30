@@ -16,7 +16,7 @@ import pitboss.kinds as kinds
 from pitboss.kinds import Action as Verb, Tag
 
 from . import world
-from .doubles import Result, Recording, Spy, Table, checked
+from .doubles import Landing, Recording, Result, Spy, Table, Writing, checked
 
 Shape = TypeVar("Shape")
 
@@ -325,9 +325,9 @@ def calls_of(write: actions.Write) -> Sequence[Sequence[str]]:
     Returns:
         The calls.
     """
-    table = Table()
+    table = Landing(inner=Table())
     hub.Github(_repo="o/r", _run=table).write(write)
-    return table.calls
+    return table.written
 
 
 def plan_only(text: str) -> actions.Ask:
@@ -342,14 +342,14 @@ def plan_only(text: str) -> actions.Ask:
     return checked(actions.Ask(text=text))
 
 
-def asked_with(runner: Recording, argument: str) -> None:
+def asked_with(runner: Writing, argument: str) -> None:
     """Assert that the last call a runner was given holds an argument.
 
     Args:
         runner: the runner.
         argument: what the call must hold.
     """
-    same(argument in runner.calls[-1], True)
+    same(argument in runner.written[-1], True)
 
 
 def pushed_branch(runner: Recording) -> None:
@@ -358,7 +358,7 @@ def pushed_branch(runner: Recording) -> None:
     Args:
         runner: the runner.
     """
-    same(runner.calls[-1], ["push", "origin", "HEAD:branch"])
+    same(["push", "origin", "HEAD:branch"] in runner.calls, True)
 
 
 def read_filed(

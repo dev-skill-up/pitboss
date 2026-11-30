@@ -3,10 +3,10 @@
 import dataclasses
 import subprocess
 import urllib.parse
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from typing import Protocol
 
-from . import learn, outcomes, pulls, seen, waiting, writes
+from . import learn, outcomes, pulls, readback, seen, waiting, writes
 from . import handles
 from .kinds import Action as Verb
 
@@ -245,16 +245,138 @@ def send(run: Runner, repo: str, route: Route, w: writes.Write) -> None:
     run([*base, *[x for f in filled for x in ("-f", f)]])
 
 
-def routed(run: Runner, repo: str, w: writes.Write) -> None:
-    """Write an action that is one REST call.
+Probe = Callable[[Runner, str, writes.Write], int]
+Reader = readback.Reader
+
+
+def reading(path: str, reader: Reader) -> Probe:
+    """Make the probe that reads one path and reads the answer.
+
+    Args:
+        path: the path under the repository, with ``{n}``, ``{branch}``, ``{label}``
+            and ``{owner}`` filled from the write.
+        reader: what the answer shows of the write.
+
+    Returns:
+        The probe.
+    """
+
+    def probe(run: Runner, repo: str, w: writes.Write) -> int:
+        tail = path.format(
+            n=w.number,
+            branch=urllib.parse.quote(w.branch),
+            label=urllib.parse.quote(w.label),
+            owner=repo.split("/")[0],
+        )
+        return reader(get(run, f"repos/{repo}/{tail}"), w)
+
+    return probe
+
+
+def updated_shown(run: Runner, repo: str, w: writes.Write) -> int:
+    """Say whether GitHub shows the PR's head holding all of its base.
 
     Args:
         run: runs ``gh``.
         repo: ``owner/name``.
         w: the write.
 
+    Returns:
+        1 when it does, else 0.
     """
-    send(run, repo, ROUTES[w.do], w)
+    sha, base = readback.ends(get(run, f"repos/{repo}/pulls/{w.number}"))
+    tail = f"compare/{base}...{sha}"
+    return readback.caught_up(get(run, f"repos/{repo}/{tail}")) if sha else 0
+
+
+def job_shown(run: Runner, repo: str, w: writes.Write) -> int:
+    """Read the attempt of the run the job belongs to.
+
+    Args:
+        run: runs ``gh``.
+        repo: ``owner/name``.
+        w: the write.
+
+    Returns:
+        The attempt, which a rerun raises.
+    """
+    job = get(run, f"repos/{repo}/actions/jobs/{w.job}")
+    attempt = get(run, f"repos/{repo}/actions/runs/{readback.number(job, 'run_id')}")
+    return readback.number(attempt, "run_attempt")
+
+
+def branch_gone(run: Runner, repo: str, w: writes.Write) -> int:
+    """Say whether GitHub shows no such branch.
+
+    Args:
+        run: runs ``gh``.
+        repo: ``owner/name``.
+        w: the write.
+
+    Returns:
+        1 when GitHub answers 404 for it, else 0.
+    """
+    path = f"repos/{repo}/git/ref/heads/{urllib.parse.quote(w.branch, '/')}"
+    try:
+        run(["api", path])
+    except outcomes.Failure as failure:
+        return int("404" in failure.message)
+    return 0
+
+
+COMMENTED = (
+    Verb.REVIEW,
+    Verb.REVIEW_PLAN,
+    Verb.STEPS_DONE,
+    Verb.RERUN,
+    Verb.BLOCK,
+    Verb.PLAN_CHECK,
+    Verb.RULING,
+)
+# What each write kind reads back: a number that is higher once GitHub shows the write.
+PROBES: Mapping[Verb, Probe] = {
+    **{do: reading("issues/{n}/comments", readback.commented) for do in COMMENTED},
+    Verb.MERGE: reading("pulls/{n}", readback.merged),
+    Verb.UNDRAFT: reading("pulls/{n}", readback.ready),
+    Verb.UPDATE_BRANCH: updated_shown,
+    Verb.RERUN_JOB: job_shown,
+    Verb.BLOCK_TICKET: reading("issues/{n}", readback.described),
+    Verb.DELETE_BRANCH: branch_gone,
+    Verb.PR_CREATE: reading("pulls?state=open&head={owner}:{branch}", readback.listed),
+    Verb.FILE_TICKET: reading("issues?state=all&labels={label}", readback.titled),
+    Verb.DISPATCH: reading(
+        "actions/workflows/check.yml/runs?event=workflow_dispatch&branch={branch}",
+        readback.dispatched,
+    ),
+}
+
+
+def landed(run: Runner, repo: str, w: writes.Write, route: Route, probe: Probe) -> None:
+    """Make one write and read GitHub back: the one way the package changes GitHub.
+
+    The command's exit is never the proof. A command that raised, with the write shown,
+    is not made again; a command that returned, with the write not shown, is lost.
+
+    Args:
+        run: runs ``gh``.
+        repo: ``owner/name``.
+        w: the write.
+        route: the call that makes it.
+        probe: what GitHub shows of it.
+
+    Raises:
+        outcomes.Failure: the command failed and GitHub does not show the write.
+        outcomes.Unlanded: the command returned and GitHub does not show the write.
+    """
+    before = probe(run, repo, w)
+    try:
+        send(run, repo, route, w)
+    except outcomes.Failure:
+        if probe(run, repo, w) > before:
+            return
+        raise
+    if probe(run, repo, w) <= before:
+        raise outcomes.Unlanded(f"{w.do.name} returned and GitHub does not show it")
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
@@ -265,12 +387,20 @@ class Github:
     _run: Runner = call_gh
 
     def write(self, w: writes.Write) -> None:
-        """Write one action.
+        """Write one action, read back.
 
         Args:
             w: the write.
+
+        Raises:
+            outcomes.Refusal: no read-back is defined for the action, so nothing
+                was written.
         """
-        routed(self._run, self._repo, w)
+        probe = PROBES.get(w.do)
+        route = ROUTES.get(w.do)
+        if probe is None or route is None:
+            raise outcomes.Refusal(f"no read-back is defined for {w.do.name}")
+        landed(self._run, self._repo, w, route, probe)
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
@@ -314,6 +444,7 @@ class Git:
         Raises:
             outcomes.Refusal: the checked-out branch is not the PR's, or the PR's head
                 is not in its history.
+            outcomes.Unlanded: the push returned and the remote does not show it.
         """
         branch = self._run(["rev-parse", "--abbrev-ref", "HEAD"]).strip()
         if branch != w.branch:
@@ -326,4 +457,29 @@ class Git:
             base = ""
         if base != w.head:
             raise outcomes.Refusal(f"the PR's head {w.head!r} is not in this checkout")
-        self._run(["push", "origin", f"HEAD:{w.branch}"])
+        pushed = self._run(["rev-parse", "HEAD"]).strip()
+        raised: outcomes.Failure | None = None
+        try:
+            self._run(["push", "origin", f"HEAD:{w.branch}"])
+        except outcomes.Failure as failure:
+            raised = failure
+        if self.remote(w.branch) == pushed:
+            return
+        if raised:
+            raise raised
+        raise outcomes.Unlanded(f"the remote's {w.branch!r} is not at {pushed}")
+
+    def remote(self, branch: str) -> str:
+        """Read where the remote says the branch is.
+
+        Args:
+            branch: the branch.
+
+        Returns:
+            The sha, empty when the remote shows none or cannot be read.
+        """
+        try:
+            listing = self._run(["ls-remote", "origin", f"refs/heads/{branch}"])
+        except outcomes.Failure:
+            return ""
+        return readback.remote_sha(listing)

@@ -20,7 +20,7 @@ from pitboss.branch_states import Branch, BranchKept, BranchStale, Why
 from pitboss.kinds import Action as Verb, Source, Tag
 
 from .cliworld import run
-from .doubles import Table
+from .doubles import Landing, Table
 from .patterns import same
 
 
@@ -145,7 +145,7 @@ def deleted(argv: Sequence[str]) -> Sequence[Sequence[str]]:
     Returns:
         The calls that delete.
     """
-    table = Table(answers=ANSWERS)
+    table = Landing(inner=Table(answers=ANSWERS))
     run(cli.main, "stale-branches", *argv, call=table)
     return [list(c) for c in table.calls if "DELETE" in c]
 
@@ -155,7 +155,13 @@ REAL = ["o/r", "--no-dry-run"]
 CASES: Mapping[str, Case] = {
     "dry": (["o/r"], Table(answers=ANSWERS), 0, "done: would delete"),
     "kept": (["o/r"], Table(answers=ANSWERS), 0, "busy: kept, a PR of it"),
-    "real": (REAL, Table(answers=ANSWERS), 0, "done: deleted"),
+    "real": (REAL, Landing(inner=Table(answers=ANSWERS)), 0, "done: deleted"),
+    "lost": (
+        REAL,
+        Landing(inner=Table(answers=ANSWERS), lands=False),
+        2,
+        "done: NOT LANDED",
+    ),
     "refused": (REAL, Failing(), 1, "done: not deleted: 403"),
     "unreadable": (["o/r"], Table(broken=True), 1, "o/r: Unparseable(source=REPOS"),
 }
