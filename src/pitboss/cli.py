@@ -165,19 +165,6 @@ def next_command(options: argparse.Namespace, call: hub.Runner, git: hub.Runner)
     return 0
 
 
-def live_names(run: hub.Runner, owner: str) -> repos.Names:
-    """Read the repositories of an owner that are not archived.
-
-    Args:
-        run: runs ``gh``.
-        owner: the organization.
-
-    Returns:
-        Their ``owner/name``, or ``Unparseable``.
-    """
-    return repos.live(hub.at(run, "orgs", owner, "repos"))
-
-
 def census_command(
     options: argparse.Namespace, call: hub.Runner, git: hub.Runner
 ) -> int:
@@ -192,14 +179,49 @@ def census_command(
     Returns:
         1 when any item is ``Unparseable``, else 0.
     """
-    gates = parse.Gates(hold=False, pressure=False)
-    names = options.repo or live_names(call, options.owner)
-    if isinstance(names, kinds.Unparseable):
-        print(census.line(options.owner, names))
+    found = counted(options, call)
+    if isinstance(found, kinds.Unparseable):
+        print(census.line(options.owner, found))
         return 1
-    found = census.of_repos(names, lambda n: listing(call, n, gates))
     print("\n".join([*found.lines, *census.totals(found)]))
     return int(found.unparseable > 0)
+
+
+def counted(
+    options: argparse.Namespace, call: hub.Runner
+) -> census.Counted | kinds.Unparseable:
+    """Read every open PR and ticket of the repositories the command covers.
+
+    Args:
+        options: the command line; ``owner``, or ``--repo`` when given.
+        call: runs ``gh``.
+
+    Returns:
+        What the census found, or the ``Unparseable`` list of repositories.
+    """
+    gates = parse.Gates(hold=False, pressure=False)
+    names = options.repo or repos.live_names(call, options.owner)
+    if isinstance(names, kinds.Unparseable):
+        return names
+    return census.of_repos(names, lambda n: listing(call, n, gates))
+
+
+def owner_command(
+    options: argparse.Namespace, call: hub.Runner, git: hub.Runner
+) -> int:
+    """Print the count of items paused for the owner, and nothing else.
+
+    Args:
+        options: the command line; the repositories as for ``census``.
+        call: runs ``gh``.
+        git: unused.
+
+    Returns:
+        1 when an input cannot be read, so the count is not whole, else 0.
+    """
+    found = counted(options, call)
+    print(census.paused_line(found))
+    return int(isinstance(found, kinds.Unparseable) or found.unparseable > 0)
 
 
 def file_command(options: argparse.Namespace, call: hub.Runner, git: hub.Runner) -> int:
@@ -324,26 +346,11 @@ def asked(options: argparse.Namespace) -> actions.Ask:
         plan=arguments.GRADES[options.plan],
         execution=tuple(arguments.GRADES[g] for g in options.execution),
         branch=options.branch,
-        on=tuple(items_of(options.on, options.repo)),
+        on=tuple(blocking.items_of(options.on, options.repo)),
         overlap_check=options.overlap_check.strip(),
         quarantine_check=options.quarantine_check.strip(),
         race_check=options.race_check.strip(),
     )
-
-
-def items_of(said: Sequence[str], repo: str) -> Sequence[handles.Ref]:
-    """Read the items of ``--on``: ``owner/name#n``, or ``#n`` in the repository.
-
-    Args:
-        said: what the caller wrote.
-        repo: ``owner/name`` for a bare ``#n``.
-
-    Returns:
-        The items.
-    """
-    return [
-        r for x in said for r in blocking.stated(f"cannot be worked on until {x}", repo)
-    ]
 
 
 REPO_COMMANDS = {
@@ -358,6 +365,7 @@ COMMANDS = {
     **REPO_COMMANDS,
     "expand": expand_command,
     "census": census_command,
+    "owner-count": owner_command,
     "stale-branches": branch_command.stale_branches_command,
 }
 

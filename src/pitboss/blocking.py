@@ -247,3 +247,16 @@ def still_open(items: Sequence[tuple[handles.Ref, str]]) -> Sequence[handles.Ref
         )
         == "open"
     ]
+
+
+def items_of(said: Sequence[str], repo: str) -> Sequence[handles.Ref]:
+    """Read the items of ``--on``: ``owner/name#n``, or ``#n`` in the repository.
+
+    Args:
+        said: what the caller wrote.
+        repo: ``owner/name`` for a bare ``#n``.
+
+    Returns:
+        The items.
+    """
+    return [r for x in said for r in stated(f"cannot be worked on until {x}", repo)]
