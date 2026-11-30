@@ -6,7 +6,7 @@ Pure. It reads only the tag of the state it is given, never a field.
 import dataclasses
 from collections.abc import Mapping, Sequence
 
-from . import any_state, branch_states
+from . import any_state, branch_states, pressure_states
 from .kinds import Action as Verb, Tag
 
 
@@ -98,11 +98,50 @@ RULES: Mapping[Tag, Rule] = {
     Tag.TICKET_BLOCKED: then_do(Verb.REPORT, Tag.TICKET_BLOCKED, Tag.TICKET_NEEDS_PR),
     Tag.BRANCH_STALE: then_do(Verb.DELETE_BRANCH),
     Tag.BRANCH_KEPT: then_do(Verb.REPORT, Tag.BRANCH_KEPT),
+    Tag.PRESSURE_CLEAR: then_do(Verb.REPORT, Tag.PRESSURE_CLEAR),
+    Tag.PRESSURE_QUEUE: then_do(Verb.REPORT, Tag.PRESSURE_QUEUE),
+    Tag.PRESSURE_BACKLOG: then_do(Verb.REPORT, Tag.PRESSURE_BACKLOG),
+    Tag.PRESSURE_TOLD: then_do(Verb.REPORT, Tag.PRESSURE_TOLD),
     Tag.UNPARSEABLE: then_do(Verb.REPORT, Tag.UNPARSEABLE),
 }
 
+# Runner pressure (keyword: runner-pressure): which states of the runners hold the
+# writes below. A change of the rule is a change of this table.
+PRESSING: Mapping[Tag, bool] = {
+    Tag.PRESSURE_CLEAR: False,
+    Tag.PRESSURE_QUEUE: True,
+    Tag.PRESSURE_BACKLOG: True,
+    Tag.PRESSURE_TOLD: True,
+    Tag.UNPARSEABLE: False,
+}
+PRESSURE_HOLDS = frozenset(
+    {
+        Verb.PUSH,
+        Verb.PR_CREATE,
+        Verb.MERGE,
+        Verb.ENQUEUE,
+        Verb.RERUN,
+        Verb.RERUN_JOB,
+        Verb.DISPATCH,
+    }
+)
 
-def next_rule(state: any_state.State | branch_states.Branch) -> Rule:
+
+def presses(state: pressure_states.Pressure) -> bool:
+    """Say whether the state of the runners holds the writes of ``PRESSURE_HOLDS``.
+
+    Args:
+        state: the state; only its tag is read.
+
+    Returns:
+        Whether it does.
+    """
+    return PRESSING[state.tag]
+
+
+def next_rule(
+    state: any_state.State | branch_states.Branch | pressure_states.Pressure,
+) -> Rule:
     """Say the next action for a state.
 
     Args:

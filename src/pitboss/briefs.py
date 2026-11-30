@@ -1,10 +1,13 @@
 """The brief of each state, read from the state's fields only."""
 
+import datetime
+
 from . import composed
 from . import handles
 from . import kinds
 from . import states as s
 from . import any_state
+from . import pressure_states
 from . import ticket_states
 from .kinds import Tag
 
@@ -335,6 +338,44 @@ def brief_blocked(state: ticket_states.TicketBlocked) -> str:
         f"ticket #{state.number}: cannot be worked on until "
         f"{composed.waits_of(state.refs)}"
     )
+
+
+def aged(age: datetime.timedelta) -> str:
+    """Say how long something waited.
+
+    Args:
+        age: the time.
+
+    Returns:
+        Whole hours and minutes, ``2h31m``.
+    """
+    hours, rest = divmod(int(age.total_seconds()) // 60, 60)
+    return f"{hours}h{rest:02d}m"
+
+
+def brief_pressure(state: pressure_states.Pressure) -> str:
+    """Say the state of the runners, on one line.
+
+    Args:
+        state: the state.
+
+    Returns:
+        ``runner pressure:`` and the state with what it carries.
+    """
+    match state:
+        case pressure_states.Queue(jobs=jobs):
+            return (
+                f"runner pressure: Queue({jobs}): push, PR, merge and re-run are held"
+            )
+        case pressure_states.Backlog(runs=runs, running=running, oldest_age=age):
+            said = f"Backlog({runs}, {running}, {aged(age)})"
+            return f"runner pressure: {said}: push, PR, merge and re-run are held"
+        case pressure_states.Told():
+            return "runner pressure: Told (--pressure, deprecated): writes are held"
+        case pressure_states.Clear():
+            return "runner pressure: Clear"
+        case _:
+            return brief(state)
 
 
 def brief(state: any_state.State) -> str:

@@ -16,6 +16,10 @@ closed set in `states.py`, or `Unparseable`. No I/O.
   field and the value. Nothing unknown passes as a fact.
 - A body that says it is a piece, step or part of an open item is `TicketSplit` (`splitting.py`), carrying the
   parent; the rule folds it into the parent and `file-ticket` refuses it (`SPLIT`, exit 1), a type, never a title list.
+- Runner pressure is a state read from the repository's workflow runs (`runners.py`, `pressure_states.py`): `Clear`,
+  `Queue(jobs)` (queued jobs of `merge_group` runs), `Backlog(runs, running, oldest_age)` (queued runs of other events,
+  none in progress), and `Told` for the deprecated `--pressure` flag (removal: #577). The machine's one table
+  `PRESSING` says which hold; `next` names the state on its first REPORT line.
 - Holds, the `--hold` gate and runner pressure are decided here: they turn a draft or a mergeable state into
   `Held`. Only trusted comments (OWNER, MEMBER, COLLABORATOR) count.
 

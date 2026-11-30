@@ -4,6 +4,7 @@ import dataclasses
 from collections.abc import Callable, Sequence
 
 from . import briefs
+from . import pressure_states
 from . import machine
 from . import any_state
 from . import ticket_states
@@ -127,6 +128,19 @@ def totals(found: Counted) -> Sequence[str]:
     ]
 
 
+def reported(state: any_state.State | pressure_states.Pressure, brief: str) -> str:
+    """Say a state's next action and its brief on one line.
+
+    Args:
+        state: the state.
+        brief: what it says.
+
+    Returns:
+        The line.
+    """
+    return f"{machine.next_rule(state).do.name}: {brief}"
+
+
 def rendered(found: Sequence[any_state.State], number: int) -> str:
     """Say each state's next action and brief, or those of one number.
 
@@ -138,7 +152,19 @@ def rendered(found: Sequence[any_state.State], number: int) -> str:
         One line for each.
     """
     return "\n".join(
-        f"{machine.next_rule(x).do.name}: {briefs.brief(x)}"
+        reported(x, briefs.brief(x))
         for x in found
         if not number or number_of(x) == number
     )
+
+
+def pressure_line(state: pressure_states.Pressure) -> str:
+    """Say the state of the runners as the line that reports it.
+
+    Args:
+        state: the state.
+
+    Returns:
+        The action the machine takes and the brief, on one line.
+    """
+    return reported(state, briefs.brief_pressure(state))
