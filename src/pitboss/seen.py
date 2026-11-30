@@ -5,11 +5,13 @@ import re
 from collections.abc import Sequence, Set
 
 from . import states as s
+from . import handles
+from . import kinds
 from .handles import Input, Reds
 from .digests import plan_digests, text_digest
 from .bad import Fields
 from .causes import causes_of, moved_jobs
-from .fields import one_of, text_of, text_or_empty, truth, whole
+from .fields import PULL_TEXT, one_of, text_of, text_or_empty, truth, whole
 from .reading import items, joined, object_of, one
 from .blocking import still_open
 from .lights import (
@@ -59,8 +61,8 @@ class Texts:
     files: str
     statuses: str = "[]"
     rules: str = "[]"
-    blockers: Sequence[tuple[s.Ref, str]] = ()
-    tickets: Sequence[tuple[s.Ref, str]] = ()
+    blockers: Sequence[tuple[handles.Ref, str]] = ()
+    tickets: Sequence[tuple[handles.Ref, str]] = ()
     learned: Sequence[Input] = ()
 
 
@@ -100,7 +102,9 @@ def ticket_digest(text: str) -> str:
     Returns:
         The digest.
     """
-    return text_digest(text_or_empty(s.Source.ISSUE, one(s.Source.ISSUE, text), "body"))
+    return text_digest(
+        text_or_empty(kinds.Source.ISSUE, one(kinds.Source.ISSUE, text), "body")
+    )
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
@@ -153,7 +157,7 @@ class Seen:
             queue when its base branch requires one.
     """
 
-    pr: s.Handle
+    pr: handles.Handle
     subject: s.Subject
     events: Sequence[Event]
     texts: Sequence[str]
@@ -161,11 +165,11 @@ class Seen:
     lights: Sequence[tuple[str, Light]]
     flags: Flags
     refusal: str
-    blocked: Sequence[s.Ref]
+    blocked: Sequence[handles.Ref]
     ready: s.Ready
 
 
-def handle_of(pull: Fields, body: str, repo: str) -> s.Handle:
+def handle_of(pull: Fields, body: str, repo: str) -> handles.Handle:
     """Read the handle of a PR.
 
     Args:
@@ -176,11 +180,11 @@ def handle_of(pull: Fields, body: str, repo: str) -> s.Handle:
     Returns:
         Its handle.
     """
-    head = object_of(s.Source.PULL, "head", pull.get("head"))
-    return s.Handle(
-        number=whole(s.Source.PULL, pull, "number"),
-        head=text_of(s.Source.PULL, head, "sha"),  # noqa: SLD801
-        branch=text_of(s.Source.PULL, head, "ref"),  # noqa: SLD801
+    head = object_of(kinds.Source.PULL, "head", pull.get("head"))
+    return handles.Handle(
+        number=whole(kinds.Source.PULL, pull, "number"),
+        head=PULL_TEXT(head, "sha"),
+        branch=PULL_TEXT(head, "ref"),
         fixes=refs(body, repo),
     )
 
@@ -209,8 +213,8 @@ def labels_of(pull: Fields) -> Set[str]:
         Their names.
     """
     return {
-        text_of(s.Source.PULL, x, "name")  # noqa: SLD801
-        for x in items(s.Source.PULL, "labels", pull.get("labels"))
+        PULL_TEXT(x, "name")
+        for x in items(kinds.Source.PULL, "labels", pull.get("labels"))
     }
 
 
@@ -224,7 +228,8 @@ def files_of(text: str) -> Sequence[str]:
         Their names.
     """
     return [
-        text_of(s.Source.FILES, f, "filename") for f in joined(s.Source.FILES, text)
+        text_of(kinds.Source.FILES, f, "filename")
+        for f in joined(kinds.Source.FILES, text)
     ]
 
 
@@ -243,6 +248,18 @@ def needs_e2e(files: Sequence[str], labels: Set[str], checks: str) -> bool:
     return changes and "e2e" not in labels and not e2e_succeeded(checks)
 
 
+def is_draft(pull: Fields) -> bool:
+    """Say whether a PR is a draft.
+
+    Args:
+        pull: the PR.
+
+    Returns:
+        Whether it is.
+    """
+    return truth(kinds.Source.PULL, pull, "draft")
+
+
 def standing(pull: Fields, rules: str) -> tuple[bool, bool]:
     """Say whether a PR conflicts with its base, or is behind it where that matters.
 
@@ -257,9 +274,9 @@ def standing(pull: Fields, rules: str) -> tuple[bool, bool]:
         Whether it conflicts, and whether it is behind.
     """
     how = one_of(
-        s.Source.PULL,
+        kinds.Source.PULL,
         "mergeable_state",
-        text_of(s.Source.PULL, pull, "mergeable_state"),  # noqa: SLD801
+        PULL_TEXT(pull, "mergeable_state"),
         MERGEABLE,
     )
     answers = {"dirty": (True, False), "behind": (False, not queued_by(rules))}
@@ -297,7 +314,7 @@ def flags_of(texts: Texts, pull: Fields, body: str, gates: Gates) -> Flags:
     conflict, behind = standing(pull, texts.rules)
     digests = plan_digests(body)
     return Flags(
-        draft=truth(s.Source.PULL, pull, "draft"),  # noqa: SLD801
+        draft=is_draft(pull),
         conflict=conflict,
         held=holder(labels, gates),
         pressed=gates.pressure,
@@ -313,8 +330,8 @@ def flags_of(texts: Texts, pull: Fields, body: str, gates: Gates) -> Flags:
 def subject_of(
     body: str,
     digests: Sequence[str],
-    tickets: Sequence[tuple[s.Ref, str]],
-    forms: Sequence[s.Form],
+    tickets: Sequence[tuple[handles.Ref, str]],
+    forms: Sequence[kinds.Form],
 ) -> s.Subject:
     """Say what a review records of a PR.
 
@@ -335,7 +352,7 @@ def subject_of(
     )
 
 
-def written_forms(texts: Texts, pull: Fields) -> Sequence[s.Form]:
+def written_forms(texts: Texts, pull: Fields) -> Sequence[kinds.Form]:
     """Say which forms a review of this PR is written in.
 
     A draft's review grades the Plan only, which a gate must not take as the
@@ -349,7 +366,7 @@ def written_forms(texts: Texts, pull: Fields) -> Sequence[s.Form]:
         The forms, in the order they are written.
     """
     forms = forms_of(texts.statuses)
-    return forms[:1] if truth(s.Source.PULL, pull, "draft") else forms  # noqa: SLD801
+    return forms[:1] if is_draft(pull) else forms
 
 
 def look(texts: Texts, repo: str, gates: Gates) -> Seen:
@@ -363,9 +380,9 @@ def look(texts: Texts, repo: str, gates: Gates) -> Seen:
     Returns:
         What the parser reads before it names the state.
     """
-    pull = one(s.Source.PULL, texts.pull)
-    body = text_or_empty(s.Source.PULL, pull, "body")
-    events, said, reviews = thread(joined(s.Source.COMMENTS, texts.comments))
+    pull = one(kinds.Source.PULL, texts.pull)
+    body = text_or_empty(kinds.Source.PULL, pull, "body")
+    events, said, reviews = thread(joined(kinds.Source.COMMENTS, texts.comments))
     digests = plan_digests(body)
     handle = handle_of(pull, body, repo)
     return Seen(

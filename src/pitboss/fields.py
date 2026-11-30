@@ -1,9 +1,10 @@
 """The typed readers of one field of a decoded object."""
 
 import datetime
-from collections.abc import Mapping, Set
+import functools
+from collections.abc import Mapping, Sequence, Set
 
-from .bad import Bad
+from .bad import Bad, Fields
 from .kinds import Source
 
 
@@ -123,3 +124,38 @@ def moment(source: Source, data: Mapping[str, object], field: str) -> datetime.d
     if said.tzinfo is None:
         raise Bad(source, field, value)
     return said
+
+
+CHECK_TEXT = functools.partial(text_of, Source.CHECKS)
+CHECK_TEXT_OR_EMPTY = functools.partial(text_or_empty, Source.CHECKS)
+CHECK_MOMENT = functools.partial(moment, Source.CHECKS)
+STATUS_TEXT = functools.partial(text_of, Source.STATUSES)
+STATUS_TEXT_OR_EMPTY = functools.partial(text_or_empty, Source.STATUSES)
+PULL_TEXT = functools.partial(text_of, Source.PULL)
+ISSUE_TEXT = functools.partial(text_of, Source.ISSUE)
+RUN_TEXT = functools.partial(text_of, Source.RUNS)
+COMMENT_TEXT = functools.partial(text_of, Source.COMMENTS)
+COMMENT_TEXT_OR_EMPTY = functools.partial(text_or_empty, Source.COMMENTS)
+
+
+def newest_by_id(
+    source: Source, found: Sequence[Fields], name: str
+) -> Sequence[Fields]:
+    """Keep the newest row of each name, by its id.
+
+    Args:
+        source: the input.
+        found: check runs or statuses.
+        name: the field that names a check.
+
+    Returns:
+        One row for each name: the one with the highest id.
+    """
+    best: dict[str, Fields] = {}
+    for row in found:
+        each = text_of(source, row, name)
+        if each not in best or whole(source, row, "id") > whole(
+            source, best[each], "id"
+        ):
+            best[each] = row
+    return list(best.values())

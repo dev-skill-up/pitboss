@@ -1,0 +1,99 @@
+"""The census: the state every open PR and ticket of every live repository lands in."""
+
+import dataclasses
+from collections.abc import Callable, Sequence
+
+from . import briefs
+from . import machine
+from . import any_state
+from . import ticket_states
+from . import kinds
+
+
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
+class Counted:
+    """What the census found.
+
+    Attributes:
+        lines: one line for each item, in the order read.
+        unparseable: how many items are ``Unparseable``.
+    """
+
+    lines: Sequence[str]
+    unparseable: int
+
+
+def number_of(state: any_state.State) -> int:
+    """Say which PR or ticket a state is of.
+
+    Args:
+        state: the state.
+
+    Returns:
+        Its number, 0 for an input that named none.
+    """
+    match state:
+        case (
+            ticket_states.Numbered(number=n)
+            | ticket_states.TicketNeedsPr(number=n)
+            | ticket_states.TicketHasPr(number=n)
+            | kinds.Unparseable(number=n)
+        ):
+            return n
+        case _:
+            return state.pr.number
+
+
+def line(repo: str, state: any_state.State) -> str:
+    """Say one item: where it is, its state and the action the machine takes.
+
+    Args:
+        repo: ``owner/name``.
+        state: the state.
+
+    Returns:
+        The line; an ``Unparseable`` shows its source, field and value.
+    """
+    what = (
+        f"Unparseable(source={state.source.name}, field={state.field}, "
+        f"value={state.value})"
+        if isinstance(state, kinds.Unparseable)
+        else state.tag.name
+    )
+    return f"{repo}#{number_of(state)}: {what} -> {machine.next_rule(state).do.name}"
+
+
+def of_repos(
+    names: Sequence[str], listing: Callable[[str], Sequence[any_state.State]]
+) -> Counted:
+    """Read every open PR and ticket of some repositories.
+
+    Args:
+        names: the repositories.
+        listing: reads one repository.
+
+    Returns:
+        A line for each item and the count of the unparseable ones.
+    """
+    found = [(n, x) for n in names for x in listing(n)]
+    return Counted(
+        lines=[line(n, x) for n, x in found],
+        unparseable=sum(isinstance(x, kinds.Unparseable) for _, x in found),
+    )
+
+
+def rendered(found: Sequence[any_state.State], number: int) -> str:
+    """Say each state's next action and brief, or those of one number.
+
+    Args:
+        found: the states.
+        number: the item, 0 for all.
+
+    Returns:
+        One line for each.
+    """
+    return "\n".join(
+        f"{machine.next_rule(x).do.name}: {briefs.brief(x)}"
+        for x in found
+        if not number or number_of(x) == number
+    )

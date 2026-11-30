@@ -3,10 +3,13 @@
 import json
 from collections.abc import Sequence
 
-from pitboss import digests, parse, tickets
+from pitboss import digests, tickets
+from pitboss.seen import Texts
 from pitboss.actions import Write
 from pitboss.handles import Input
-from pitboss import states as s
+import pitboss.ticket_states as ticket_states
+from pitboss import kinds
+from pitboss import ticketed
 
 HEAD = "a" * 40
 BODY = "## Plan\nDo it\n## Execution\nDone\nFixes #7\n"
@@ -60,7 +63,7 @@ def checks(*each: tuple[str, str, str | None]) -> str:
         {"id": i, "name": n, "status": s, "conclusion": c}
         for i, (n, s, c) in enumerate(each, 1)
     ]
-    return json.dumps([{"check_runs": runs}])  # noqa: SLD801
+    return json.dumps([{"check_runs": runs}])
 
 
 def files(*names: str) -> str:
@@ -104,50 +107,77 @@ PLAN_NO = f"Plan check\nPlan check: refused\nPlan-digest: {PLAN}\n\nthin"
 GREEN = (("ci", "completed", "success"),)
 
 
-def texts(
-    thread: Sequence[str] = (PLAN_OK, review()),
-    run: Sequence[tuple[str, str, str | None]] = GREEN,
-    changed: Sequence[str] = ("src/a.py",),
-    **over: object,
-) -> parse.Texts:
+def strings(value: object, default: Sequence[str]) -> Sequence[str]:
+    """Take a list of texts from an untyped value.
+
+    Args:
+        value: what was given, or none.
+        default: what to use when nothing was given.
+
+    Returns:
+        The texts.
+    """
+    if isinstance(value, Sequence) and not isinstance(value, str):
+        return [str(each) for each in value]
+    return default
+
+
+def runs(value: object) -> Sequence[tuple[str, str, str | None]]:
+    """Take check runs from an untyped value.
+
+    Args:
+        value: what was given, or none.
+
+    Returns:
+        The runs.
+    """
+    if isinstance(value, Sequence) and not isinstance(value, str):
+        return [(str(a), str(b), None if c is None else str(c)) for a, b, c in value]
+    return GREEN
+
+
+def inputs(value: object) -> Sequence[Input]:
+    """Take the learned branches from an untyped value.
+
+    Args:
+        value: what was given.
+
+    Returns:
+        The inputs in it.
+    """
+    given = value if isinstance(value, Sequence) else ()
+    return [each for each in given if isinstance(each, Input)]
+
+
+def pull_texts(**over: object) -> Texts:
     """The answers for one PR.
 
     Args:
-        thread: its trusted comments.
-        run: its check runs.
-        changed: its files.
-        **over: fields of the PR to replace; ``checks`` and ``statuses`` are the
-            text of those answers.
+        **over: fields of the PR to replace; ``thread`` (its trusted comments),
+            ``run`` (its check runs), ``changed`` (its files) and ``learned``
+            are the answers' own, ``checks`` and ``statuses`` are the text of
+            those answers.
 
     Returns:
         The texts.
     """
     extra = {k: str(over.pop(k)) for k in ("statuses", "checks", "rules") if k in over}
-    learned = over.pop("learned", ())
-    return parse.Texts(
+    thread = strings(over.pop("thread", None), (PLAN_OK, review()))
+    run = runs(over.pop("run", None))
+    changed = strings(over.pop("changed", None), ("src/a.py",))
+    learned = inputs(over.pop("learned", ()))
+    return Texts(
         pull=pull(**over),
         comments=comments(*thread),
         checks=extra.get("checks", checks(*run)),
         files=files(*changed),
         statuses=extra.get("statuses", "[]"),
         rules=extra.get("rules", "[]"),
-        learned=learned,  # type: ignore[arg-type]
+        learned=learned,
     )
 
 
-def state(**kw: object) -> s.PullState | s.Unparseable:
-    """Parse a PR made by the world builder.
-
-    Args:
-        **kw: what ``world.texts`` takes.
-
-    Returns:
-        The state.
-    """
-    return parse.pull(texts(**kw), "o/r", 3)  # type: ignore[arg-type]
-
-
-def why(found: object) -> tuple[s.Source, str]:
+def why(found: object) -> tuple[kinds.Source, str]:
     """Say what an Unparseable names.
 
     Args:
@@ -156,7 +186,7 @@ def why(found: object) -> tuple[s.Source, str]:
     Returns:
         Its source and field.
     """
-    assert isinstance(found, s.Unparseable)
+    assert isinstance(found, kinds.Unparseable)
     return found.source, found.field
 
 
@@ -283,7 +313,9 @@ def seen(check: str, said: str, there: str = "[]", own: str = "[]") -> Input:
     )
 
 
-def ticket_form(title: str, priority: s.Priority = s.Priority.HIGH) -> s.TicketForm:
+def ticket_form(
+    title: str, priority: ticketed.Priority = ticketed.Priority.HIGH
+) -> ticketed.TicketForm:
     """A ticket's form with no text and no claims.
 
     Args:
@@ -293,10 +325,10 @@ def ticket_form(title: str, priority: s.Priority = s.Priority.HIGH) -> s.TicketF
     Returns:
         The form.
     """
-    return s.TicketForm(title=title, priority=priority, body="", done_when=[])
+    return ticketed.TicketForm(title=title, priority=priority, body="", done_when=[])
 
 
-def form(title: str = "Do", body: str = "") -> s.TicketForm:
+def form(title: str = "Do", body: str = "") -> ticketed.TicketForm:
     """A ticket's form with one claim.
 
     Args:
@@ -306,9 +338,9 @@ def form(title: str = "Do", body: str = "") -> s.TicketForm:
     Returns:
         The form.
     """
-    claims = [s.Claim(claim="it works", evidence="bats check")]
-    return s.TicketForm(
-        title=title, priority=s.Priority.HIGH, body=body, done_when=claims
+    claims = [ticketed.Claim(claim="it works", evidence="bats check")]
+    return ticketed.TicketForm(
+        title=title, priority=ticketed.Priority.HIGH, body=body, done_when=claims
     )
 
 
@@ -332,7 +364,7 @@ def as_issue(w: Write, **over: object) -> str:
     return json.dumps([[{**issue, **over}]])
 
 
-def read_back(text: str) -> s.TicketState | s.Unparseable:
+def read_back(text: str) -> ticket_states.TicketState | kinds.Unparseable:
     """Read an issues answer as the parser does.
 
     Args:

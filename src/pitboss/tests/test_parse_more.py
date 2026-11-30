@@ -3,232 +3,110 @@
 import json
 import unittest
 
-from hamcrest import assert_that, equal_to, instance_of, is_
+from hamcrest import assert_that, equal_to, is_
 
-from pitboss import bad, digests, parse, reading, tickets
-from pitboss import states as s
+from pitboss import bad, digests, parse, pulls, reading, tickets
+from pitboss.kinds import Tag
+import pitboss.ticket_states as ticket_states
+import pitboss.kinds as kinds
+from pitboss import ticketed
 
-from . import world
+from . import shapes, world
+from .doubles import REF
+
+WEIRD_RUN = ("ci", "completed", "weird")
+
+
+WEIRD_RUN = ("ci", "completed", "weird")
 
 
 class TestUnparseableInput(unittest.TestCase):
     """Unparseable."""
 
-    def test_not_json(self) -> None:  # noqa: SLD801
-        """Not json."""
-        found = parse.pull(
-            parse.Texts(pull="x", comments="[]", checks="[]", files="[]"), "o/r", 3
-        )
-        assert_that(world.why(found), equal_to((s.Source.PULL, "json")))  # noqa: SLD801
-
-    def test_not_a_list(self) -> None:  # noqa: SLD801
-        """Not a list."""
-        assert_that(
-            world.why(parse.open_numbers("{}")), equal_to((s.Source.LIST, "pages"))
-        )
-
-    def test_page_not_object(self) -> None:  # noqa: SLD801
-        """Page not object."""
-        assert_that(
-            world.why(parse.open_numbers("[1]")), equal_to((s.Source.LIST, "page"))
+    def test_pull_fields(self) -> None:
+        """Each field of a pull the parser cannot read is named."""
+        shapes.sweep_state(
+            self,
+            [
+                (shapes.PULL, "number", {"number": None}),
+                (shapes.PULL, "number", {"number": True}),
+                (shapes.PULL, "head", {"head": None}),
+                (shapes.PULL, "draft", {"draft": "yes"}),
+                (shapes.PULL, "mergeable_state", {"mergeable_state": "weird"}),
+                (shapes.PULL, "body", {"body": 5}),
+                (shapes.PULL, "labels", {"labels": 5}),
+                (shapes.CHECKS, "status", {"run": [("ci", "weird", None)]}),
+                (shapes.CHECKS, "conclusion", {"run": [WEIRD_RUN]}),
+            ],
         )
 
-    def test_envelope_not_list(self) -> None:
-        """Envelope not list."""
-        found = world.state(run=[])
-        assert_that(found, instance_of(s.ChecksPending))  # noqa: SLD801
-        text = '[{"check_runs": 1}]'
-        found = parse.pull(
-            parse.Texts(pull=world.pull(), comments="[]", checks=text, files="[]"),
-            "o/r",
-            3,
+    def test_texts(self) -> None:
+        """Each text that is not what it should be is named."""
+        shapes.stated(Tag.CHECKS_PENDING, run=[])
+        alien = world.comments("x", who="ALIEN")
+        shapes.sweep_texts(
+            self,
+            [
+                (shapes.PULL, "json", {"pull": "x"}),
+                (shapes.CHECKS, "check_runs", {"checks": '[{"check_runs": 1}]'}),
+                (shapes.FILES, "filename", {"files": '[[{"x": 1}]]'}),
+                (shapes.COMMENTS, "author_association", {"comments": alien}),
+            ],
         )
-        assert_that(  # noqa: SLD801
-            world.why(found), equal_to((s.Source.CHECKS, "check_runs"))
-        )  # noqa: SLD801
 
-    def test_number_missing(self) -> None:  # noqa: SLD801
-        """Number missing."""
-        assert_that(
-            world.why(world.state(number=None)),
-            equal_to((s.Source.PULL, "number")),  # noqa: SLD801
-        )  # noqa: SLD801
-
-    def test_number_is_a_flag(self) -> None:
-        """Number is a flag."""
-        assert_that(
-            world.why(world.state(number=True)),
-            equal_to((s.Source.PULL, "number")),  # noqa: SLD801
-        )  # noqa: SLD801
-
-    def test_head_missing(self) -> None:  # noqa: SLD801
-        """Head missing."""
-        assert_that(
-            world.why(world.state(head=None)),
-            equal_to((s.Source.PULL, "head")),  # noqa: SLD801
-        )  # noqa: SLD801
-
-    def test_draft_missing(self) -> None:
-        """Draft missing."""
-        assert_that(
-            world.why(world.state(draft="yes")),
-            equal_to((s.Source.PULL, "draft")),  # noqa: SLD801
-        )  # noqa: SLD801
-
-    def test_unknown_mergeable_state(self) -> None:
-        """Unknown mergeable state."""
-        found = world.state(mergeable_state="weird")
-        assert_that(  # noqa: SLD801
-            world.why(found),
-            equal_to((s.Source.PULL, "mergeable_state")),  # noqa: SLD801
-        )  # noqa: SLD801
-
-    def test_body_not_text(self) -> None:  # noqa: SLD801
-        """Body not text."""
-        assert_that(
-            world.why(world.state(body=5)),
-            equal_to((s.Source.PULL, "body")),  # noqa: SLD801
-        )  # noqa: SLD801
-
-    def test_labels_not_a_list(self) -> None:  # noqa: SLD801
-        """Labels not a list."""
-        assert_that(
-            world.why(world.state(labels=5)),
-            equal_to((s.Source.PULL, "labels")),  # noqa: SLD801
-        )  # noqa: SLD801
-
-    def test_unknown_check_status(self) -> None:
-        """Unknown check status."""
-        found = world.state(run=[("ci", "weird", None)])  # noqa: SLD801
-        assert_that(  # noqa: SLD801
-            world.why(found), equal_to((s.Source.CHECKS, "status"))
-        )  # noqa: SLD801
-
-    def test_unknown_check_conclusion(self) -> None:
-        """Unknown check conclusion."""
-        found = world.state(run=[("ci", "completed", "weird")])  # noqa: SLD801
-        assert_that(  # noqa: SLD801
-            world.why(found), equal_to((s.Source.CHECKS, "conclusion"))
-        )  # noqa: SLD801
+    def test_numbers(self) -> None:
+        """A list of open numbers that is not one is named."""
+        shapes.sweep_numbers(self, [("pages", "{}"), ("page", "[1]")])
 
 
 class TestRefusals(unittest.TestCase):
     """Unparseable."""
 
-    def test_unknown_association(self) -> None:
-        """Unknown association."""
-        found = parse.pull(
-            parse.Texts(
-                pull=world.pull(),
-                comments=world.comments("x", who="ALIEN"),
-                checks="[]",
-                files="[]",
-            ),
-            "o/r",
-            3,
+    def test_unknown_grades(self) -> None:
+        """A grade the parser does not know is named."""
+        header = f"Independent review (x) of head {world.HEAD}: perhaps"
+        shapes.sweep_thread(
+            self,
+            [
+                ("Plan", [{"plan": "maybe"}]),
+                ("Verdict", [{"execution": "fine"}]),
+                ("grade", [header]),
+                ("head", ["Independent review of nothing"]),
+                ("Plan-digest", [{"digest": "XYZ"}]),
+            ],
         )
-        assert_that(  # noqa: SLD801
-            world.why(found),
-            equal_to((s.Source.COMMENTS, "author_association")),  # noqa: SLD801
-        )  # noqa: SLD801
 
-    def test_unknown_plan_grade(self) -> None:  # noqa: SLD801
-        """Unknown plan grade."""
-        found = world.state(thread=[world.review(plan="maybe")])
-        assert_that(  # noqa: SLD801
-            world.why(found), equal_to((s.Source.COMMENTS, "Plan"))  # noqa: SLD801
-        )  # noqa: SLD801
-
-    def test_unknown_verdict_grade(self) -> None:  # noqa: SLD801
-        """Unknown verdict grade."""
-        found = world.state(thread=[world.review(execution="fine")])
-        assert_that(  # noqa: SLD801
-            world.why(found), equal_to((s.Source.COMMENTS, "Verdict"))  # noqa: SLD801
-        )  # noqa: SLD801
-
-    def test_unknown_header_grade(self) -> None:
-        """Unknown header grade."""
-        text = f"Independent review (x) of head {world.HEAD}: perhaps"
-        assert_that(
-            world.why(world.state(thread=[text])),
-            equal_to((s.Source.COMMENTS, "grade")),  # noqa: SLD801
-        )  # noqa: SLD801
-
-    def test_review_without_head(self) -> None:  # noqa: SLD801
-        """Review without head."""
-        found = world.state(thread=["Independent review of nothing"])  # noqa: SLD801
-        assert_that(  # noqa: SLD801
-            world.why(found), equal_to((s.Source.COMMENTS, "head"))  # noqa: SLD801
-        )  # noqa: SLD801
-
-    def test_bad_plan_digest(self) -> None:  # noqa: SLD801
-        """Bad plan digest."""
-        found = world.state(thread=[world.review(digest="XYZ")])
-        assert_that(  # noqa: SLD801
-            world.why(found),
-            equal_to((s.Source.COMMENTS, "Plan-digest")),  # noqa: SLD801
-        )  # noqa: SLD801
-
-    def test_ruling_without_line(self) -> None:  # noqa: SLD801
-        """Ruling without line."""
-        found = world.state(thread=["Opus ruling"])  # noqa: SLD801
-        assert_that(  # noqa: SLD801
-            world.why(found), equal_to((s.Source.COMMENTS, "Ruling"))  # noqa: SLD801
-        )  # noqa: SLD801
-
-    def test_ruling_unknown_words(self) -> None:  # noqa: SLD801
-        """Ruling unknown words."""
-        found = world.state(thread=["Opus ruling\nRuling: shrug"])  # noqa: SLD801
-        assert_that(  # noqa: SLD801
-            world.why(found), equal_to((s.Source.COMMENTS, "Ruling"))  # noqa: SLD801
-        )  # noqa: SLD801
-
-    def test_plan_check_without_line(self) -> None:  # noqa: SLD801
-        """Plan check without line."""
-        found = world.state(thread=["Plan check"])  # noqa: SLD801
-        assert_that(  # noqa: SLD801
-            world.why(found),
-            equal_to((s.Source.COMMENTS, "Plan check")),  # noqa: SLD801
-        )  # noqa: SLD801
-
-    def test_plan_check_unknown_word(self) -> None:  # noqa: SLD801
-        """Plan check unknown word."""
-        found = world.state(thread=["Plan check\nPlan check: maybe"])  # noqa: SLD801
-        assert_that(  # noqa: SLD801
-            world.why(found),
-            equal_to((s.Source.COMMENTS, "Plan check")),  # noqa: SLD801
-        )  # noqa: SLD801
-
-    def test_file_without_name(self) -> None:
-        """File without name."""
-        found = parse.pull(
-            parse.Texts(
-                pull=world.pull(), comments="[]", checks="[]", files='[[{"x": 1}]]'
-            ),
-            "o/r",
-            3,
+    def test_rulings_and_plan_checks(self) -> None:
+        """A ruling or a plan check with no usable line is named."""
+        shapes.sweep_thread(
+            self,
+            [
+                ("Ruling", ["Opus ruling"]),
+                ("Ruling", ["Opus ruling\nRuling: shrug"]),
+                ("Plan check", ["Plan check"]),
+                ("Plan check", ["Plan check\nPlan check: maybe"]),
+            ],
         )
-        assert_that(world.why(found), equal_to((s.Source.FILES, "filename")))
 
     def test_value_is_cut_short(self) -> None:
         """Value is cut short."""
-        found = world.state(mergeable_state="w" * 500)
-        assert isinstance(found, s.Unparseable)
+        found = shapes.built(mergeable_state="w" * 500)
+        assert isinstance(found, kinds.Unparseable)
         assert_that(len(found.value) <= 80, is_(True))
 
     def test_decode_says_bad(self) -> None:
         """Decode says bad."""
         with self.assertRaises(bad.Bad):
-            reading.decode(s.Source.PULL, "x")
+            reading.decode(kinds.Source.PULL, "x")
 
 
 HIGH_LABEL = [{"name": "p1"}]
 HIGH = {"labels": HIGH_LABEL}
 NORMAL_LABEL = [{"name": "p2"}]
 WANTED = [
-    s.TicketHasPr(number=7, pull=3),
-    s.TicketClosed(number=8),
-    s.TicketNeedsPr(number=9, form=world.ticket_form("v")),
+    ticket_states.TicketHasPr(number=7, pull=3),
+    ticket_states.TicketClosed(number=8),
+    ticket_states.TicketNeedsPr(number=9, form=world.ticket_form("v")),
 ]
 
 
@@ -252,72 +130,51 @@ class TestLists(unittest.TestCase):
                 ]
             ]
         )
-        found = tickets.ticket_states(text, "o/r", [world.state()])
+        found = tickets.ticket_states(text, "o/r", [shapes.built()])
         assert_that(found, equal_to(WANTED))
 
-    def test_unparseable_pull_holds_tickets_back(self) -> None:
-        """Unparseable pull holds tickets back."""
-        text = json.dumps(
-            [[{"number": 9, "state": "open", "title": "v", "labels": HIGH_LABEL}]]
+    def test_ticket_refusals(self) -> None:
+        """A ticket that cannot be read is named."""
+        held = json.dumps([[{"number": 9, "state": "open", "labels": HIGH_LABEL}]])
+        weird = json.dumps([[{"number": 9, "state": "weird"}]])
+        shapes.sweep_tickets(
+            self,
+            [
+                (shapes.PULL, "fixes", held, [{"draft": 1}]),
+                (shapes.ISSUE, "state", weird, []),
+                (shapes.ISSUE, "json", "x", []),
+            ],
         )
-        found = tickets.ticket_states(text, "o/r", [world.state(draft=1)])
-        assert_that(
-            world.why(found[0]), equal_to((s.Source.PULL, "fixes"))  # noqa: SLD801
-        )  # noqa: SLD801
 
-    def test_ticket_state_unknown(self) -> None:
-        """Ticket state unknown."""
-        text = json.dumps([[{"number": 9, "state": "weird"}]])
-        found = tickets.ticket_states(text, "o/r", [])
-        assert_that(
-            world.why(found[0]), equal_to((s.Source.ISSUE, "state"))  # noqa: SLD801
-        )  # noqa: SLD801
+    def test_issue_unreadable(self) -> None:
+        """An issue that is not an object is named."""
+        shapes.refused(tickets.issue("[]", "o/r", 9, []), shapes.ISSUE, "object")
 
     def test_ticket_without_number(self) -> None:
         """Ticket without number."""
-        found = tickets.ticket_states(
-            json.dumps([[{"state": "open"}]]), "o/r", []  # noqa: SLD801
-        )  # noqa: SLD801
-        assert isinstance(found[0], s.Unparseable)
-        assert_that(found[0].number, equal_to(0))
-
-    def test_tickets_not_json(self) -> None:
-        """Tickets not json."""
-        assert_that(
-            world.why(tickets.ticket_states("x", "o/r", [])[0]),
-            equal_to((s.Source.ISSUE, "json")),  # noqa: SLD801
-        )
+        [first] = tickets.ticket_states('[[{"state": "open"}]]', "o/r", [])
+        assert isinstance(first, kinds.Unparseable)
+        assert_that(first.number, equal_to(0))
 
     def test_issue(self) -> None:
         """Issue."""
         text = json.dumps(
             [{"number": 9, "state": "open", "title": None, "labels": NORMAL_LABEL}]
         )
-        found = tickets.issue(text, "o/r", 9, [])
-        assert_that(
-            found,
-            equal_to(  # noqa: SLD801
-                s.TicketNeedsPr(number=9, form=world.ticket_form("", s.Priority.NORMAL))
-            ),
-        )
-
-    def test_issue_unreadable(self) -> None:
-        """Issue unreadable."""
-        assert_that(
-            world.why(tickets.issue("[]", "o/r", 9, [])),
-            equal_to((s.Source.ISSUE, "object")),  # noqa: SLD801
-        )
+        form = world.ticket_form(title="", priority=ticketed.Priority.NORMAL)
+        repo, number = "o/r", 9
+        wanted = ticket_states.TicketNeedsPr(number=number, form=form)
+        assert_that(tickets.issue(text, repo, number, []), equal_to(wanted))
 
     def test_head_of(self) -> None:
         """Head of."""
-        assert_that(parse.head_of(world.pull()), equal_to(world.HEAD))
-        assert_that(parse.head_of("[]"), equal_to(""))
+        assert_that(pulls.head_of(world.pull()), equal_to(world.HEAD))
+        assert_that(pulls.head_of("[]"), equal_to(""))
 
     def test_refs_of(self) -> None:
         """Refs of."""
-        ref = s.Ref(repo="o/r", number=7)  # noqa: SLD801
-        assert_that(parse.refs_of(world.pull(), "o/r"), equal_to([ref]))
-        assert_that(parse.refs_of("[]", "o/r"), equal_to([]))
+        assert_that(pulls.refs_of(world.pull(), "o/r"), equal_to([REF]))
+        assert_that(pulls.refs_of("[]", "o/r"), equal_to([]))
 
 
 class TestDigests(unittest.TestCase):
@@ -369,11 +226,9 @@ class TestDigests(unittest.TestCase):
 class TestOne(unittest.TestCase):
     """One."""
 
-    def test_empty_pull(self) -> None:  # noqa: SLD801
+    def test_empty_pull(self) -> None:
         """Empty pull."""
         found = parse.pull(
             parse.Texts(pull="[]", comments="[]", checks="[]", files="[]"), "o/r", 3
         )
-        assert_that(  # noqa: SLD801
-            world.why(found), equal_to((s.Source.PULL, "object"))  # noqa: SLD801
-        )  # noqa: SLD801
+        assert_that(world.why(found), equal_to((kinds.Source.PULL, "object")))

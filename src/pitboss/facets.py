@@ -1,0 +1,295 @@
+"""The facets of a PR: every independent thing GitHub says of it, each a closed type.
+
+The parser reads a PR into a ``Facets``; the parser's tables are a total function of it
+(tables with a row for each value, checked by a test), so every input lands in
+exactly one state by construction.
+"""
+
+import dataclasses
+from collections.abc import Sequence
+
+from . import facet_types as ft
+from . import kinds
+from .lights import Light
+from .seen import Seen
+from .thread import (
+    Event,
+    ReviewNote,
+    checked_plan,
+    gate_head,
+    ruling_marks,
+)
+
+
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
+class Dossier:
+    """A PR as read, with its facets.
+
+    Attributes:
+        seen: what was read of it.
+        facets: its facets.
+    """
+
+    seen: Seen
+    facets: ft.Facets
+
+
+def waiting_of(r: Seen) -> ft.Waiting:
+    """Read whether the PR waits for an open item.
+
+    Args:
+        r: what was read.
+
+    Returns:
+        The facet.
+    """
+    return ft.Waiting.BLOCKED if r.blocked else ft.Waiting.FREE
+
+
+def ruling_of(r: Seen) -> ft.Ruling:
+    """Read what the newest event says of a ruling.
+
+    The steps are done once the head or the body is not the one the ruling names.
+
+    Args:
+        r: what was read.
+
+    Returns:
+        The facet.
+    """
+    newest = r.events[-1] if r.events else None
+    head, body = ruling_marks(r.texts[-1]) if r.events else ("", "")
+    moved = (bool(head) and not r.pr.head.startswith(head)) or (
+        bool(body) and body != r.subject.body_digest
+    )
+    kinds = {
+        Event.RULING_OWNER: ft.Ruling.OWNER,
+        Event.RULING_STEPS: ft.Ruling.STEPS_DONE if moved else ft.Ruling.STEPS_OPEN,
+    }
+    return kinds.get(newest, ft.Ruling.NONE) if newest else ft.Ruling.NONE
+
+
+def failure_of(r: Seen) -> ft.Failure:
+    """Read why the head's checks are not well.
+
+    A job that started before an input it reads changed is run again by itself, so
+    it is not a failure to fix.
+
+    Args:
+        r: what was read.
+
+    Returns:
+        The first that holds: another repository's file, a failure for good, a
+        stale one, or a refusal of the lint.
+    """
+    again = {j.name for j in r.flags.reds.jobs}
+    crossed = {c.check for c in r.flags.reds.causes}
+    failed = [n for n, x in r.lights if x is Light.RED and n not in again | crossed]
+    stale = [n for n, x in r.lights if x is Light.OUTDATED]
+    refused = [n for n, x in r.lights if x is Light.REFUSED]
+    held = [
+        (bool(r.flags.reds.causes), ft.Failure.CROSS_REPO),
+        (bool(failed), ft.Failure.FAILED),
+        (bool(stale or r.flags.reds.jobs), ft.Failure.OUTDATED),
+        (bool(refused), ft.Failure.REFUSED),
+    ]
+    return next((f for on, f in held if on), ft.Failure.NONE)
+
+
+def pairs(r: Seen) -> Sequence[tuple[Event, str]]:
+    """Pair each comment's event with its text.
+
+    Args:
+        r: what was read.
+
+    Returns:
+        Each event and text, in the order read.
+    """
+    return list(zip(r.events, r.texts, strict=True))
+
+
+def plan_marks(r: Seen) -> Sequence[tuple[Event, str]]:
+    """Read the plan checks of the current Plan, oldest first.
+
+    Args:
+        r: what was read.
+
+    Returns:
+        Each check's event and text.
+    """
+    return [
+        (e, t)
+        for e, t in pairs(r)
+        if e in {Event.PLAN_OK, Event.PLAN_REFUSED}
+        and checked_plan(t) == r.subject.plan_digest
+    ]
+
+
+def plan_of(r: Seen) -> ft.PlanCheck:
+    """Read what the newest plan check of the current Plan says.
+
+    Args:
+        r: what was read.
+
+    Returns:
+        The facet.
+    """
+    marks = plan_marks(r)
+    checks = {
+        Event.PLAN_REFUSED: ft.PlanCheck.REFUSED,
+        Event.PLAN_OK: ft.PlanCheck.PASSED,
+    }
+    return checks[marks[-1][0]] if marks else ft.PlanCheck.UNCHECKED
+
+
+def rejecting(note: ReviewNote) -> bool:
+    """Say whether a review asks for changes.
+
+    Args:
+        note: the review.
+
+    Returns:
+        Whether it grades the Plan or the Execution as changes needed.
+    """
+    return "changes needed" in (note.plan, note.execution)
+
+
+def last_of(r: Seen) -> ReviewNote | None:
+    """Read the newest review that names the head.
+
+    Args:
+        r: what was read.
+
+    Returns:
+        The review, None with none.
+    """
+    mine = [
+        x
+        for x in r.reviews
+        if r.pr.head.startswith(x.sha) or x.sha.startswith(r.pr.head)
+    ]
+    return mine[-1] if mine else None
+
+
+def graded_of(r: Seen, last: ReviewNote) -> ft.Review:
+    """Read what a review of the head grades.
+
+    Args:
+        r: what was read.
+        last: the newest review of the head.
+
+    Returns:
+        The facet, for a review whose Plan is the one in the body.
+    """
+    again = len([x for x in r.reviews if rejecting(x)]) >= 2
+    ok = last.execution == "approved" or (last.plan == "approved" and r.flags.draft)
+    rows = [
+        (rejecting(last) and again, ft.Review.REJECTED_AGAIN),
+        (rejecting(last), ft.Review.REJECTED),
+        (ok, ft.Review.APPROVED),
+    ]
+    return next((x for on, x in rows if on), ft.Review.UNGRADED)
+
+
+def review_of(r: Seen) -> ft.Review:
+    """Read what the newest review of the head says.
+
+    Args:
+        r: what was read.
+
+    Returns:
+        The facet.
+    """
+    last = last_of(r)
+    if last is None:
+        return ft.Review.NONE
+    if last.digest not in {*r.flags.digests, ""}:
+        return ft.Review.PLAN_EDITED
+    return graded_of(r, last)
+
+
+def gate_of(r: Seen) -> ft.Gate:
+    """Read whether the repository's gate has no approving review of the head.
+
+    Args:
+        r: what was read.
+
+    Returns:
+        ``MISSING`` when the repository has a gate and no comment in its form
+        approves the head.
+    """
+    seen = [gate_head(t) for e, t in pairs(r) if e is Event.GATE_APPROVED]
+    on = kinds.Form.ADVERSARIAL in r.subject.forms and r.pr.head not in seen
+    return ft.Gate.MISSING if on else ft.Gate.OPEN
+
+
+def hold_of(r: Seen) -> ft.Hold:
+    """Read what withholds the writes of the PR.
+
+    Args:
+        r: what was read.
+
+    Returns:
+        The facet.
+    """
+    held = {"hold label": ft.Hold.LABEL, "hold": ft.Hold.HOLD}
+    return held.get(r.flags.held, ft.Hold.PRESSURE if r.flags.pressed else ft.Hold.NONE)
+
+
+def standing_of(r: Seen) -> ft.Standing:
+    """Read where a PR stands in its repository.
+
+    Args:
+        r: what was read.
+
+    Returns:
+        The facets.
+    """
+    whole = {"Plan", "Execution"} <= r.flags.sections
+    return ft.Standing(
+        waiting=waiting_of(r),
+        ruling=ruling_of(r),
+        sections=ft.Sections.COMPLETE if whole else ft.Sections.MISSING,
+        tree=ft.Tree.CONFLICT if r.flags.conflict else ft.Tree.CLEAN,
+        base=ft.Base.BEHIND if r.flags.behind else ft.Base.CURRENT,
+        failure=failure_of(r),
+    )
+
+
+def readiness_of(r: Seen) -> ft.Readiness:
+    """Read what stands between a PR and its merge.
+
+    Args:
+        r: what was read.
+
+    Returns:
+        The facets.
+    """
+    lights = [x for _, x in r.lights]
+    green = bool(lights) and all(x is Light.GREEN for x in lights)
+    return ft.Readiness(
+        e2e=ft.E2E.WANTED if r.flags.e2e else ft.E2E.NOT_WANTED,
+        gate=gate_of(r),
+        checks=ft.Checks.GREEN if green else ft.Checks.PENDING,
+        hold=hold_of(r),
+    )
+
+
+def dossier_of(r: Seen) -> Dossier:
+    """Read a PR into its dossier.
+
+    Args:
+        r: what was read.
+
+    Returns:
+        What was read and every facet.
+    """
+    grading = ft.Grading(
+        plan=plan_of(r),
+        review=review_of(r),
+        draft=ft.Draft.DRAFT if r.flags.draft else ft.Draft.READY,
+    )
+    facets = ft.Facets(
+        standing=standing_of(r), grading=grading, readiness=readiness_of(r)
+    )
+    return Dossier(seen=r, facets=facets)

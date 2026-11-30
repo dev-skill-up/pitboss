@@ -3,18 +3,21 @@
 import unittest
 from collections.abc import Sequence
 
-from hamcrest import assert_that, contains_string
-
 from pitboss import briefs
 from pitboss import states as s
+import pitboss.any_state as any_state
+import pitboss.ticket_states as ticket_states
+from pitboss import handles
+from pitboss import kinds
 from . import world
 from .doubles import mergeable
+from .patterns import has
 
-PR = s.Handle(number=3, head="hh", branch="br", fixes=())  # noqa: SLD801
+PR = handles.Handle(number=3, head="hh", branch="br", fixes=())
 SUBJECT = s.Subject(body_digest="b", plan_digest="p", tickets=())
-BAD = s.Unparseable(number=3, source=s.Source.PULL, field="draft", value="'x'")
+BAD = kinds.Unparseable(number=3, source=kinds.Source.PULL, field="draft", value="'x'")
 
-CASES: Sequence[tuple[s.State, str]] = [
+CASES: Sequence[tuple[any_state.State, str]] = [
     (s.RulingSteps(pr=PR, steps="do it", body="b"), "do it"),
     (s.RulingOwner(pr=PR, words="escalate"), "escalate"),
     (s.NoSections(pr=PR, missing=["Plan"]), "Plan"),
@@ -33,10 +36,10 @@ CASES: Sequence[tuple[s.State, str]] = [
     (s.ChecksPending(pr=PR, pending=["ci"]), "ci"),
     (mergeable(PR), "merge"),
     (s.Held(pr=PR, waiting="merge", why="hold label"), "hold label"),
-    (s.TicketClosed(number=7), "closed"),
-    (s.Unprioritized(number=7), "skip"),
-    (s.TicketNeedsPr(number=7, form=world.form()), "Do"),
-    (s.TicketHasPr(number=7, pull=3), "#3"),
+    (ticket_states.TicketClosed(number=7), "closed"),
+    (ticket_states.Unprioritized(number=7), "skip"),
+    (ticket_states.TicketNeedsPr(number=7, form=world.form()), "Do"),
+    (ticket_states.TicketHasPr(number=7, pull=3), "#3"),
     (BAD, "fix the parsing issue"),
 ]
 
@@ -47,11 +50,11 @@ class TestBriefs(unittest.TestCase):
     def test_each_state_has_a_brief_with_its_fields(self) -> None:
         """Each state has a brief with its fields."""
         for state, word in CASES:
-            assert_that(briefs.brief(state), contains_string(word))
+            has(briefs.brief(state), word)
 
     def test_unparseable_names_its_reason(self) -> None:
         """Unparseable names its reason."""
         text = briefs.brief(BAD)
-        assert_that(text, contains_string("PULL"))
-        assert_that(text, contains_string("draft"))
-        assert_that(text, contains_string("'x'"))
+        has(text, "PULL")
+        has(text, "draft")
+        has(text, "'x'")

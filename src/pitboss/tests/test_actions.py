@@ -2,14 +2,17 @@
 
 import unittest
 
-from hamcrest import assert_that, contains_string, equal_to, instance_of
-
-from pitboss import actions, briefs, filing, parse
+from pitboss import actions, briefs, dispatch, filing, parse
 from pitboss import states as s
-from pitboss.states import Action as Verb
+import pitboss.ticket_states as ticket_states
+import pitboss.handles as handles
+import pitboss.kinds as kinds
+from pitboss.kinds import Action as Verb, Tag
 
 from . import world
-from .doubles import PR, REF, SUBJECT, Spy, checked, mergeable, ran  # noqa: F401
+from . import doubles as dbl
+from . import patterns as pat
+from .patterns import approving, has, typed, same, written, narrowed
 
 
 class TestActions(unittest.TestCase):
@@ -17,139 +20,131 @@ class TestActions(unittest.TestCase):
 
     def test_merge(self) -> None:
         """Merge."""
-        out, wrote = ran(Verb.MERGE, mergeable(PR))
-        assert_that(out, equal_to(actions.Done(do=Verb.MERGE)))
-        assert_that(wrote, equal_to([actions.Write(do=Verb.MERGE, number=3)]))
+        out, wrote = pat.ran(Verb.MERGE, dbl.mergeable(dbl.PR))
+        same(out, actions.Done(do=Verb.MERGE))
+        same(wrote, [actions.Write(do=Verb.MERGE, number=3)])
+
+    def test_a_state_the_action_does_not_take_is_refused(self) -> None:
+        """An action given a state it was not written for writes nothing."""
+        out, wrote = pat.ran(Verb.UNDRAFT, dbl.mergeable(dbl.PR))
+        same(
+            out,
+            actions.Refused(do=Verb.UNDRAFT, why="the action does not take this state"),
+        )
+        same(wrote, [])
 
     def test_undraft(self) -> None:
         """Undraft."""
-        _, wrote = ran(Verb.UNDRAFT, s.DraftApproved(pr=PR))
-        assert_that(wrote, equal_to([actions.Write(do=Verb.UNDRAFT, number=3)]))
+        _, wrote = pat.ran(Verb.UNDRAFT, s.DraftApproved(pr=dbl.PR))
+        same(wrote, [actions.Write(do=Verb.UNDRAFT, number=3)])
 
     def test_update_branch(self) -> None:
         """Update branch."""
-        _, wrote = ran(Verb.UPDATE_BRANCH, s.Conflict(pr=PR))
-        assert_that(wrote, equal_to([actions.Write(do=Verb.UPDATE_BRANCH, number=3)]))
+        _, wrote = pat.ran(Verb.UPDATE_BRANCH, s.Conflict(pr=dbl.PR))
+        same(wrote, [actions.Write(do=Verb.UPDATE_BRANCH, number=3)])
 
     def test_dispatch(self) -> None:
         """Dispatch."""
-        _, wrote = ran(Verb.DISPATCH, s.DraftNeedsE2E(pr=PR))
-        assert_that(wrote, equal_to([actions.Write(do=Verb.DISPATCH, branch="br")]))
+        _, wrote = pat.ran(Verb.DISPATCH, s.DraftNeedsE2E(pr=dbl.PR))
+        same(wrote, [actions.Write(do=Verb.DISPATCH, branch="br")])
 
     def test_push(self) -> None:
         """Push."""
-        _, wrote = ran(Verb.PUSH, s.Rejected(pr=PR, reasons=[]))
-        assert_that(
+        _, wrote = pat.ran(Verb.PUSH, s.Rejected(pr=dbl.PR, reasons=[]))
+        same(
             wrote,
-            equal_to(
-                [actions.Write(do=Verb.PUSH, number=3, branch="br", head=PR.head)]
-            ),
+            [actions.Write(do=Verb.PUSH, number=3, branch="br", head=dbl.PR.head)],
         )
 
     def test_ruling(self) -> None:
         """Ruling."""
         ask = actions.Ask(text="go")
-        _, wrote = ran(
-            Verb.RULING, s.RejectedAgain(pr=PR, reasons=[], subject=SUBJECT), ask
+        _, wrote = pat.ran(
+            Verb.RULING,
+            s.RejectedAgain(pr=dbl.PR, reasons=[], subject=dbl.SUBJECT),
+            ask,
         )
-        assert_that(
+        same(
             wrote[0].text,
-            equal_to(
-                f"Opus ruling at head {PR.head}.\n"
-                "Ruling: do these steps\nBody: b1\n\ngo"
-            ),
+            f"Opus ruling at head {dbl.PR.head}.\n"
+            "Ruling: do these steps\nBody: b1\n\ngo",
         )
 
     def test_pr_create(self) -> None:
         """Pr create."""
-        state = s.TicketNeedsPr(number=9, form=world.form("Title"))
-        _, wrote = ran(Verb.PR_CREATE, state, actions.Ask(branch="work"))
-        assert_that(
+        state = ticket_states.TicketNeedsPr(number=9, form=world.form("Title"))
+        _, wrote = pat.ran(Verb.PR_CREATE, state, actions.Ask(branch="work"))
+        same(
             wrote,
-            equal_to(
-                [
-                    actions.Write(
-                        do=Verb.PR_CREATE, number=9, text="Title", branch="work"
-                    )
-                ]
-            ),
+            [actions.Write(do=Verb.PR_CREATE, number=9, text="Title", branch="work")],
         )
 
     def test_plan_check(self) -> None:
         """Plan check."""
-        ask = actions.Ask(verdict=s.Verdict.REFUSED)
-        _, wrote = ran(Verb.PLAN_CHECK, s.PlanUnchecked(pr=PR, subject=SUBJECT), ask)
-        assert_that(
-            wrote[0].text, equal_to("Plan check\nPlan check: refused\nPlan-digest: p1")
+        ask = actions.Ask(verdict=kinds.Verdict.REFUSED)
+        _, wrote = pat.ran(
+            Verb.PLAN_CHECK, s.PlanUnchecked(pr=dbl.PR, subject=dbl.SUBJECT), ask
         )
+        same(wrote[0].text, "Plan check\nPlan check: refused\nPlan-digest: p1")
 
     def test_report(self) -> None:
         """Report."""
-        state = s.RulingOwner(pr=PR, words="escalate")
-        out, wrote = ran(Verb.REPORT, state)
-        assert_that(out, equal_to(actions.Reported(brief=briefs.brief(state))))
-        assert_that(wrote, equal_to([]))
+        state = s.RulingOwner(pr=dbl.PR, words="escalate")
+        out, wrote = pat.ran(Verb.REPORT, state)
+        same(out, actions.Reported(brief=briefs.brief(state)))
+        same(wrote, [])
 
     def test_file_ticket(self) -> None:
         """File ticket."""
-        spy = Spy()
+        spy = dbl.Spy()
         out = filing.file_ticket(world.form("T"), spy)
-        assert_that(out, equal_to(actions.Done(do=Verb.FILE_TICKET)))
+        same(out, actions.Done(do=Verb.FILE_TICKET))
         wrote = spy.recorded[0]
-        assert_that((wrote.text, wrote.label), equal_to(("T", "p1")))
-        assert_that(wrote.body, contains_string("(evidence: `bats check`)"))
+        same((wrote.text, wrote.label), ("T", "p1"))
+        has(wrote.body, "(evidence: `bats check`)")
+
+
+UNGRADED = dbl.checked(actions.Ask())
 
 
 class TestReview(unittest.TestCase):
     """Review."""
 
-    def text(self, ask: actions.Ask) -> str:  # noqa: SLD303
-        """Write a review of an unreviewed PR.
-
-        Args:
-            ask: what the caller gives.
-
-        Returns:
-            The text of the comment.
-        """
-        _, wrote = ran(Verb.REVIEW, s.Unreviewed(pr=PR, subject=SUBJECT), ask)
-        return wrote[0].text
-
     def test_approved_plan_only(self) -> None:
         """Approved plan only."""
-        _, wrote = ran(
+        _, wrote = pat.ran(
             Verb.REVIEW_PLAN,
-            s.DraftUnreviewed(pr=PR, subject=SUBJECT),
-            checked(actions.Ask(text="why")),
+            dbl.DRAFT_UNREVIEWED,
+            dbl.checked(actions.Ask(text="why")),
         )
         text = wrote[0].text
-        assert_that(text, contains_string("of head " + "h" * 40 + ": approved"))
-        assert_that(text, contains_string("Plan: approved"))
-        assert_that("Verdict:" in text, equal_to(False))
-        assert_that(text, contains_string("Ticket: o/r#7 t1"))
-        assert_that(text, contains_string("Plan-digest: p1"))
-        assert_that(text, contains_string("Body: b1"))
-        assert_that(text.endswith("\n\nwhy"), equal_to(True))
+        has(text, "of head " + "h" * 40 + ": approved")
+        has(text, "Plan: approved")
+        same("Verdict:" in text, False)
+        has(text, "Ticket: o/r#7 t1")
+        has(text, "Plan-digest: p1")
+        has(text, "Body: b1")
+        same(text.endswith("\n\nwhy"), True)
 
     def test_both_graded(self) -> None:
         """Both graded."""
-        ask = checked(actions.Ask(execution=[s.Grade.CHANGES_NEEDED]))
-        text = self.text(ask)
-        assert_that(text, contains_string(": changes needed"))
-        assert_that(text, contains_string("Execution: changes needed"))
-        assert_that(text, contains_string("Verdict: changes needed"))
+        ask = dbl.checked(actions.Ask(execution=[kinds.Grade.CHANGES_NEEDED]))
+        text = written(Verb.REVIEW, dbl.UNREVIEWED, ask)
+        has(text, ": changes needed")
+        has(text, "Execution: changes needed")
+        has(text, "Verdict: changes needed")
 
     def test_composed_review_is_read_back(self) -> None:
         """Composed review is read back."""
-        state = parse.pull(world.texts(thread=[world.PLAN_OK]), "o/r", 3)
-        assert isinstance(state, s.Unreviewed)
-        ask = checked(actions.Ask(execution=[s.Grade.APPROVED], text="ok"))
-        spy = Spy()
-        actions.run(Verb.REVIEW, state, ask, spy)
+        state = parse.pull(world.pull_texts(thread=[world.PLAN_OK]), "o/r", 3)
+        state = narrowed(state, s.Subjected, Tag.UNREVIEWED)
+        ask = dbl.checked(actions.Ask(execution=[kinds.Grade.APPROVED], text="ok"))
+        spy = dbl.Spy()
+        dispatch.run(Verb.REVIEW, state, ask, spy)
         again = parse.pull(
-            world.texts(thread=[world.PLAN_OK, spy.recorded[0].text]), "o/r", 3
+            world.pull_texts(thread=[world.PLAN_OK, spy.recorded[0].text]), "o/r", 3
         )
-        assert_that(again, equal_to(mergeable(state.pr)))
+        same(again, dbl.mergeable(state.pr))
 
 
 class TestRefusals(unittest.TestCase):
@@ -157,37 +152,29 @@ class TestRefusals(unittest.TestCase):
 
     def test_a_review_needs_the_execution(self) -> None:
         """A review of a ready PR with no Execution grade writes nothing."""
-        out, wrote = ran(
-            Verb.REVIEW,
-            s.Unreviewed(pr=PR, subject=SUBJECT),
-            checked(actions.Ask(text="x")),
-        )
-        assert_that(
-            out, equal_to(actions.Refused(do=Verb.REVIEW, why="REVIEW needs execution"))
-        )
-        assert_that(wrote, equal_to([]))
+        out, wrote = pat.ran(Verb.REVIEW, dbl.UNREVIEWED, UNGRADED)
+        same(out, actions.Refused(do=Verb.REVIEW, why="REVIEW needs execution"))
+        same(wrote, [])
 
     def test_a_plan_review_takes_no_execution(self) -> None:
         """The review of a draft grades no Execution."""
-        ask = checked(actions.Ask(execution=(s.Grade.APPROVED,)))  # noqa: SLD801
-        out, wrote = ran(
-            Verb.REVIEW_PLAN, s.DraftUnreviewed(pr=PR, subject=SUBJECT), ask
-        )
-        assert_that(out, instance_of(actions.Refused))  # noqa: SLD801
-        assert_that(wrote, equal_to([]))
+        ask = dbl.checked(approving())
+        out, wrote = pat.ran(Verb.REVIEW_PLAN, dbl.DRAFT_UNREVIEWED, ask)
+        typed(out, actions.Refused)
+        same(wrote, [])
 
     def test_block_writes_the_dependency(self) -> None:
         """The comment names each item."""
-        spy = Spy()
-        ask = actions.Ask(on=(REF, s.Ref(repo="a/b", number=2)))
+        spy = dbl.Spy()
+        ask = actions.Ask(on=(dbl.REF, handles.Ref(repo="a/b", number=2)))
         out = actions.block(3, ask, spy)
-        assert_that(out, equal_to(actions.Done(do=Verb.BLOCK)))
-        assert_that(spy.recorded[0].number, equal_to(3))
-        assert_that(spy.recorded[0].text, contains_string("o/r#7, a/b#2"))
+        same(out, actions.Done(do=Verb.BLOCK))
+        same(spy.recorded[0].number, 3)
+        has(spy.recorded[0].text, "o/r#7, a/b#2")
 
     def test_block_needs_an_item(self) -> None:
         """No item, no comment."""
-        spy = Spy()
+        spy = dbl.Spy()
         out = actions.block(3, actions.Ask(), spy)
-        assert_that(out, instance_of(actions.Refused))  # noqa: SLD801
-        assert_that(spy.recorded, equal_to([]))
+        typed(out, actions.Refused)
+        same(spy.recorded, [])

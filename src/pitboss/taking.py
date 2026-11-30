@@ -4,7 +4,7 @@ import dataclasses
 from collections.abc import Mapping, Sequence, Set
 
 from .asks import Ask
-from .states import Action as Verb
+from .kinds import Action as Verb
 
 NOTHING = Ask()
 CHECKS = ("overlap_check", "quarantine_check", "race_check")

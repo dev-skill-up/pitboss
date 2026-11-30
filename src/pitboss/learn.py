@@ -8,10 +8,10 @@ the parser can say whether one changed after the run began.
 import base64
 from collections.abc import Callable, Sequence
 
-from . import states as s
+from . import kinds
 from .handles import Input
 from . import workflows
-from .fields import text_of, text_or_empty, whole
+from .fields import CHECK_TEXT_OR_EMPTY, RUN_TEXT, text_of, whole
 from .bad import Bad, Fields
 from .causes import JOB
 from .lights import red_runs
@@ -33,8 +33,8 @@ def file_at(get: Get, repo: str, path: str, ref: str) -> str:
     Returns:
         Its text.
     """
-    answer = one(s.Source.WORKFLOW, get(f"repos/{repo}/contents/{path}?ref={ref}"))
-    return base64.b64decode(text_of(s.Source.WORKFLOW, answer, "content")).decode()
+    answer = one(kinds.Source.WORKFLOW, get(f"repos/{repo}/contents/{path}?ref={ref}"))
+    return base64.b64decode(text_of(kinds.Source.WORKFLOW, answer, "content")).decode()
 
 
 def floats(
@@ -100,9 +100,9 @@ def read_branches(get: Get, repo: str, own: str, row: Fields) -> Sequence[Input]
     except (Bad, ValueError):
         return []
     notes = get(
-        f"repos/{repo}/check-runs/{whole(s.Source.CHECKS, row, 'id')}/annotations"
+        f"repos/{repo}/check-runs/{whole(kinds.Source.CHECKS, row, 'id')}/annotations"
     )
-    check = text_of(s.Source.CHECKS, row, "name")
+    check = text_of(kinds.Source.CHECKS, row, "name")
     return [read_input(get, (check, r, ref), own, notes) for r, ref in found]
 
 
@@ -140,10 +140,10 @@ def floating_of(get: Get, repo: str, row: Fields) -> Sequence[tuple[str, str]]:
     Returns:
         The repository and the ref of each, none when the run is not a job of Actions.
     """
-    found = JOB.search(text_or_empty(s.Source.CHECKS, row, "details_url"))
+    found = JOB.search(CHECK_TEXT_OR_EMPTY(row, "details_url"))
     if found is None:
         return []
-    run = one(s.Source.RUNS, get(f"repos/{repo}/actions/runs/{found.group(1)}"))
-    path = text_of(s.Source.RUNS, run, "path").split("@")[0]  # noqa: SLD801
-    where = (repo, path, text_of(s.Source.RUNS, run, "head_sha"))  # noqa: SLD801
+    run = one(kinds.Source.RUNS, get(f"repos/{repo}/actions/runs/{found.group(1)}"))
+    path = RUN_TEXT(run, "path").split("@")[0]
+    where = (repo, path, RUN_TEXT(run, "head_sha"))
     return sorted(set(floats(get, repo, where, DEPTH)))

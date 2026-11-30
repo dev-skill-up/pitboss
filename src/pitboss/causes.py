@@ -8,10 +8,18 @@ import datetime
 import re
 from collections.abc import Sequence, Set
 
-from . import states as s
+from . import handles
+from . import kinds
 from .handles import Cause, Input
 from .bad import Fields
-from .fields import moment, text_of, text_or_empty
+from .fields import (
+    CHECK_MOMENT,
+    CHECK_TEXT,
+    CHECK_TEXT_OR_EMPTY,
+    moment,
+    text_of,
+    text_or_empty,
+)
 from .reading import joined, object_of
 
 JOB = re.compile(r"/actions/runs/(\d+)/job/(\d+)")
@@ -28,7 +36,7 @@ def changed_at(answer: str) -> datetime.datetime:
     Returns:
         The newest committer date.
     """
-    src = s.Source.COMMITS
+    src = kinds.Source.COMMITS
     dates = [
         moment(
             src,
@@ -53,13 +61,13 @@ def job_of(row: Fields) -> int:
     Returns:
         The job's number, 0 when the run is not a job of Actions.
     """
-    found = JOB.search(
-        text_or_empty(s.Source.CHECKS, row, "details_url")  # noqa: SLD801
-    )  # noqa: SLD801
+    found = JOB.search(CHECK_TEXT_OR_EMPTY(row, "details_url"))
     return int(found.group(2)) if found else 0
 
 
-def moved_jobs(reds: Sequence[Fields], learned: Sequence[Input]) -> Sequence[s.Job]:
+def moved_jobs(
+    reds: Sequence[Fields], learned: Sequence[Input]
+) -> Sequence[handles.Job]:
     """Name the failed jobs that started before an input they read changed.
 
     Args:
@@ -74,11 +82,11 @@ def moved_jobs(reds: Sequence[Fields], learned: Sequence[Input]) -> Sequence[s.J
     for each in learned:
         moved[each.check] = max(moved.get(each.check, EPOCH), changed_at(each.commits))
     return [
-        s.Job(name=name, id=job_of(row))
+        handles.Job(name=name, id=job_of(row))
         for row in reds
-        if (name := text_of(s.Source.CHECKS, row, "name")) in moved  # noqa: SLD801
+        if (name := CHECK_TEXT(row, "name")) in moved
         and job_of(row)
-        and moment(s.Source.CHECKS, row, "started_at") < moved[name]  # noqa: SLD801
+        and CHECK_MOMENT(row, "started_at") < moved[name]
     ]
 
 
@@ -91,7 +99,9 @@ def paths_of(answer: str) -> Set[str]:
     Returns:
         The paths.
     """
-    return {text_of(s.Source.TREE, f, "path") for f in joined(s.Source.TREE, answer)}
+    return {
+        text_of(kinds.Source.TREE, f, "path") for f in joined(kinds.Source.TREE, answer)
+    }
 
 
 def found_in(each: Input) -> Sequence[Cause]:
@@ -108,8 +118,8 @@ def found_in(each: Input) -> Sequence[Cause]:
     """
     theirs = paths_of(each.tree) - paths_of(each.own)
     said: dict[str, str] = {}
-    for note in joined(s.Source.ANNOTATIONS, each.notes):
-        line = text_or_empty(s.Source.ANNOTATIONS, note, "message")
+    for note in joined(kinds.Source.ANNOTATIONS, each.notes):
+        line = text_or_empty(kinds.Source.ANNOTATIONS, note, "message")
         said.update({p: line for p in PATH.findall(line) if p in theirs})
     return [
         Cause(check=each.check, repo=each.repo, path=p, message=m)
@@ -118,7 +128,7 @@ def found_in(each: Input) -> Sequence[Cause]:
 
 
 def causes_of(
-    reds: Sequence[Fields], learned: Sequence[Input], jobs: Sequence[s.Job]
+    reds: Sequence[Fields], learned: Sequence[Input], jobs: Sequence[handles.Job]
 ) -> Sequence[Cause]:
     """Name the failures that a file of another repository causes.
 
@@ -132,7 +142,7 @@ def causes_of(
     Returns:
         Each failed check, the repository and the file, once.
     """
-    names = {text_of(s.Source.CHECKS, row, "name") for row in reds}  # noqa: SLD801
+    names = {CHECK_TEXT(row, "name") for row in reds}
     fresh = names - {j.name for j in jobs}
     crossed = [found_in(each) for each in learned if each.check in fresh]
     return [c for found in crossed for c in found]

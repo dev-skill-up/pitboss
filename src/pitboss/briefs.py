@@ -1,6 +1,25 @@
 """The brief of each state, read from the state's fields only."""
 
+from . import composed
+from . import handles
+from . import kinds
 from . import states as s
+from . import any_state
+from . import ticket_states
+from .kinds import Tag
+
+
+def pr_line(pr: handles.Handle, what: str) -> str:
+    """Say a PR's number, then what to do about it.
+
+    Args:
+        pr: the PR.
+        what: the instruction.
+
+    Returns:
+        One line.
+    """
+    return f"PR #{pr.number}: {what}"
 
 
 def brief_pull(state: s.PullState) -> str:
@@ -19,7 +38,7 @@ def brief_pull(state: s.PullState) -> str:
             return f"PR #{pr.number}: the ruling goes to the owner: {words}"
         case s.NoSections(pr=pr, missing=missing):
             return f"PR #{pr.number}: add the sections {', '.join(missing)} to the body"
-        case s.Conflict(pr=pr):
+        case s.Plain(tag=Tag.CONFLICT, pr=pr):
             return f"PR #{pr.number}: resolve the conflict on {pr.branch}"
         case _:
             return brief_stale(state)
@@ -80,7 +99,7 @@ def brief_check(state: s.PullState) -> str:
     match state:
         case s.CheckRed(pr=pr, failed=failed):
             return f"PR #{pr.number}: fix the failed checks {', '.join(failed)}"
-        case s.PlanUnchecked(pr=pr):
+        case s.Subjected(tag=Tag.PLAN_UNCHECKED, pr=pr):
             return f"PR #{pr.number}: check the Plan"
         case s.PlanRefused(pr=pr, grounds=grounds):
             return f"PR #{pr.number}: the plan check refused the Plan: {grounds}"
@@ -98,16 +117,10 @@ def brief_gate(state: s.PullState) -> str:
         One line.
     """
     match state:
-        case s.ReviewRefused(pr=pr, reason=reason) | s.DraftReviewRefused(
-            pr=pr, reason=reason
-        ):
-            return (
-                f"PR #{pr.number}: the lint refused the review, review again: {reason}"
-            )
-        case s.Ungated(pr=pr):
-            return (  # noqa: SLD801
-                f"PR #{pr.number}: the gate has no approving review of head {pr.head}"
-            )
+        case s.Refused(pr=pr, reason=reason):
+            return pr_line(pr, f"the lint refused the review, review again: {reason}")
+        case s.Subjected(tag=Tag.UNGATED, pr=pr):
+            return pr_line(pr, f"the gate has no approving review of head {pr.head}")
         case _:
             return brief_waiting(state)
 
@@ -123,15 +136,15 @@ def brief_waiting(state: s.PullState) -> str:
     """
     match state:
         case s.Blocked(pr=pr, on=on):
-            waits = ", ".join(f"{r.repo}#{r.number}" for r in on)  # noqa: SLD801
-            return f"PR #{pr.number}: cannot be worked on until {waits}"
-        case s.DraftUnreviewed(pr=pr):
-            return (
-                f"PR #{pr.number}: review the Plan of head {pr.head}; "
-                "the Execution waits until it leaves draft"
+            return pr_line(pr, f"cannot be worked on until {composed.waits_of(on)}")
+        case s.Subjected(tag=Tag.DRAFT_UNREVIEWED, pr=pr):
+            return pr_line(
+                pr,
+                f"review the Plan of head {pr.head}; "
+                "the Execution waits until it leaves draft",
             )
-        case s.Unreviewed(pr=pr):
-            return f"PR #{pr.number}: review head {pr.head}"  # noqa: SLD801
+        case s.Subjected(tag=Tag.UNREVIEWED, pr=pr):
+            return f"PR #{pr.number}: review head {pr.head}"
         case _:
             return brief_review(state)
 
@@ -146,9 +159,7 @@ def brief_review(state: s.PullState) -> str:
         One line.
     """
     match state:
-        case s.PlanEdited(pr=pr, pinned=pinned) | s.DraftPlanEdited(
-            pr=pr, pinned=pinned
-        ):
+        case s.Pinned(pr=pr, pinned=pinned):
             return f"PR #{pr.number}: the Plan changed since the review pinned {pinned}"
         case s.Rejected(pr=pr, reasons=reasons):
             return f"PR #{pr.number}: answer the review: {reasons}"
@@ -168,9 +179,9 @@ def brief_wait(state: s.PullState) -> str:
         One line.
     """
     match state:
-        case s.DraftNeedsE2E(pr=pr):
+        case s.Plain(tag=Tag.DRAFT_NEEDS_E2E, pr=pr):
             return f"PR #{pr.number}: run the e2e checks"
-        case s.DraftApproved(pr=pr):
+        case s.Plain(tag=Tag.DRAFT_APPROVED, pr=pr):
             return f"PR #{pr.number}: mark it ready"
         case s.ChecksPending(pr=pr, pending=pending):
             return f"PR #{pr.number}: wait for the checks {', '.join(pending)}"
@@ -196,13 +207,13 @@ def brief_merge(state: s.PullState) -> str:
                 f"{repo}#{pr.number} at head {pr.head} with the GitHub MCP tool "
                 "enable_pr_auto_merge"
             )
-        case s.Queued(pr=pr):
+        case s.Plain(tag=Tag.QUEUED, pr=pr):
             return f"PR #{pr.number}: auto-merge is enabled; wait for the queue"
         case _:
             return f"PR #{state.pr.number}: merge it"
 
 
-def brief_ticket(state: s.PullState | s.TicketState) -> str:
+def brief_ticket(state: s.PullState | ticket_states.TicketState) -> str:
     """Say what to do about a ticket.
 
     Args:
@@ -212,19 +223,19 @@ def brief_ticket(state: s.PullState | s.TicketState) -> str:
         One line.
     """
     match state:
-        case s.TicketClosed(number=number):
+        case ticket_states.Numbered(tag=Tag.TICKET_CLOSED, number=number):
             return f"ticket #{number}: closed"
-        case s.Unprioritized(number=number):
+        case ticket_states.Numbered(number=number):
             return f"ticket #{number}: no priority label; only the owner sets it, skip"
-        case s.TicketNeedsPr(number=number, form=form):
+        case ticket_states.TicketNeedsPr(number=number, form=form):
             return f"ticket #{number}: open a PR for {form.title}"
-        case s.TicketHasPr(number=number, pull=pull):
+        case ticket_states.TicketHasPr(number=number, pull=pull):
             return f"ticket #{number}: wait for PR #{pull}"
         case _:
             return brief_pull(state)
 
 
-def brief(state: s.State) -> str:
+def brief(state: any_state.State) -> str:
     """Say what to do about a state.
 
     Args:
@@ -234,7 +245,7 @@ def brief(state: s.State) -> str:
         One line: the instruction, with what the state carries.
     """
     match state:
-        case s.Unparseable(number=number, source=source, field=field, value=value):
+        case kinds.Unparseable(number=number, source=source, field=field, value=value):
             return (
                 f"#{number}: fix the parsing issue: {source.name} "
                 f"field {field} held {value}"

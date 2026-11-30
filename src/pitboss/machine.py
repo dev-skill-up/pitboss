@@ -1,18 +1,18 @@
 """The state machine: a list of rules, each saying the next action for a state.
 
-Pure. It reads only the type of the state it is given, never a field.
+Pure. It reads only the tag of the state it is given, never a field.
 """
 
 import dataclasses
 from collections.abc import Mapping, Sequence
 
-from . import states as s
-from .states import Action as Verb
+from . import any_state
+from .kinds import Action as Verb, Tag
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
 class Rule:
-    """The next action for a state, and the states that can follow it.
+    """The next action for a state, and the tags that can follow it.
 
     Attributes:
         do: the action.
@@ -20,15 +20,15 @@ class Rule:
     """
 
     do: Verb
-    then: Sequence[type]
+    then: Sequence[Tag]
 
 
-def then_do(do: Verb, *then: type) -> Rule:
+def then_do(do: Verb, *then: Tag) -> Rule:
     """Make a rule.
 
     Args:
         do: the action.
-        *then: the states that can follow.
+        *then: the tags that can follow.
 
     Returns:
         The rule.
@@ -36,70 +36,72 @@ def then_do(do: Verb, *then: type) -> Rule:
     return Rule(do=do, then=then)
 
 
-WORKED = (s.Conflict, s.CheckRed, s.PlanUnchecked, s.Unreviewed)
-REVIEWED = (s.Rejected, s.DraftApproved, s.DraftNeedsE2E, s.Mergeable, s.Queueable)
+WORKED = (Tag.CONFLICT, Tag.CHECK_RED, Tag.PLAN_UNCHECKED, Tag.UNREVIEWED)
+REVIEWED = (
+    Tag.REJECTED,
+    Tag.DRAFT_APPROVED,
+    Tag.DRAFT_NEEDS_E2E,
+    Tag.MERGEABLE,
+    Tag.QUEUEABLE,
+)
 
-RULES: Mapping[type, Rule] = {
-    s.Blocked: then_do(Verb.REPORT, s.Blocked),
-    s.DraftPlanEdited: then_do(  # noqa: SLD801
-        Verb.REVIEW_PLAN, s.Rejected, s.DraftApproved, s.DraftNeedsE2E, s.Held
+PLAN_REVIEW = then_do(
+    Verb.REVIEW_PLAN, Tag.REJECTED, Tag.DRAFT_APPROVED, Tag.DRAFT_NEEDS_E2E, Tag.HELD
+)
+REVIEW = then_do(Verb.REVIEW, Tag.REJECTED_AGAIN, Tag.CHECKS_PENDING, *REVIEWED)
+PLAN_CHECK = then_do(Verb.PLAN_CHECK, Tag.PLAN_REFUSED, Tag.UNREVIEWED)
+
+RULES: Mapping[Tag, Rule] = {
+    Tag.BLOCKED: then_do(Verb.REPORT, Tag.BLOCKED),
+    Tag.DRAFT_PLAN_EDITED: PLAN_REVIEW,
+    Tag.DRAFT_UNREVIEWED: PLAN_REVIEW,
+    Tag.DRAFT_REVIEW_REFUSED: PLAN_REVIEW,
+    Tag.REVIEW_REFUSED: REVIEW,
+    Tag.UNGATED: then_do(
+        Verb.REVIEW, Tag.CHECKS_PENDING, Tag.MERGEABLE, Tag.QUEUEABLE, Tag.HELD
     ),
-    s.DraftUnreviewed: then_do(  # noqa: SLD801
-        Verb.REVIEW_PLAN, s.Rejected, s.DraftApproved, s.DraftNeedsE2E, s.Held
+    Tag.RULING_STEPS: then_do(Verb.STEPS_DONE, *WORKED),
+    Tag.RULING_OWNER: then_do(Verb.REPORT, Tag.RULING_OWNER),
+    Tag.NO_SECTIONS: then_do(Verb.PUSH, Tag.NO_SECTIONS, *WORKED),
+    Tag.CONFLICT: then_do(Verb.UPDATE_BRANCH, *WORKED),
+    Tag.BEHIND: then_do(Verb.UPDATE_BRANCH, *WORKED),
+    Tag.CROSS_REPO: then_do(Verb.REPORT, Tag.CROSS_REPO, *WORKED),
+    Tag.CHECK_RED: then_do(Verb.PUSH, *WORKED),
+    Tag.OUTDATED: then_do(Verb.RERUN, Tag.OUTDATED, *WORKED),
+    Tag.PLAN_UNCHECKED: PLAN_CHECK,
+    Tag.PLAN_REFUSED: PLAN_CHECK,
+    Tag.UNREVIEWED: REVIEW,
+    Tag.PLAN_EDITED: REVIEW,
+    Tag.REJECTED: then_do(Verb.PUSH, *WORKED),
+    Tag.REJECTED_AGAIN: then_do(Verb.RULING, Tag.RULING_STEPS, Tag.RULING_OWNER),
+    Tag.DRAFT_NEEDS_E2E: then_do(
+        Verb.DISPATCH, Tag.DRAFT_APPROVED, Tag.DRAFT_NEEDS_E2E
     ),
-    s.DraftReviewRefused: then_do(  # noqa: SLD801
-        Verb.REVIEW_PLAN, s.Rejected, s.DraftApproved, s.DraftNeedsE2E, s.Held
+    Tag.DRAFT_APPROVED: then_do(
+        Verb.UNDRAFT, Tag.CHECKS_PENDING, Tag.MERGEABLE, Tag.QUEUEABLE
     ),
-    s.ReviewRefused: then_do(  # noqa: SLD801
-        Verb.REVIEW, s.RejectedAgain, s.ChecksPending, *REVIEWED
+    Tag.CHECKS_PENDING: then_do(
+        Verb.REPORT, Tag.CHECKS_PENDING, Tag.CHECK_RED, Tag.MERGEABLE, Tag.QUEUEABLE
     ),
-    s.Ungated: then_do(Verb.REVIEW, s.ChecksPending, s.Mergeable, s.Queueable, s.Held),
-    s.RulingSteps: then_do(Verb.STEPS_DONE, *WORKED),
-    s.RulingOwner: then_do(Verb.REPORT, s.RulingOwner),
-    s.NoSections: then_do(Verb.PUSH, s.NoSections, *WORKED),
-    s.Conflict: then_do(Verb.UPDATE_BRANCH, *WORKED),
-    s.Behind: then_do(Verb.UPDATE_BRANCH, *WORKED),
-    s.CrossRepo: then_do(Verb.REPORT, s.CrossRepo, *WORKED),
-    s.CheckRed: then_do(Verb.PUSH, *WORKED),
-    s.Outdated: then_do(Verb.RERUN, s.Outdated, *WORKED),
-    s.PlanUnchecked: then_do(  # noqa: SLD801
-        Verb.PLAN_CHECK, s.PlanRefused, s.Unreviewed
-    ),  # noqa: SLD801
-    s.PlanRefused: then_do(  # noqa: SLD801
-        Verb.PLAN_CHECK, s.PlanRefused, s.Unreviewed
-    ),  # noqa: SLD801
-    s.Unreviewed: then_do(  # noqa: SLD801
-        Verb.REVIEW, s.RejectedAgain, s.ChecksPending, *REVIEWED
-    ),  # noqa: SLD801
-    s.PlanEdited: then_do(  # noqa: SLD801
-        Verb.REVIEW, s.RejectedAgain, s.ChecksPending, *REVIEWED
-    ),  # noqa: SLD801
-    s.Rejected: then_do(Verb.PUSH, *WORKED),
-    s.RejectedAgain: then_do(Verb.RULING, s.RulingSteps, s.RulingOwner),
-    s.DraftNeedsE2E: then_do(Verb.DISPATCH, s.DraftApproved, s.DraftNeedsE2E),
-    s.DraftApproved: then_do(Verb.UNDRAFT, s.ChecksPending, s.Mergeable, s.Queueable),
-    s.ChecksPending: then_do(
-        Verb.REPORT, s.ChecksPending, s.CheckRed, s.Mergeable, s.Queueable
-    ),
-    s.Mergeable: then_do(Verb.MERGE),
-    s.Queueable: then_do(Verb.ENQUEUE, s.Queued),
-    s.Queued: then_do(Verb.REPORT, s.Queued),
-    s.Held: then_do(Verb.REPORT, s.Held),
-    s.TicketClosed: then_do(Verb.REPORT, s.TicketClosed),
-    s.Unprioritized: then_do(Verb.REPORT, s.Unprioritized),
-    s.TicketNeedsPr: then_do(Verb.PR_CREATE, s.TicketHasPr),
-    s.TicketHasPr: then_do(Verb.REPORT, s.TicketHasPr),
-    s.Unparseable: then_do(Verb.REPORT, s.Unparseable),
+    Tag.MERGEABLE: then_do(Verb.MERGE),
+    Tag.QUEUEABLE: then_do(Verb.ENQUEUE, Tag.QUEUED),
+    Tag.QUEUED: then_do(Verb.REPORT, Tag.QUEUED),
+    Tag.HELD: then_do(Verb.REPORT, Tag.HELD),
+    Tag.TICKET_CLOSED: then_do(Verb.REPORT, Tag.TICKET_CLOSED),
+    Tag.UNPRIORITIZED: then_do(Verb.REPORT, Tag.UNPRIORITIZED),
+    Tag.TICKET_NEEDS_PR: then_do(Verb.PR_CREATE, Tag.TICKET_HAS_PR),
+    Tag.TICKET_HAS_PR: then_do(Verb.REPORT, Tag.TICKET_HAS_PR),
+    Tag.UNPARSEABLE: then_do(Verb.REPORT, Tag.UNPARSEABLE),
 }
 
 
-def next_rule(state: s.State) -> Rule:
+def next_rule(state: any_state.State) -> Rule:
     """Say the next action for a state.
 
     Args:
-        state: the state; only its type is read.
+        state: the state; only its tag is read.
 
     Returns:
         Its rule.
     """
-    return RULES[type(state)]
+    return RULES[state.tag]

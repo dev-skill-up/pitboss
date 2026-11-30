@@ -4,22 +4,20 @@ from collections.abc import Callable, Mapping, Sequence
 
 from . import asks
 from . import states as s
+from . import handles
+from . import kinds
+from . import ticketed
 
 GATE_FIRST = "## Adversarial review"
-Reviewable = (
-    s.Unreviewed
-    | s.PlanEdited
-    | s.DraftUnreviewed
-    | s.DraftPlanEdited
-    | s.ReviewRefused
-    | s.DraftReviewRefused
-    | s.Ungated
-)
-GRADE_TEXT = {s.Grade.APPROVED: "approved", s.Grade.CHANGES_NEEDED: "changes needed"}
-VERDICT_TEXT = {s.Verdict.OK: "ok", s.Verdict.REFUSED: "refused"}
+Reviewable = s.Subjected | s.Pinned | s.Refused
+GRADE_TEXT = {
+    kinds.Grade.APPROVED: "approved",
+    kinds.Grade.CHANGES_NEEDED: "changes needed",
+}
+VERDICT_TEXT = {kinds.Verdict.OK: "ok", kinds.Verdict.REFUSED: "refused"}
 RULING_TEXT = {
-    s.Ruling.STEPS: "do these steps",
-    s.Ruling.ESCALATE: "escalate to the owner",
+    kinds.Ruling.STEPS: "do these steps",
+    kinds.Ruling.ESCALATE: "escalate to the owner",
 }
 
 
@@ -64,6 +62,18 @@ def check_lines(ask: asks.Ask) -> Sequence[str]:
     ]
 
 
+def overall_of(ask: asks.Ask) -> str:
+    """Say the grade a review gives overall: approved only when every grade is.
+
+    Args:
+        ask: the grades.
+
+    Returns:
+        The words of the lowest grade.
+    """
+    return GRADE_TEXT[min([ask.plan, *ask.execution])]
+
+
 def review_text(ask: asks.Ask, state: Reviewable) -> str:
     """Compose a review comment in the form the queue reads.
 
@@ -74,7 +84,7 @@ def review_text(ask: asks.Ask, state: Reviewable) -> str:
     Returns:
         The comment.
     """
-    overall = GRADE_TEXT[min([ask.plan, *ask.execution])]  # noqa: SLD801
+    overall = overall_of(ask)
     mine = state.subject
     lines = [
         f"Independent review (a separate reviewer agent, not the author) of head "
@@ -106,7 +116,7 @@ def ascii_only(said: str) -> str:
         The grounds, as the gate reads them.
     """
     kept = said.encode("ascii", "replace").decode("ascii")
-    plain = "".join(c for c in kept if c in "\n\t" or " " <= c <= "~")  # noqa: SLD801
+    plain = "".join(c for c in kept if c in "\n\t" or " " <= c <= "~")
     swaps = {"`": "'", "~": "-", "<": "&lt;", "[": "(", "]": ")"}
     swapped = "".join(swaps.get(c, c) for c in plain)
     return swapped.replace("Verdict:", "Verdict -").replace("Reviewed:", "Reviewed -")
@@ -123,7 +133,7 @@ def gate_text(ask: asks.Ask, state: Reviewable) -> str:
         The comment: its first line, the head it reviewed, the grounds and the one
         verdict, which approves only when every grade does.
     """
-    overall = GRADE_TEXT[min([ask.plan, *ask.execution])]  # noqa: SLD801
+    overall = overall_of(ask)
     return "\n".join(
         [
             GATE_FIRST,
@@ -138,9 +148,9 @@ def gate_text(ask: asks.Ask, state: Reviewable) -> str:
     )
 
 
-WRITERS: Mapping[s.Form, Callable[[asks.Ask, Reviewable], str]] = {
-    s.Form.INDEPENDENT: review_text,
-    s.Form.ADVERSARIAL: gate_text,
+WRITERS: Mapping[kinds.Form, Callable[[asks.Ask, Reviewable], str]] = {
+    kinds.Form.INDEPENDENT: review_text,
+    kinds.Form.ADVERSARIAL: gate_text,
 }
 
 
@@ -157,7 +167,7 @@ def each_form(ask: asks.Ask, state: Reviewable) -> Sequence[str]:
     return [WRITERS[f](ask, state) for f in state.subject.forms]
 
 
-def plan_check_text(ask: asks.Ask, state: s.PlanUnchecked | s.PlanRefused) -> str:
+def plan_check_text(ask: asks.Ask, state: s.Subjected | s.PlanRefused) -> str:
     """Compose a plan check comment in the form the queue reads.
 
     Args:
@@ -229,7 +239,19 @@ def rerun_text(state: s.Outdated) -> str:
     return f"Run {', '.join(state.checks)} again at head {state.pr.head}."
 
 
-def blocked_text(on: Sequence[s.Ref]) -> str:
+def waits_of(on: Sequence[handles.Ref]) -> str:
+    """Name the items a PR cannot be worked on until.
+
+    Args:
+        on: the items.
+
+    Returns:
+        Each as ``owner/name#n``, separated by commas.
+    """
+    return ", ".join(f"{r.repo}#{r.number}" for r in on)
+
+
+def blocked_text(on: Sequence[handles.Ref]) -> str:
     """Compose the line the parser reads as a dependency.
 
     Args:
@@ -238,11 +260,10 @@ def blocked_text(on: Sequence[s.Ref]) -> str:
     Returns:
         The comment.
     """
-    waits = ", ".join(f"{r.repo}#{r.number}" for r in on)  # noqa: SLD801
-    return f"This cannot be worked on until {waits}."
+    return f"This cannot be worked on until {waits_of(on)}."
 
 
-def ticket_body(form: s.TicketForm) -> str:
+def ticket_body(form: ticketed.TicketForm) -> str:
     """Write a ticket's body in the form the parser reads back.
 
     Args:

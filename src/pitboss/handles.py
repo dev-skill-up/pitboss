@@ -1,6 +1,7 @@
 """What names a PR, and what a review records of it."""
 
 import dataclasses
+
 from collections.abc import Sequence
 
 
@@ -45,30 +46,6 @@ class Job:
 
     name: str
     id: int
-
-
-@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
-class Queued:  # noqa: SLD801
-    """Approved and green, and auto-merge is enabled: the queue merges it.
-
-    Attributes:
-        pr: the PR.
-    """
-
-    pr: Handle
-
-
-@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
-class Queueable:
-    """Approved, ready, every check green, and the base branch requires a queue.
-
-    Attributes:
-        pr: the PR.
-        repo: ``owner/name``, for the brief that enables auto-merge.
-    """
-
-    pr: Handle
-    repo: str
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
@@ -119,17 +96,4 @@ class Reds:
     """
 
     jobs: Sequence[Job]
-    causes: Sequence[Cause]
-
-
-@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
-class CrossRepo:
-    """A check failed because of a file of another repository.
-
-    Attributes:
-        pr: the PR.
-        causes: each such failure and the file that causes it.
-    """
-
-    pr: Handle
     causes: Sequence[Cause]

@@ -59,18 +59,43 @@ class Refusal(Exception):
     """The edge refuses a write it cannot show is safe."""
 
 
-# An exception cannot be frozen: raising one sets its traceback.
-@dataclasses.dataclass(kw_only=True, slots=True)
-class Failure(Exception):  # noqa: SLD501
+class Failure(Exception):
     """A program the edge called exited non-zero.
 
-    Attributes:
-        status: its exit status.
-        message: what it said on standard error.
+    An exception cannot be a frozen dataclass (raising one sets its traceback), so
+    the data is its two arguments, made by ``of`` and read by the properties.
     """
 
-    status: int
-    message: str
+    @classmethod
+    def of(cls, *, status: int, message: str) -> "Failure":
+        """Make the failure of a program.
+
+        Args:
+            status: its exit status.
+            message: what it said on standard error.
+
+        Returns:
+            The failure.
+        """
+        return cls(status, message)
+
+    @property
+    def status(self) -> int:
+        """Its exit status.
+
+        Returns:
+            The status.
+        """
+        return int(self.args[0])
+
+    @property
+    def message(self) -> str:
+        """What it said on standard error.
+
+        Returns:
+            The message.
+        """
+        return str(self.args[1])
 
 
 Outcome = Done | Reported | Refused | Failed

@@ -6,8 +6,8 @@ from collections.abc import Mapping, Sequence
 from typing import Protocol
 
 from . import actions, learn, pulls, seen, waiting
-from . import states as s
-from .states import Action as Verb
+from . import handles
+from .kinds import Action as Verb
 
 
 class Runner(Protocol):
@@ -39,7 +39,7 @@ def call_program(program: str, args: Sequence[str]) -> str:
     """
     done = subprocess.run([program, *args], check=False, capture_output=True, text=True)
     if done.returncode:
-        raise actions.Failure(status=done.returncode, message=done.stderr.strip())
+        raise actions.Failure.of(status=done.returncode, message=done.stderr.strip())
     return done.stdout
 
 
@@ -103,7 +103,24 @@ def get(run: Runner, path: str) -> str:
         return failure.message
 
 
-def items(run: Runner, refs: Sequence[s.Ref]) -> Sequence[tuple[s.Ref, str]]:
+def at(run: Runner, root: str, name: str, tail: str) -> str:
+    """Ask GitHub for ``root/name/tail``.
+
+    Args:
+        run: runs ``gh``.
+        root: ``repos`` or ``orgs``.
+        name: the repository or the organization.
+        tail: what is asked of it.
+
+    Returns:
+        The answer.
+    """
+    return get(run, f"{root}/{name}/{tail}")
+
+
+def items(
+    run: Runner, refs: Sequence[handles.Ref]
+) -> Sequence[tuple[handles.Ref, str]]:
     """Read each issue.
 
     Args:

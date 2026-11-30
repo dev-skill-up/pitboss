@@ -1,23 +1,18 @@
-"""The states: closed algebraic types, each with all its action's brief reads."""
+"""The states: closed algebraic types, each carrying the tag the machine reads.
+
+A state is one of a few shapes. A shape that several states share is one
+class whose ``tag`` says which state it is, and only the states of that shape
+are named in the type of its ``tag``; the others carry a tag of their own.
+"""
 
 import dataclasses
-from collections.abc import Sequence
+import functools
 
-from .kinds import Action as Action  # noqa: F401
-from .kinds import Grade as Grade  # noqa: F401
-from .kinds import Ruling as Ruling  # noqa: F401
-from .handles import CrossRepo as CrossRepo, Handle as Handle, Job as Job
-from .handles import Queueable as Queueable, Queued as Queued, Ref as Ref
-from .kinds import Form as Form  # noqa: F401
-from .kinds import Source as Source  # noqa: F401
-from .kinds import Unparseable as Unparseable
-from .kinds import Verdict as Verdict  # noqa: F401
-from .ticketed import Claim as Claim, Priority as Priority  # noqa: F401
-from .ticketed import TicketForm as TicketForm  # noqa: F401
-from .ticketed import TicketClosed as TicketClosed
-from .ticketed import TicketHasPr as TicketHasPr
-from .ticketed import TicketNeedsPr as TicketNeedsPr
-from .ticketed import Unprioritized as Unprioritized
+from collections.abc import Sequence
+from typing import ClassVar, Literal
+
+from .handles import Cause, Handle, Job, Ref
+from .kinds import Form, Tag
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
@@ -44,23 +39,12 @@ class Blocked:
     Attributes:
         pr: the PR.
         on: the open items its text or its trusted comments wait for.
+        tag: its tag.
     """
 
     pr: Handle
     on: Sequence[Ref]
-
-
-@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
-class DraftUnreviewed:  # noqa: SLD801
-    """A draft that no review grades: its check covers the Plan only.
-
-    Attributes:
-        pr: the PR.
-        subject: what a review records.
-    """
-
-    pr: Handle
-    subject: Subject
+    tag: ClassVar[Tag] = Tag.BLOCKED
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
@@ -71,11 +55,13 @@ class RulingSteps:
         pr: the PR.
         steps: the words of the ruling.
         body: the digest of the PR body, which the steps-done comment records.
+        tag: its tag.
     """
 
     pr: Handle
     steps: str
     body: str
+    tag: ClassVar[Tag] = Tag.RULING_STEPS
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
@@ -85,10 +71,12 @@ class RulingOwner:
     Attributes:
         pr: the PR.
         words: the words of the ruling.
+        tag: its tag.
     """
 
     pr: Handle
     words: str
+    tag: ClassVar[Tag] = Tag.RULING_OWNER
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
@@ -98,21 +86,12 @@ class NoSections:
     Attributes:
         pr: the PR.
         missing: the names of the sections it lacks.
+        tag: its tag.
     """
 
     pr: Handle
     missing: Sequence[str]
-
-
-@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
-class Conflict:  # noqa: SLD801
-    """The PR conflicts with its base.
-
-    Attributes:
-        pr: the PR.
-    """
-
-    pr: Handle
+    tag: ClassVar[Tag] = Tag.NO_SECTIONS
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
@@ -122,10 +101,12 @@ class Behind:
     Attributes:
         pr: the PR.
         gate: what the gate statuses of the head say, empty with none.
+        tag: its tag.
     """
 
     pr: Handle
     gate: str
+    tag: ClassVar[Tag] = Tag.BEHIND
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
@@ -135,10 +116,12 @@ class CheckRed:
     Attributes:
         pr: the PR.
         failed: the names of the failed checks.
+        tag: its tag.
     """
 
     pr: Handle
     failed: Sequence[str]
+    tag: ClassVar[Tag] = Tag.CHECK_RED
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
@@ -151,54 +134,13 @@ class Outdated:
             comment runs them again.
         jobs: the failed jobs that read an input of another repository, or a branch,
             that has changed since they started; each is run again by itself.
+        tag: its tag.
     """
 
     pr: Handle
     checks: Sequence[str]
     jobs: Sequence[Job] = ()
-
-
-@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
-class ReviewRefused:  # noqa: SLD801
-    """The lint refused the newest review comment: a fresh review replaces it.
-
-    Attributes:
-        pr: the PR.
-        subject: what a review records.
-        reason: what the lint said.
-    """
-
-    pr: Handle
-    subject: Subject
-    reason: str
-
-
-@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
-class DraftReviewRefused:  # noqa: SLD801
-    """The lint refused a draft's review: a fresh Plan review replaces it.
-
-    Attributes:
-        pr: the PR.
-        subject: what a review records.
-        reason: what the lint said.
-    """
-
-    pr: Handle
-    subject: Subject
-    reason: str
-
-
-@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
-class PlanUnchecked:  # noqa: SLD801
-    """No plan check is recorded for the Plan as it is now.
-
-    Attributes:
-        pr: the PR.
-        subject: what a check records.
-    """
-
-    pr: Handle
-    subject: Subject
+    tag: ClassVar[Tag] = Tag.OUTDATED
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
@@ -209,117 +151,45 @@ class PlanRefused:
         pr: the PR.
         grounds: what the plan check says.
         subject: what a check records.
+        tag: its tag.
     """
 
     pr: Handle
     grounds: str
     subject: Subject
+    tag: ClassVar[Tag] = Tag.PLAN_REFUSED
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
-class Unreviewed:  # noqa: SLD801
-    """No review grades the head.
-
-    Attributes:
-        pr: the PR.
-        subject: what a review records.
-    """
-
-    pr: Handle
-    subject: Subject
-
-
-@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
-class Ungated:  # noqa: SLD801
-    """The queue approves the head; the gate has no approving review of it.
-
-    Attributes:
-        pr: the PR.
-        subject: what a review records, with the forms the gate reads.
-    """
-
-    pr: Handle
-    subject: Subject
-
-
-@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
-class DraftPlanEdited:  # noqa: SLD801
-    """The Plan of a draft changed since the newest review pinned it.
-
-    Attributes:
-        pr: the PR.
-        subject: what a review records.
-        pinned: the digest the review recorded.
-    """
-
-    pr: Handle
-    subject: Subject
-    pinned: str
-
-
-@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
-class PlanEdited:  # noqa: SLD801
-    """The Plan changed since the newest review pinned it.
-
-    Attributes:
-        pr: the PR.
-        subject: what a review records.
-        pinned: the digest the review recorded.
-    """
-
-    pr: Handle
-    subject: Subject
-    pinned: str
-
-
-@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
-class Rejected:  # noqa: SLD801
+class Rejected:
     """The review of the head says changes needed.
 
     Attributes:
         pr: the PR.
         reasons: what the review says.
+        tag: its tag.
     """
 
     pr: Handle
     reasons: Sequence[str]
+    tag: ClassVar[Tag] = Tag.REJECTED
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
-class RejectedAgain:  # noqa: SLD801
+class RejectedAgain:
     """The PR was rejected twice.
 
     Attributes:
         pr: the PR.
         reasons: what each rejecting review says.
         subject: what a ruling records.
+        tag: its tag.
     """
 
     pr: Handle
     reasons: Sequence[str]
     subject: Subject
-
-
-@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
-class DraftNeedsE2E:  # noqa: SLD801
-    """Approved, a draft, changes e2e files and has no e2e label.
-
-    Attributes:
-        pr: the PR.
-    """
-
-    pr: Handle
-
-
-@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
-class DraftApproved:  # noqa: SLD801
-    """A draft that is approved: the Plan, and the Execution once it is ready.
-
-    Attributes:
-        pr: the PR.
-    """
-
-    pr: Handle
+    tag: ClassVar[Tag] = Tag.REJECTED_AGAIN
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
@@ -329,21 +199,12 @@ class ChecksPending:
     Attributes:
         pr: the PR.
         pending: the names of the checks still running.
+        tag: its tag.
     """
 
     pr: Handle
     pending: Sequence[str]
-
-
-@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
-class Mergeable:  # noqa: SLD801
-    """Approved, ready, every check green.
-
-    Attributes:
-        pr: the PR.
-    """
-
-    pr: Handle
+    tag: ClassVar[Tag] = Tag.CHECKS_PENDING
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
@@ -354,42 +215,152 @@ class Held:
         pr: the PR.
         waiting: the action that waits.
         why: what holds it.
+        tag: its tag.
     """
 
     pr: Handle
     waiting: str
     why: str
+    tag: ClassVar[Tag] = Tag.HELD
 
+
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
+class Queueable:
+    """Approved, ready, every check green, and the base branch requires a queue.
+
+    Attributes:
+        pr: the PR.
+        repo: ``owner/name``, for the brief that enables auto-merge.
+        tag: its tag.
+    """
+
+    pr: Handle
+    repo: str
+    tag: ClassVar[Tag] = Tag.QUEUEABLE
+
+
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
+class CrossRepo:
+    """A check failed because of a file of another repository.
+
+    Attributes:
+        pr: the PR.
+        causes: each such failure and the file that causes it.
+        tag: its tag.
+    """
+
+    pr: Handle
+    causes: Sequence[Cause]
+    tag: ClassVar[Tag] = Tag.CROSS_REPO
+
+
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
+class Plain:
+    """A state that carries only its PR.
+
+    Attributes:
+        tag: which state: a conflict, a draft waiting for its e2e label, an
+            approved draft, a PR ready to merge, or one the queue merges.
+        pr: the PR.
+    """
+
+    tag: Literal[
+        Tag.CONFLICT,
+        Tag.DRAFT_NEEDS_E2E,
+        Tag.DRAFT_APPROVED,
+        Tag.MERGEABLE,
+        Tag.QUEUED,
+    ]
+    pr: Handle
+
+
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
+class Subjected:
+    """A state that carries its PR and what a review records of it.
+
+    Attributes:
+        tag: which state: a draft no review grades, a Plan with no check, a
+            head no review grades, or an approved head the gate has no review of.
+        pr: the PR.
+        subject: what a review records.
+    """
+
+    tag: Literal[
+        Tag.DRAFT_UNREVIEWED,
+        Tag.PLAN_UNCHECKED,
+        Tag.UNREVIEWED,
+        Tag.UNGATED,
+    ]
+    pr: Handle
+    subject: Subject
+
+
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
+class Refused:
+    """The lint refused the newest review: a fresh one replaces it.
+
+    Attributes:
+        tag: which state: the review of a PR, or of a draft.
+        pr: the PR.
+        subject: what a review records.
+        reason: what the lint said.
+    """
+
+    tag: Literal[Tag.REVIEW_REFUSED, Tag.DRAFT_REVIEW_REFUSED]
+    pr: Handle
+    subject: Subject
+    reason: str
+
+
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
+class Pinned:
+    """The Plan changed since the newest review pinned it.
+
+    Attributes:
+        tag: which state: a PR, or a draft.
+        pr: the PR.
+        subject: what a review records.
+        pinned: the digest the review recorded.
+    """
+
+    tag: Literal[Tag.PLAN_EDITED, Tag.DRAFT_PLAN_EDITED]
+    pr: Handle
+    subject: Subject
+    pinned: str
+
+
+Conflict = functools.partial(Plain, tag=Tag.CONFLICT)
+DraftNeedsE2E = functools.partial(Plain, tag=Tag.DRAFT_NEEDS_E2E)
+DraftApproved = functools.partial(Plain, tag=Tag.DRAFT_APPROVED)
+Mergeable = functools.partial(Plain, tag=Tag.MERGEABLE)
+Queued = functools.partial(Plain, tag=Tag.QUEUED)
+DraftUnreviewed = functools.partial(Subjected, tag=Tag.DRAFT_UNREVIEWED)
+PlanUnchecked = functools.partial(Subjected, tag=Tag.PLAN_UNCHECKED)
+Unreviewed = functools.partial(Subjected, tag=Tag.UNREVIEWED)
+Ungated = functools.partial(Subjected, tag=Tag.UNGATED)
+ReviewRefused = functools.partial(Refused, tag=Tag.REVIEW_REFUSED)
+DraftReviewRefused = functools.partial(Refused, tag=Tag.DRAFT_REVIEW_REFUSED)
+PlanEdited = functools.partial(Pinned, tag=Tag.PLAN_EDITED)
+DraftPlanEdited = functools.partial(Pinned, tag=Tag.DRAFT_PLAN_EDITED)
 
 PullState = (
-    Blocked
-    | DraftUnreviewed
-    | ReviewRefused
-    | Ungated
-    | DraftReviewRefused
+    Plain
+    | Subjected
+    | Refused
+    | Pinned
+    | Blocked
     | RulingSteps
     | RulingOwner
     | NoSections
-    | Conflict
     | Behind
     | CrossRepo
     | CheckRed
     | Outdated
-    | PlanUnchecked
     | PlanRefused
-    | Unreviewed
-    | PlanEdited
-    | DraftPlanEdited
     | Rejected
     | RejectedAgain
-    | DraftNeedsE2E
-    | DraftApproved
     | ChecksPending
-    | Mergeable
     | Queueable
-    | Queued
     | Held
 )
-Ready = Mergeable | Queueable | Queued
-TicketState = TicketClosed | Unprioritized | TicketNeedsPr | TicketHasPr
-State = PullState | TicketState | Unparseable
+Ready = Plain | Queueable
