@@ -3,6 +3,7 @@
 import dataclasses
 import json
 import unittest
+from typing import NoReturn
 
 from pitboss import actions, dispatch, hub, outcomes
 from pitboss import states as s
@@ -24,8 +25,8 @@ class Refusing:
 
     _status: int = 1
 
-    def write(self, w: actions.Write) -> None:
-        """Fail.
+    def write(self, w: actions.Write) -> NoReturn:
+        """Fail, and so return nothing.
 
         Args:
             w: the write.

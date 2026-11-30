@@ -30,7 +30,7 @@ def done(do: Verb, found: outcomes.Outcome) -> bool:
     Returns:
         Whether it is ``Done``.
     """
-    return found == outcomes.Done(do=do)
+    return isinstance(found, outcomes.Done) and found.do == do
 
 
 def not_landed(do: Verb, found: outcomes.Outcome) -> bool:
@@ -78,8 +78,9 @@ def made(do: Verb, gh: Writing) -> outcomes.Outcome:
     Returns:
         The outcome.
     """
+    number = 0 if do is Verb.FILE_TICKET else 3
     w = actions.Write(
-        do=do, number=3, text="t", branch="b", job=88, body="x", label="p1"
+        do=do, number=number, text="t", branch="b", job=88, body="x", label="p1"
     )
     return writes.written(hub.Github(_repo="o/r", _run=gh), w)
 
@@ -107,7 +108,9 @@ class TestLanded(unittest.TestCase):
             for do in KINDS:
                 with self.subTest(name, do=do.name):
                     gh = Landing(inner=Table(), lands=lands, raises=raises)
-                    same(check(do, made(do, gh)), True)
+                    # A create that raised has no number to read: it is not shown.
+                    lost = name == "raised and shown" and do is Verb.FILE_TICKET
+                    same((failed if lost else check)(do, made(do, gh)), True)
                     same(len(gh.written), 1)
 
     def test_the_same_comment_twice_is_two_comments(self) -> None:

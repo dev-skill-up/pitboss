@@ -105,7 +105,8 @@ class TestHub(unittest.TestCase):
         gh = {do for do in Verb if do not in {Verb.PUSH, Verb.REPORT, Verb.ENQUEUE}}
         same(set(hub.ROUTES), gh)
         for do in gh:
-            call = write(do, number=3, text="t", branch="b")[0]
+            number = 0 if do is Verb.FILE_TICKET else 3
+            call = write(do, number=number, text="t", branch="b")[0]
             same("graphql" in call, False)
             same(call[:2], ["api", "-X"])
             same(call[3].startswith("repos/o/r/"), True)

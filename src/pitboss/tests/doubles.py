@@ -60,13 +60,17 @@ class Spy:
         """
         return self._log
 
-    def write(self, w: actions.Write) -> None:
+    def write(self, w: actions.Write) -> int:
         """Record a write.
 
         Args:
             w: the write.
+
+        Returns:
+            0: nothing was made.
         """
         self._log.append(w)
+        return 0
 
 
 class Recording(Protocol):
@@ -252,11 +256,15 @@ SHOWN_AFTER: Mapping[str, Mapping[str, object]] = {
     "issues/N": {"issues/{n}": {"body": "{body}"}},
     "git/refs/heads/N": {"git/ref/heads/{n}": None},
     "pulls": {"pulls?state=open": [{"number": 1}]},
-    "issues": {"issues?state=all": [{"title": "{title}"}]},
+    "issues": {"issues/7": {"title": "{title}"}},
     "actions/workflows/check.yml/dispatches": {
         "workflows/check.yml/runs": {"total_count": 1}
     },
 }
+
+
+# What GitHub answers a write that makes something new: its number.
+MADE = {"issues": '{"number": 7}'}
 
 
 def filled(value: object, fields: Mapping[str, str]) -> object:
@@ -361,9 +369,10 @@ class Landing:
         asked = self.inner(args)
         if "-X" in args:
             fields = dict(f.split("=", 1) for f in args[5::2])
+            tail = args[3].split("/", 3)[3]
             if self.lands:
-                kept(self._shown, after(args[3].split("/", 3)[3], fields))
-            return fail(1, "HTTP 504") if self.raises else asked
+                kept(self._shown, after(tail, fields))
+            return fail(1, "HTTP 504") if self.raises else MADE.get(tail, asked)
         shown = next((v for k, v in self._shown.items() if k in args[-1]), asked)
         if shown is None:
             fail(1, "HTTP 404")

@@ -12,9 +12,11 @@ class Done:
 
     Attributes:
         do: the action.
+        number: the PR or ticket it made or changed, 0 when it names none.
     """
 
     do: Verb
+    number: int = 0
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
