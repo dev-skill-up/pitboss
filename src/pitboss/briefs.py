@@ -38,6 +38,9 @@ def brief_pull(state: s.PullState) -> str:
             return f"PR #{pr.number}: the ruling goes to the owner: {words}"
         case s.NoSections(pr=pr, missing=missing):
             return f"PR #{pr.number}: add the sections {', '.join(missing)} to the body"
+        case s.Plain(tag=Tag.NO_SECRETS, pr=pr):
+            how = "a Dependabot run gets no Actions secrets; run check.yml as a person"
+            return pr_line(pr, f"{how} on {pr.branch}")
         case s.Plain(tag=Tag.CONFLICT, pr=pr):
             return f"PR #{pr.number}: resolve the conflict on {pr.branch}"
         case _:

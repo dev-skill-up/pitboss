@@ -31,6 +31,7 @@ def pull(**over: object) -> str:
         "mergeable_state": "clean",
         "body": BODY,
         "labels": [],
+        "user": {"login": "person"},
         "head": {"sha": HEAD, "ref": "branch"},
         "base": {"ref": "main"},
     }

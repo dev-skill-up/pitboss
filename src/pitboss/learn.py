@@ -6,16 +6,18 @@ the parser can say whether one changed after the run began.
 """
 
 import base64
+import functools
 from collections.abc import Callable, Sequence
 
 from . import kinds
-from .handles import Input
+from .handles import Input, Note
 from . import workflows
 from .fields import CHECK_TEXT_OR_EMPTY, RUN_TEXT, text_of, whole
 from .bad import Bad, Fields
 from .causes import JOB
 from .lights import red_runs
 from .reading import one
+from .runner import Runner, get as runner_get
 
 Get = Callable[[str], str]
 DEPTH = 3
@@ -147,3 +149,67 @@ def floating_of(get: Get, repo: str, row: Fields) -> Sequence[tuple[str, str]]:
     path = RUN_TEXT(run, "path").split("@")[0]
     where = (repo, path, RUN_TEXT(run, "head_sha"))
     return sorted(set(floats(get, repo, where, DEPTH)))
+
+
+def note_of(get: Get, repo: str, row: Fields) -> Note:
+    """Read what one failed check run says of its failed lines.
+
+    Args:
+        get: reads one REST path.
+        repo: ``owner/name`` of the PR.
+        row: the failed check run.
+
+    Returns:
+        Its name and annotations.
+    """
+    run = whole(kinds.Source.CHECKS, row, "id")
+    return Note(
+        check=text_of(kinds.Source.CHECKS, row, "name"),
+        text=get(f"repos/{repo}/check-runs/{run}/annotations"),
+    )
+
+
+def notes(get: Get, repo: str, checks: str) -> Sequence[Note]:
+    """Read what each failed check run says of its failed lines.
+
+    A check that cannot be read says nothing, so the check is left as it is.
+
+    Args:
+        get: reads one REST path.
+        repo: ``owner/name`` of the PR.
+        checks: the check runs of its head.
+
+    Returns:
+        Each failed check's name and annotations.
+    """
+    try:
+        return [note_of(get, repo, row) for row in red_runs(checks)]
+    except Bad:
+        return []
+
+
+def checked(
+    run: Runner, repo: str, head: str
+) -> tuple[str, str, Sequence[Input], Sequence[Note]]:
+    """Read the checks and statuses of a head, what the checks read and what they say.
+
+    Args:
+        run: runs ``gh``.
+        repo: ``owner/name`` of the PR.
+        head: the PR's head sha, empty when the PR could not be read.
+
+    Returns:
+        The check runs and the commit statuses (empty lists without a head), the
+        branches the failed checks read, and each failed check's annotations.
+    """
+    asked = functools.partial(runner_get, run)
+    root = f"repos/{repo}/commits/{head}"
+    checks, statuses = [
+        asked(f"{root}/{x}") if head else "[]" for x in ("check-runs", "status")
+    ]
+    return (
+        checks,
+        statuses,
+        inputs(asked, repo, head, checks),
+        notes(asked, repo, checks),
+    )

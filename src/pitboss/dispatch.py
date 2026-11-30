@@ -108,7 +108,7 @@ def needs_e2e(state: any_state.State) -> TypeGuard[s.Plain]:
     Returns:
         Whether it is.
     """
-    return state.tag is Tag.DRAFT_NEEDS_E2E
+    return state.tag in {Tag.DRAFT_NEEDS_E2E, Tag.NO_SECRETS}
 
 
 def pushable(state: any_state.State) -> TypeGuard[actions.Pushing]:

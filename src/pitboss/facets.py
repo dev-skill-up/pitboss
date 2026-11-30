@@ -10,6 +10,7 @@ from collections.abc import Sequence
 
 from . import facet_types as ft
 from . import kinds
+from .handles import explained
 from .lights import Light
 from .seen import Seen
 from .thread import (
@@ -79,16 +80,17 @@ def failure_of(r: Seen) -> ft.Failure:
         r: what was read.
 
     Returns:
-        The first that holds: another repository's file, a failure for good, a
-        stale one, or a refusal of the lint.
+        The first that holds: another repository's file, a secret a Dependabot
+        run is not given, a failure for good, a stale one, or a refusal of the lint.
     """
-    again = {j.name for j in r.flags.reds.jobs}
-    crossed = {c.check for c in r.flags.reds.causes}
-    failed = [n for n, x in r.lights if x is Light.RED and n not in again | crossed]
+    failed = [
+        n for n, x in r.lights if x is Light.RED and n not in explained(r.flags.reds)
+    ]
     stale = [n for n, x in r.lights if x is Light.OUTDATED]
     refused = [n for n, x in r.lights if x is Light.REFUSED]
     held = [
         (bool(r.flags.reds.causes), ft.Failure.CROSS_REPO),
+        (bool(r.flags.reds.secrets), ft.Failure.NO_SECRETS),
         (bool(failed), ft.Failure.FAILED),
         (bool(stale or r.flags.reds.jobs), ft.Failure.OUTDATED),
         (bool(refused), ft.Failure.REFUSED),
@@ -273,6 +275,30 @@ def readiness_of(r: Seen) -> ft.Readiness:
         checks=ft.Checks.GREEN if green else ft.Checks.PENDING,
         hold=hold_of(r),
     )
+
+
+def reasons(c: Dossier) -> Sequence[str]:
+    """Say what each review that asked for changes gave as grounds.
+
+    Args:
+        c: the case.
+
+    Returns:
+        The grounds, oldest first.
+    """
+    return [x.grounds for x in c.seen.reviews if rejecting(x)]
+
+
+def pinned(c: Dossier) -> str:
+    """Say the Plan digest the newest review of the head records.
+
+    Args:
+        c: the case.
+
+    Returns:
+        The digest.
+    """
+    return [x.digest for x in c.seen.reviews if c.seen.pr.head.startswith(x.sha)][-1]
 
 
 def dossier_of(r: Seen) -> Dossier:

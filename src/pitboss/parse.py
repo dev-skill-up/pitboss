@@ -47,30 +47,6 @@ def words(c: rd.Dossier) -> str:
     return " ".join(x for x in (ruling_words(text), grounds(text)) if x)
 
 
-def reasons(c: rd.Dossier) -> Sequence[str]:
-    """Say what each review that asked for changes gave as grounds.
-
-    Args:
-        c: the case.
-
-    Returns:
-        The grounds, oldest first.
-    """
-    return [x.grounds for x in c.seen.reviews if rd.rejecting(x)]
-
-
-def pinned(c: rd.Dossier) -> str:
-    """Say the Plan digest the newest review of the head records.
-
-    Args:
-        c: the case.
-
-    Returns:
-        The digest.
-    """
-    return [x.digest for x in c.seen.reviews if c.seen.pr.head.startswith(x.sha)][-1]
-
-
 def refused_plan(c: rd.Dossier) -> s.PullState:
     """Name the state of a Plan the newest check refused.
 
@@ -163,8 +139,7 @@ def failed(c: rd.Dossier) -> s.PullState:
     Returns:
         ``CheckRed`` with the names of the checks.
     """
-    reds = c.seen.flags.reds
-    skip = {j.name for j in reds.jobs} | {x.check for x in reds.causes}
+    skip = handles.explained(c.seen.flags.reds)
     names = [n for n, x in c.seen.lights if x is Light.RED and n not in skip]
     return s.CheckRed(pr=c.seen.pr, failed=names)
 
@@ -249,10 +224,10 @@ REFUSAL: Final[Mapping[fc.Draft, Stage]] = {
 }
 PLAN_EDITED: Final[Mapping[fc.Draft, Stage]] = {
     fc.Draft.DRAFT: lambda c: s.DraftPlanEdited(
-        pr=pr_of(c), subject=subject_of(c), pinned=pinned(c)
+        pr=pr_of(c), subject=subject_of(c), pinned=rd.pinned(c)
     ),
     fc.Draft.READY: lambda c: s.PlanEdited(
-        pr=pr_of(c), subject=subject_of(c), pinned=pinned(c)
+        pr=pr_of(c), subject=subject_of(c), pinned=rd.pinned(c)
     ),
 }
 DRAFTED: Final[Mapping[fc.E2E, Stage]] = {
@@ -277,9 +252,9 @@ REVIEWED: Final[Mapping[fc.Review, Stage]] = {
     fc.Review.NONE: unreviewed,
     fc.Review.UNGRADED: unreviewed,
     fc.Review.PLAN_EDITED: table(PLAN_EDITED, lambda f: f.grading.draft),
-    fc.Review.REJECTED: lambda c: s.Rejected(pr=pr_of(c), reasons=reasons(c)),
+    fc.Review.REJECTED: lambda c: s.Rejected(pr=pr_of(c), reasons=rd.reasons(c)),
     fc.Review.REJECTED_AGAIN: lambda c: s.RejectedAgain(
-        pr=pr_of(c), reasons=reasons(c), subject=subject_of(c)
+        pr=pr_of(c), reasons=rd.reasons(c), subject=subject_of(c)
     ),
     fc.Review.APPROVED: table(APPROVED, lambda f: f.grading.draft),
 }
@@ -294,6 +269,9 @@ FAILED: Final[Mapping[fc.Failure, Stage]] = {
     fc.Failure.NONE: table(PLANNED, lambda f: f.grading.plan),
     fc.Failure.CROSS_REPO: lambda c: s.CrossRepo(
         pr=pr_of(c), causes=c.seen.flags.reds.causes
+    ),
+    fc.Failure.NO_SECRETS: lambda c: held_or(
+        c, "dispatch", c.facets.readiness.hold, s.NoSecrets(pr=pr_of(c))
     ),
     fc.Failure.FAILED: failed,
     fc.Failure.OUTDATED: stale,

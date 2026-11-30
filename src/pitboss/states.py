@@ -259,13 +259,15 @@ class Plain:
     """A state that carries only its PR.
 
     Attributes:
-        tag: which state: a conflict, a draft waiting for its e2e label, an
+        tag: which state: a conflict, a Dependabot PR whose check lacked a secret,
+            a draft waiting for its e2e label, an
             approved draft, a PR ready to merge, or one the queue merges.
         pr: the PR.
     """
 
     tag: Literal[
         Tag.CONFLICT,
+        Tag.NO_SECRETS,
         Tag.DRAFT_NEEDS_E2E,
         Tag.DRAFT_APPROVED,
         Tag.MERGEABLE,
@@ -330,6 +332,7 @@ class Pinned:
 
 
 Conflict = functools.partial(Plain, tag=Tag.CONFLICT)
+NoSecrets = functools.partial(Plain, tag=Tag.NO_SECRETS)
 DraftNeedsE2E = functools.partial(Plain, tag=Tag.DRAFT_NEEDS_E2E)
 DraftApproved = functools.partial(Plain, tag=Tag.DRAFT_APPROVED)
 Mergeable = functools.partial(Plain, tag=Tag.MERGEABLE)

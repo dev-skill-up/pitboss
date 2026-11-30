@@ -2,7 +2,7 @@
 
 import dataclasses
 
-from collections.abc import Sequence
+from collections.abc import Sequence, Set
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
@@ -87,13 +87,60 @@ class Cause:
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
+class Note:
+    """What a failed check run says of its failed lines, as the edge read it.
+
+    Attributes:
+        check: the name of the failed check.
+        text: the annotations of the check run.
+    """
+
+    check: str
+    text: str
+
+
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
+class Unsecreted:
+    """A failure for a secret that a Dependabot PR's run is not given.
+
+    Attributes:
+        check: the name of the failed check.
+        secret: the secret the failed line names.
+        message: the failed line.
+    """
+
+    check: str
+    secret: str
+    message: str
+
+
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
 class Reds:
     """What the inputs of the failed checks say of why they failed.
 
     Attributes:
         jobs: the failed jobs that started before an input they read changed.
         causes: the failures a file of another repository causes.
+        secrets: the failures of a Dependabot PR for a secret its run is not given.
     """
 
     jobs: Sequence[Job]
     causes: Sequence[Cause]
+    secrets: Sequence[Unsecreted]
+
+
+def explained(reds: Reds) -> Set[str]:
+    """Name the failed checks that something other than the PR explains.
+
+    Args:
+        reds: why the failed checks failed.
+
+    Returns:
+        The checks of the stale jobs, the other repository's files and the secrets
+        a Dependabot run is not given.
+    """
+    return (
+        {j.name for j in reds.jobs}
+        | {c.check for c in reds.causes}
+        | {u.check for u in reds.secrets}
+    )
