@@ -61,6 +61,7 @@ class Action(enum.Enum):
         RERUN: comment, which starts the checks that listen for comments.
         RERUN_JOB: run one job of a workflow run again.
         BLOCK: state what a PR cannot be worked on until.
+        BLOCK_TICKET: state what a ticket cannot be worked on until, in its body.
         REPORT: print the brief of the state.
     """
 
@@ -80,6 +81,7 @@ class Action(enum.Enum):
     RERUN = enum.auto()
     RERUN_JOB = enum.auto()
     BLOCK = enum.auto()
+    BLOCK_TICKET = enum.auto()
     REPORT = enum.auto()
 
 

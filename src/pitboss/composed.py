@@ -263,6 +263,23 @@ def blocked_text(on: Sequence[handles.Ref]) -> str:
     return f"This cannot be worked on until {waits_of(on)}."
 
 
+def blocked_body(body: str, on: Sequence[handles.Ref]) -> str:
+    """Add the line the parser reads as a dependency to a ticket's body.
+
+    Args:
+        body: the body.
+        on: the items the ticket cannot be worked on until.
+
+    Returns:
+        The body with the line before its Done-when, so the line is no claim.
+    """
+    lines = body.rstrip("\n").split("\n")
+    marks = [i for i, line in enumerate(lines) if line == "## Done when"]
+    at = marks[-1] if marks else len(lines)
+    head, tail = "\n".join(lines[:at]).rstrip(), "\n".join(lines[at:])
+    return "\n\n".join(x for x in (head, blocked_text(on), tail) if x) + "\n"
+
+
 def ticket_body(form: ticketed.TicketForm) -> str:
     """Write a ticket's body in the form the parser reads back.
 

@@ -280,6 +280,25 @@ def block(number: int, ask: Ask, hub: Hub) -> Outcome:
     return written(hub, Write(do=Verb.BLOCK, number=number, text=text))
 
 
+def block_ticket(number: int, body: str, ask: Ask, hub: Hub) -> Outcome:
+    """State what the ticket cannot be worked on until, in its body.
+
+    Args:
+        number: the ticket.
+        body: its body as it is.
+        ask: the items.
+        hub: the edge that writes.
+
+    Returns:
+        ``Done``.
+    """
+    why = taking.refusal(Verb.BLOCK_TICKET, ask)
+    if why:
+        return Refused(do=Verb.BLOCK_TICKET, why=why)
+    new = composed.blocked_body(body, ask.on)
+    return written(hub, Write(do=Verb.BLOCK_TICKET, number=number, body=new))
+
+
 def plan_check(state: PlanChecking, ask: Ask, hub: Hub) -> Outcome:
     """Post a plan check.
 

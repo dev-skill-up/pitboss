@@ -212,6 +212,23 @@ class TestBlock(unittest.TestCase):
         has(out, "Done")
         has(call.calls[-1][-1], "bats-lang/pwa#329, o/r#12")
 
+    def test_block_ticket_edits_the_body(self) -> None:
+        """``block-ticket`` patches the body with the line the parser reads."""
+        call = fake()
+        same(run("block-ticket", "o/r", "7", "--on", "#12", call=call)[0], 0)
+        sent = call.calls[-1]
+        same(
+            (sent[3], sent[-1].endswith("until o/r#12.\n")),
+            ("repos/o/r/issues/7", True),
+        )
+
+    def test_block_ticket_unreadable_writes_nothing(self) -> None:
+        """A ticket that cannot be read is named, and nothing is written."""
+        call = fake(broken=True)
+        got = run("block-ticket", "o/r", "7", "--on", "#12", call=call)
+        same((got[0], "o/r#7: Unparseable(source=ISSUE" in got[1]), (1, True))
+        same([c for c in call.calls if "PATCH" in c], [])
+
     def test_cli_prints_it_and_exits_1(self) -> None:
         """The command line prints GitHub's message and exits 1."""
         code, out = run("act", "o/r", "3", call=failing())

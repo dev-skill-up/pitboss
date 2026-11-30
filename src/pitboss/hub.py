@@ -203,6 +203,7 @@ ROUTES: Mapping[Verb, Route] = {
     Verb.RERUN: ("POST", "issues/{n}/comments", ("body={text}",)),
     Verb.RERUN_JOB: ("POST", "actions/jobs/{job}/rerun", ()),
     Verb.BLOCK: ("POST", "issues/{n}/comments", ("body={text}",)),
+    Verb.BLOCK_TICKET: ("PATCH", "issues/{n}", ("body={body}",)),
     Verb.PLAN_CHECK: ("POST", "issues/{n}/comments", ("body={text}",)),
     Verb.RULING: ("POST", "issues/{n}/comments", ("body={text}",)),
     Verb.PR_CREATE: (

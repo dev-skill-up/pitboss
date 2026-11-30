@@ -143,6 +143,18 @@ def read_of(answers: Answers, ref: handles.Ref) -> str:
     return found
 
 
+def body_text(text: str) -> str:
+    """Read the body of one ticket.
+
+    Args:
+        text: the issue answer.
+
+    Returns:
+        Its body, empty when it has none.
+    """
+    return issue_empty(one(kinds.Source.ISSUE, text), "body")
+
+
 def wanted(data: Mapping[str, object], repo: str) -> Sequence[handles.Ref]:
     """Read the items a ticket states it cannot be worked on until.
 
