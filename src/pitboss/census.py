@@ -63,8 +63,7 @@ def line(repo: str, state: any_state.State) -> str:
         The line; an ``Unparseable`` shows its source, field and value.
     """
     what = (
-        f"Unparseable(source={state.source.name}, field={state.field}, "
-        f"value={state.value})"
+        kinds.described(state)
         if isinstance(state, kinds.Unparseable)
         else state.tag.name
     )

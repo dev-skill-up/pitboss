@@ -3,85 +3,27 @@
 What it would branch on is already in the state the parser gave.
 """
 
-import dataclasses
 from collections.abc import Sequence
-from typing import Protocol
 
 from . import briefs, composed, taking
 from . import states as s
 from . import any_state
 from . import ticket_states
 from .asks import Ask as Ask
+from .writes import Hub as Hub
+from .writes import Write as Write
+from .writes import written as written
 from .outcomes import Done as Done
-from .outcomes import Failed as Failed
-from .outcomes import Failure as Failure
 from .outcomes import Outcome as Outcome
-from .outcomes import Refusal as Refusal
 from .outcomes import Refused as Refused
 from .outcomes import Reported as Reported
 from .kinds import Action as Verb
-
-
-@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
-class Write:
-    """One write, with what the edge needs.
-
-    Attributes:
-        do: the action.
-        number: the PR or ticket, 0 for a new ticket.
-        text: the comment or title.
-        branch: the PR's branch.
-        head: the PR's head sha.
-        job: the job of a workflow run.
-        body: the text of a new ticket.
-        label: the label of a new ticket.
-    """
-
-    do: Verb
-    number: int = 0
-    text: str = ""
-    branch: str = ""
-    head: str = ""
-    job: int = 0
-    body: str = ""
-    label: str = ""
-
 
 # The states each action is written for (``dispatch`` guards them).
 Branching = s.Plain | s.Behind
 Pushing = s.NoSections | s.CheckRed | s.Rejected
 Reviewing = composed.Reviewable
 PlanChecking = s.Subjected | s.PlanRefused
-
-
-class Hub(Protocol):
-    """The edge that writes."""
-
-    def write(self, w: Write) -> None:
-        """Write one action.
-
-        Args:
-            w: the write.
-        """
-
-
-def written(hub: Hub, w: Write) -> Done | Refused | Failed:
-    """Write and say so.
-
-    Args:
-        hub: the edge that writes.
-        w: the write.
-
-    Returns:
-        ``Done``, ``Refused`` or ``Failed``.
-    """
-    try:
-        hub.write(w)
-    except Refusal as refusal:
-        return Refused(do=w.do, why=str(refusal))
-    except Failure as failure:
-        return Failed(do=w.do, status=failure.status, message=failure.message)
-    return Done(do=w.do)
 
 
 def merge(state: s.Plain, ask: Ask, hub: Hub) -> Outcome:

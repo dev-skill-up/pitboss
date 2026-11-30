@@ -2,10 +2,11 @@
 
 import dataclasses
 import subprocess
+import urllib.parse
 from collections.abc import Mapping, Sequence
 from typing import Protocol
 
-from . import actions, learn, pulls, seen, waiting
+from . import learn, outcomes, pulls, seen, waiting, writes
 from . import handles
 from .kinds import Action as Verb
 
@@ -35,11 +36,11 @@ def call_program(program: str, args: Sequence[str]) -> str:
         Standard output.
 
     Raises:
-        actions.Failure: the program exited non-zero; it carries what it said.
+        outcomes.Failure: the program exited non-zero; it carries what it said.
     """
     done = subprocess.run([program, *args], check=False, capture_output=True, text=True)
     if done.returncode:
-        raise actions.Failure.of(status=done.returncode, message=done.stderr.strip())
+        raise outcomes.Failure.of(status=done.returncode, message=done.stderr.strip())
     return done.stdout
 
 
@@ -99,7 +100,7 @@ def get(run: Runner, path: str) -> str:
     """
     try:
         return run(["api", "--paginate", "--slurp", path])
-    except actions.Failure as failure:
+    except outcomes.Failure as failure:
         return failure.message
 
 
@@ -204,6 +205,7 @@ ROUTES: Mapping[Verb, Route] = {
     Verb.RERUN_JOB: ("POST", "actions/jobs/{job}/rerun", ()),
     Verb.BLOCK: ("POST", "issues/{n}/comments", ("body={text}",)),
     Verb.BLOCK_TICKET: ("PATCH", "issues/{n}", ("body={body}",)),
+    Verb.DELETE_BRANCH: ("DELETE", "git/refs/heads/{branch}", ()),
     Verb.PLAN_CHECK: ("POST", "issues/{n}/comments", ("body={text}",)),
     Verb.RULING: ("POST", "issues/{n}/comments", ("body={text}",)),
     Verb.PR_CREATE: (
@@ -224,7 +226,7 @@ ROUTES: Mapping[Verb, Route] = {
 }
 
 
-def send(run: Runner, repo: str, route: Route, w: actions.Write) -> None:
+def send(run: Runner, repo: str, route: Route, w: writes.Write) -> None:
     """Write one REST call.
 
     Args:
@@ -234,7 +236,8 @@ def send(run: Runner, repo: str, route: Route, w: actions.Write) -> None:
         w: the write that fills the route.
     """
     method, path, fields = route
-    base = ["api", "-X", method, f"repos/{repo}/{path.format(n=w.number, job=w.job)}"]
+    tail = path.format(n=w.number, job=w.job, branch=urllib.parse.quote(w.branch, "/"))
+    base = ["api", "-X", method, f"repos/{repo}/{tail}"]
     filled = [
         f.format(text=w.text, branch=w.branch, body=w.body, label=w.label)
         for f in fields
@@ -242,7 +245,7 @@ def send(run: Runner, repo: str, route: Route, w: actions.Write) -> None:
     run([*base, *[x for f in filled for x in ("-f", f)]])
 
 
-def routed(run: Runner, repo: str, w: actions.Write) -> None:
+def routed(run: Runner, repo: str, w: writes.Write) -> None:
     """Write an action that is one REST call.
 
     Args:
@@ -261,7 +264,7 @@ class Github:
     _repo: str
     _run: Runner = call_gh
 
-    def write(self, w: actions.Write) -> None:
+    def write(self, w: writes.Write) -> None:
         """Write one action.
 
         Args:
@@ -271,30 +274,56 @@ class Github:
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
+class Dry:
+    """The edge of a dry run: it is given each write, keeps it and writes none."""
+
+    _repo: str
+    _run: Runner = call_gh
+    _held: list[writes.Write] = dataclasses.field(default_factory=list)
+
+    @property
+    def kept(self) -> Sequence[writes.Write]:
+        """The writes it was given, in order.
+
+        Returns:
+            The writes.
+        """
+        return self._held
+
+    def write(self, w: writes.Write) -> None:
+        """Keep the write and make none.
+
+        Args:
+            w: the write.
+        """
+        self._held.append(w)
+
+
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
 class Git:
     """The write of ``push``: the PR's head and what follows it, never forced."""
 
     _run: Runner = call_git
 
-    def write(self, w: actions.Write) -> None:
+    def write(self, w: writes.Write) -> None:
         """Push the head to the branch, when the checkout is the PR's.
 
         Args:
             w: the write.
 
         Raises:
-            actions.Refusal: the checked-out branch is not the PR's, or the PR's head
+            outcomes.Refusal: the checked-out branch is not the PR's, or the PR's head
                 is not in its history.
         """
         branch = self._run(["rev-parse", "--abbrev-ref", "HEAD"]).strip()
         if branch != w.branch:
-            raise actions.Refusal(
+            raise outcomes.Refusal(
                 f"checked out {branch!r}, the PR's branch is {w.branch!r}"
             )
         try:
             base = self._run(["merge-base", w.head, "HEAD"]).strip()
-        except actions.Failure:
+        except outcomes.Failure:
             base = ""
         if base != w.head:
-            raise actions.Refusal(f"the PR's head {w.head!r} is not in this checkout")
+            raise outcomes.Refusal(f"the PR's head {w.head!r} is not in this checkout")
         self._run(["push", "origin", f"HEAD:{w.branch}"])

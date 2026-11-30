@@ -7,6 +7,7 @@ from collections.abc import Mapping, Sequence
 from . import (
     actions,
     arguments,
+    branch_command,
     dispatch,
     blocking,
     census,
@@ -19,7 +20,7 @@ from . import (
     tickets,
 )
 from . import states as s
-from . import any_state
+from . import any_state, outcomes
 from . import handles
 from . import kinds
 from . import ticketed
@@ -301,7 +302,7 @@ def act_command(options: argparse.Namespace, call: hub.Runner, git: hub.Runner) 
     edge = {kinds.Action.PUSH: hub.Git(_run=git)}.get(step, github)
     outcome = dispatch.run(step, state, asked(options), edge)
     print(outcome)
-    return int(isinstance(outcome, actions.Refused | actions.Failed))
+    return int(isinstance(outcome, actions.Refused | outcomes.Failed))
 
 
 def asked(options: argparse.Namespace) -> actions.Ask:
@@ -350,7 +351,12 @@ REPO_COMMANDS = {
     "act": act_command,
     "act-ticket": act_command,
 }
-COMMANDS = {**REPO_COMMANDS, "expand": expand_command, "census": census_command}
+COMMANDS = {
+    **REPO_COMMANDS,
+    "expand": expand_command,
+    "census": census_command,
+    "stale-branches": branch_command.stale_branches_command,
+}
 
 
 def main(

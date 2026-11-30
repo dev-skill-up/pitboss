@@ -4,7 +4,7 @@ import dataclasses
 from collections.abc import Mapping, Sequence
 from typing import Protocol
 
-from pitboss import actions
+from pitboss import actions, outcomes
 from pitboss import states as s
 import pitboss.any_state as any_state
 from pitboss import handles
@@ -140,11 +140,11 @@ class Git:
             The answer.
 
         Raises:
-            actions.Failure: ``merge-base`` has no answer.
+            outcomes.Failure: ``merge-base`` has no answer.
         """
         self._tape(args)
         if self.base is None and "merge-base" in args:
-            raise actions.Failure.of(status=128, message="no merge base")
+            raise outcomes.Failure.of(status=128, message="no merge base")
         answers = {"rev-parse": self.branch, "merge-base": self.base}
         return (answers.get(args[0]) or "") + "\n"
 

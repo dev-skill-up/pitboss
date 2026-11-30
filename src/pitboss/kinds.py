@@ -23,6 +23,7 @@ class Source(enum.Enum):
         TREE: the files of a branch.
         ANNOTATIONS: what a check run says of the lines that failed.
         REPOS: the repositories of an owner.
+        BRANCHES: the remote branches of a repository.
     """
 
     LIST = enum.auto()
@@ -39,6 +40,7 @@ class Source(enum.Enum):
     TREE = enum.auto()
     ANNOTATIONS = enum.auto()
     REPOS = enum.auto()
+    BRANCHES = enum.auto()
 
 
 class Action(enum.Enum):
@@ -62,6 +64,7 @@ class Action(enum.Enum):
         RERUN_JOB: run one job of a workflow run again.
         BLOCK: state what a PR cannot be worked on until.
         BLOCK_TICKET: state what a ticket cannot be worked on until, in its body.
+        DELETE_BRANCH: delete a remote branch.
         REPORT: print the brief of the state.
     """
 
@@ -82,6 +85,7 @@ class Action(enum.Enum):
     RERUN_JOB = enum.auto()
     BLOCK = enum.auto()
     BLOCK_TICKET = enum.auto()
+    DELETE_BRANCH = enum.auto()
     REPORT = enum.auto()
 
 
@@ -170,6 +174,8 @@ class Tag(enum.Enum):
         TICKET_HAS_PR: the ticket is open and a PR fixes it.
         TICKET_BLOCKED: the ticket states a dependency on items that are open.
         TICKET_CONDITIONAL: the ticket states a dependency that names no item.
+        BRANCH_STALE: a remote branch whose every PR is merged or closed.
+        BRANCH_KEPT: a remote branch that is not deleted.
         UNPARSEABLE: an input the parser could not classify.
     """
 
@@ -206,6 +212,8 @@ class Tag(enum.Enum):
     TICKET_HAS_PR = enum.auto()
     TICKET_BLOCKED = enum.auto()
     TICKET_CONDITIONAL = enum.auto()
+    BRANCH_STALE = enum.auto()
+    BRANCH_KEPT = enum.auto()
     UNPARSEABLE = enum.auto()
 
 
@@ -226,3 +234,18 @@ class Unparseable:
     field: str
     value: str
     tag: ClassVar[Tag] = Tag.UNPARSEABLE
+
+
+def described(state: Unparseable) -> str:
+    """Say an input the parser could not classify, with where it failed.
+
+    Args:
+        state: the state.
+
+    Returns:
+        Its source, field and what it held.
+    """
+    return (
+        f"Unparseable(source={state.source.name}, field={state.field}, "
+        f"value={state.value})"
+    )

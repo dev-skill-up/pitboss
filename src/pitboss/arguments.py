@@ -13,6 +13,16 @@ VERDICTS = {"ok": kinds.Verdict.OK, "refused": kinds.Verdict.REFUSED}
 RULINGS = {"steps": kinds.Ruling.STEPS, "escalate": kinds.Ruling.ESCALATE}
 
 
+UVX = "uvx --from git+https://github.com/dev-skill-up/pitboss pitboss"
+STALE_EPILOG = f"""A branch is deleted only when every PR from it is merged or closed.
+The default branch, a protected branch, a branch with an open PR and a branch no PR
+was opened from are kept and said so. Without --no-dry-run nothing is deleted.
+
+Dry run:  {UVX} stale-branches OWNER/NAME
+Delete:   {UVX} stale-branches OWNER/NAME --no-dry-run
+"""
+
+
 def add_filing(sub: "argparse._SubParsersAction[argparse.ArgumentParser]") -> None:
     """Add ``file-ticket``, whose arguments are the parts of a ticket.
 
@@ -53,6 +63,24 @@ def add_options(one: argparse.ArgumentParser) -> None:
     one.add_argument("--race-check", default="")
 
 
+def add_stale_branches(
+    sub: "argparse._SubParsersAction[argparse.ArgumentParser]",
+) -> None:
+    """Add ``stale-branches``: a dry run unless ``--no-dry-run`` is given.
+
+    Args:
+        sub: the commands.
+    """
+    one = sub.add_parser(
+        "stale-branches",
+        help="list or delete the remote branches whose PRs are all merged or closed",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=STALE_EPILOG,
+    )
+    one.add_argument("repo")
+    one.add_argument("--no-dry-run", action="store_true")
+
+
 def command_line(repo_words: Iterable[str]) -> argparse.ArgumentParser:
     """Build the command line.
 
@@ -66,6 +94,7 @@ def command_line(repo_words: Iterable[str]) -> argparse.ArgumentParser:
     sub = top.add_subparsers(dest="command", required=True)
     sub.add_parser("expand").add_argument("template")
     add_filing(sub)
+    add_stale_branches(sub)
     every = sub.add_parser("census")
     every.add_argument("owner")
     every.add_argument("--repo", action="append", default=[])
