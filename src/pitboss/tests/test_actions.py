@@ -2,7 +2,7 @@
 
 import unittest
 
-from pitboss import actions, briefs, dispatch, filing, parse
+from pitboss import actions, blocking, briefs, dispatch, filing, parse
 from pitboss import states as s
 import pitboss.ticket_states as ticket_states
 import pitboss.handles as handles
@@ -13,6 +13,15 @@ from . import world
 from . import doubles as dbl
 from . import patterns as pat
 from .patterns import approving, has, typed, same, written, narrowed
+
+
+def ask_on() -> actions.Ask:
+    """Ask for the one item.
+
+    Returns:
+        The ask.
+    """
+    return actions.Ask(on=(dbl.REF,))
 
 
 class TestActions(unittest.TestCase):
@@ -171,6 +180,32 @@ class TestRefusals(unittest.TestCase):
         same(out, actions.Done(do=Verb.BLOCK))
         same(spy.recorded[0].number, 3)
         has(spy.recorded[0].text, "o/r#7, a/b#2")
+
+    def test_block_ticket_writes_the_body(self) -> None:
+        """The body gets the line before its Done-when, and the parser reads it."""
+        spy = dbl.Spy()
+        out = actions.block_ticket(3, "Text.\n\n## Done when\n\n- x\n", ask_on(), spy)
+        same(out, actions.Done(do=Verb.BLOCK_TICKET))
+        body = spy.recorded[0].body
+        same(
+            body,
+            "Text.\n\nThis cannot be worked on until o/r#7.\n\n## Done when\n\n- x\n",
+        )
+        same(blocking.stated(body, "o/r"), [dbl.REF])
+
+    def test_block_ticket_without_a_done_when_appends(self) -> None:
+        """A body with no Done-when gets the line at its end; an empty one only it."""
+        line = "This cannot be worked on until o/r#7.\n"
+        for body, wanted in (("Text.", f"Text.\n\n{line}"), ("", line)):
+            spy = dbl.Spy()
+            actions.block_ticket(3, body, ask_on(), spy)
+            same(spy.recorded[0].body, wanted)
+
+    def test_block_ticket_needs_an_item(self) -> None:
+        """No item, no write."""
+        spy = dbl.Spy()
+        out = actions.block_ticket(3, "x", actions.Ask(), spy)
+        same((type(out), spy.recorded), (actions.Refused, []))
 
     def test_block_needs_an_item(self) -> None:
         """No item, no comment."""

@@ -15,6 +15,7 @@ TAKES: Mapping[Verb, Set[str]] = {
     Verb.RULING: frozenset({"text", "ruling"}),
     Verb.PR_CREATE: frozenset({"branch"}),
     Verb.BLOCK: frozenset({"on"}),
+    Verb.BLOCK_TICKET: frozenset({"on"}),
 }
 
 
@@ -22,6 +23,7 @@ REQUIRES: Mapping[Verb, Sequence[str]] = {
     Verb.REVIEW: ("execution", *CHECKS),
     Verb.REVIEW_PLAN: CHECKS,
     Verb.BLOCK: ("on",),
+    Verb.BLOCK_TICKET: ("on",),
 }
 
 

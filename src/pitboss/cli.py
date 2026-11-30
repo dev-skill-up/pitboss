@@ -23,6 +23,8 @@ from . import any_state
 from . import handles
 from . import kinds
 from . import ticketed
+from .bad import Bad
+from .refusal import unparseable
 
 
 def read_pull(
@@ -236,6 +238,31 @@ def block_command(
     return 0
 
 
+def block_ticket_command(
+    options: argparse.Namespace, call: hub.Runner, git: hub.Runner
+) -> int:
+    """State what a ticket cannot be worked on until, in its body.
+
+    Args:
+        options: the command line.
+        call: runs ``gh``.
+        git: unused.
+
+    Returns:
+        1 when the ticket cannot be read, else 0.
+    """
+    try:
+        body = tickets.body_text(
+            hub.at(call, "repos", options.repo, f"issues/{options.number}")
+        )
+    except Bad as bad:
+        print(census.line(options.repo, unparseable(bad, options.number)))
+        return 1
+    github = github_of(options, call)
+    print(actions.block_ticket(options.number, body, asked(options), github))
+    return 0
+
+
 def expand_command(
     options: argparse.Namespace, call: hub.Runner, git: hub.Runner
 ) -> int:
@@ -319,6 +346,7 @@ REPO_COMMANDS = {
     "next": next_command,
     "file-ticket": file_command,
     "block": block_command,
+    "block-ticket": block_ticket_command,
     "act": act_command,
     "act-ticket": act_command,
 }
