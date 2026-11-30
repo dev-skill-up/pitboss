@@ -2,12 +2,12 @@
 
 from . import composed
 from .ticketed import LABELS
-from . import states as s
+from . import ticketed
 from .actions import Hub, Outcome, Write, written
-from .states import Action as Verb
+from .kinds import Action as Verb
 
 
-def file_ticket(form: s.TicketForm, hub: Hub) -> Outcome:
+def file_ticket(form: ticketed.TicketForm, hub: Hub) -> Outcome:
     """File a new ticket: nothing exists yet, so there is no state.
 
     Args:

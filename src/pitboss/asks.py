@@ -3,7 +3,8 @@
 import dataclasses
 from collections.abc import Sequence
 
-from . import states as s
+from . import handles
+from . import kinds
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
@@ -24,12 +25,12 @@ class Ask:
     """
 
     text: str = ""
-    verdict: s.Verdict = s.Verdict.OK
-    plan: s.Grade = s.Grade.APPROVED
-    execution: Sequence[s.Grade] = ()
+    verdict: kinds.Verdict = kinds.Verdict.OK
+    plan: kinds.Grade = kinds.Grade.APPROVED
+    execution: Sequence[kinds.Grade] = ()
     branch: str = ""
-    ruling: s.Ruling = s.Ruling.STEPS
-    on: Sequence[s.Ref] = ()
+    ruling: kinds.Ruling = kinds.Ruling.STEPS
+    on: Sequence[handles.Ref] = ()
     overlap_check: str = ""
     quarantine_check: str = ""
     race_check: str = ""

@@ -3,6 +3,9 @@
 import json
 from collections.abc import Sequence
 
+from collections.abc import Iterable
+
+from . import handles
 from .bad import Bad, Fields
 from .kinds import Source
 
@@ -126,3 +129,17 @@ def one(source: Source, text: str) -> Fields:
     if len(found) != 1:
         raise Bad(source, "object", text)
     return found[0]
+
+
+def refs_at(addresses: Iterable[tuple[str, str]], repo: str) -> Sequence[handles.Ref]:
+    """Turn the addresses a text names into tickets.
+
+    Args:
+        addresses: each a repository slug (empty for a bare ``#N``) and a number.
+        repo: ``owner/name`` for a bare ``#N``.
+
+    Returns:
+        Each ticket once, in the order of its address.
+    """
+    found = {(slug or repo, int(n)) for slug, n in addresses}
+    return [handles.Ref(repo=r, number=n) for r, n in sorted(found)]

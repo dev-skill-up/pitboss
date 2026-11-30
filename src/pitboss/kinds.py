@@ -2,6 +2,7 @@
 
 import dataclasses
 import enum
+from typing import ClassVar
 
 
 class Source(enum.Enum):
@@ -21,6 +22,7 @@ class Source(enum.Enum):
         COMMITS: a commit of a branch.
         TREE: the files of a branch.
         ANNOTATIONS: what a check run says of the lines that failed.
+        REPOS: the repositories of an owner.
     """
 
     LIST = enum.auto()
@@ -36,6 +38,7 @@ class Source(enum.Enum):
     COMMITS = enum.auto()
     TREE = enum.auto()
     ANNOTATIONS = enum.auto()
+    REPOS = enum.auto()
 
 
 class Action(enum.Enum):
@@ -128,6 +131,78 @@ class Form(enum.Enum):
     ADVERSARIAL = enum.auto()
 
 
+class Tag(enum.Enum):
+    """Every state, closed: the machine reads only this.
+
+    Attributes:
+        BLOCKED: the PR waits for open items.
+        DRAFT_UNREVIEWED: a draft no review grades yet.
+        REVIEW_REFUSED: the lint refused the newest review.
+        UNGATED: approved, the gate has no review of the head.
+        DRAFT_REVIEW_REFUSED: the lint refused a draft's review.
+        RULING_STEPS: a ruling whose steps the worker does.
+        RULING_OWNER: a ruling that goes to the owner.
+        NO_SECTIONS: the body lacks a section.
+        CONFLICT: the PR conflicts with its base.
+        BEHIND: the branch is behind its base.
+        CROSS_REPO: a file of another repository fails a check.
+        CHECK_RED: a check of the head failed.
+        OUTDATED: a failure older than what it read.
+        PLAN_UNCHECKED: no plan check of the Plan as it is.
+        PLAN_REFUSED: the newest plan check refused the Plan.
+        UNREVIEWED: no review grades the head.
+        PLAN_EDITED: the Plan changed since the review pinned it.
+        DRAFT_PLAN_EDITED: the Plan of a draft changed since the review pinned it.
+        REJECTED: the review says changes needed.
+        REJECTED_AGAIN: the PR was rejected twice.
+        DRAFT_NEEDS_E2E: an approved draft that needs the e2e label.
+        DRAFT_APPROVED: a draft that is approved.
+        CHECKS_PENDING: approved and ready, a check is running.
+        MERGEABLE: approved, ready, every check green.
+        QUEUEABLE: mergeable, and the base requires a queue.
+        QUEUED: auto-merge is enabled.
+        HELD: a hold withholds the write.
+        TICKET_CLOSED: the ticket is closed.
+        UNPRIORITIZED: the ticket carries no priority label.
+        TICKET_NEEDS_PR: the ticket is open and no PR fixes it.
+        TICKET_HAS_PR: the ticket is open and a PR fixes it.
+        UNPARSEABLE: an input the parser could not classify.
+    """
+
+    BLOCKED = enum.auto()
+    DRAFT_UNREVIEWED = enum.auto()
+    REVIEW_REFUSED = enum.auto()
+    UNGATED = enum.auto()
+    DRAFT_REVIEW_REFUSED = enum.auto()
+    RULING_STEPS = enum.auto()
+    RULING_OWNER = enum.auto()
+    NO_SECTIONS = enum.auto()
+    CONFLICT = enum.auto()
+    BEHIND = enum.auto()
+    CROSS_REPO = enum.auto()
+    CHECK_RED = enum.auto()
+    OUTDATED = enum.auto()
+    PLAN_UNCHECKED = enum.auto()
+    PLAN_REFUSED = enum.auto()
+    UNREVIEWED = enum.auto()
+    PLAN_EDITED = enum.auto()
+    DRAFT_PLAN_EDITED = enum.auto()
+    REJECTED = enum.auto()
+    REJECTED_AGAIN = enum.auto()
+    DRAFT_NEEDS_E2E = enum.auto()
+    DRAFT_APPROVED = enum.auto()
+    CHECKS_PENDING = enum.auto()
+    MERGEABLE = enum.auto()
+    QUEUEABLE = enum.auto()
+    QUEUED = enum.auto()
+    HELD = enum.auto()
+    TICKET_CLOSED = enum.auto()
+    UNPRIORITIZED = enum.auto()
+    TICKET_NEEDS_PR = enum.auto()
+    TICKET_HAS_PR = enum.auto()
+    UNPARSEABLE = enum.auto()
+
+
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
 class Unparseable:
     """An input the parser could not classify: a state like any other.
@@ -137,9 +212,11 @@ class Unparseable:
         source: the input.
         field: the field.
         value: what it held, cut short.
+        tag: its tag.
     """
 
     number: int
     source: Source
     field: str
     value: str
+    tag: ClassVar[Tag] = Tag.UNPARSEABLE

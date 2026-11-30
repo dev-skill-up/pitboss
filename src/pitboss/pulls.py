@@ -4,9 +4,11 @@ import re
 from collections.abc import Sequence
 
 from . import states as s
+from . import handles
+from . import kinds
 from .bad import Bad, Fields
 from .fields import text_of, text_or_empty
-from .reading import joined, object_of, one
+from .reading import joined, object_of, one, refs_at
 
 
 def ref_field(text: str, ref: str, field: str) -> str:
@@ -21,9 +23,9 @@ def ref_field(text: str, ref: str, field: str) -> str:
         The text, empty when it cannot be read (``pull`` then says why).
     """
     try:
-        data = one(s.Source.PULL, text)
-        side = object_of(s.Source.PULL, ref, data.get(ref))
-        return text_of(s.Source.PULL, side, field)
+        data = one(kinds.Source.PULL, text)
+        side = object_of(kinds.Source.PULL, ref, data.get(ref))
+        return text_of(kinds.Source.PULL, side, field)
     except Bad:
         return ""
 
@@ -49,11 +51,14 @@ def queued_by(rules: str) -> bool:
     Returns:
         Whether one is.
     """
-    found = {text_of(s.Source.RULES, r, "type") for r in joined(s.Source.RULES, rules)}
+    found = {
+        text_of(kinds.Source.RULES, r, "type")
+        for r in joined(kinds.Source.RULES, rules)
+    }
     return "merge_queue" in found
 
 
-def ready_of(pr: s.Handle, repo: str, rules: str, pull: Fields) -> s.Ready:
+def ready_of(pr: handles.Handle, repo: str, rules: str, pull: Fields) -> s.Ready:
     """Name the state of an approved, green PR by what its base branch requires.
 
     Args:
@@ -88,7 +93,7 @@ def base_of(text: str) -> str:
 CLOSES = re.compile(r"\b(?:fixes|closes|resolves) ([\w.-]+/[\w.-]+)?#(\d+)", re.I)
 
 
-def refs(body: str, repo: str) -> Sequence[s.Ref]:
+def refs(body: str, repo: str) -> Sequence[handles.Ref]:
     """Read the tickets a body says it fixes.
 
     Args:
@@ -98,11 +103,10 @@ def refs(body: str, repo: str) -> Sequence[s.Ref]:
     Returns:
         Each ticket once, in the order of its address.
     """
-    found = {(slug or repo, int(n)) for slug, n in CLOSES.findall(body)}
-    return [s.Ref(repo=r, number=n) for r, n in sorted(found)]  # noqa: SLD801
+    return refs_at(CLOSES.findall(body), repo)
 
 
-def refs_of(text: str, repo: str) -> Sequence[s.Ref]:
+def refs_of(text: str, repo: str) -> Sequence[handles.Ref]:
     """Read the tickets a PR answer says it fixes, for the caller to read them.
 
     Args:
@@ -114,7 +118,7 @@ def refs_of(text: str, repo: str) -> Sequence[s.Ref]:
     """
     try:
         return refs(
-            text_or_empty(s.Source.PULL, one(s.Source.PULL, text), "body"), repo
+            text_or_empty(kinds.Source.PULL, one(kinds.Source.PULL, text), "body"), repo
         )
     except Bad:
         return []

@@ -4,11 +4,13 @@ What it would branch on is already in the state the parser gave.
 """
 
 import dataclasses
-from collections.abc import Mapping, Sequence
-from typing import Never, Protocol, cast
+from collections.abc import Sequence
+from typing import Protocol
 
 from . import briefs, composed, taking
 from . import states as s
+from . import any_state
+from . import ticket_states
 from .asks import Ask as Ask
 from .outcomes import Done as Done
 from .outcomes import Failed as Failed
@@ -17,7 +19,7 @@ from .outcomes import Outcome as Outcome
 from .outcomes import Refusal as Refusal
 from .outcomes import Refused as Refused
 from .outcomes import Reported as Reported
-from .states import Action as Verb
+from .kinds import Action as Verb
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
@@ -45,6 +47,13 @@ class Write:
     label: str = ""
 
 
+# The states each action is written for (``dispatch`` guards them).
+Branching = s.Plain | s.Behind
+Pushing = s.NoSections | s.CheckRed | s.Rejected
+Reviewing = composed.Reviewable
+PlanChecking = s.Subjected | s.PlanRefused
+
+
 class Hub(Protocol):
     """The edge that writes."""
 
@@ -53,22 +62,6 @@ class Hub(Protocol):
 
         Args:
             w: the write.
-        """
-
-
-class Act(Protocol):
-    """An action: it takes the kind of state it acts for."""
-
-    def __call__(self, state: Never, ask: "Ask", hub: Hub) -> Outcome:
-        """Act on a state.
-
-        Args:
-            state: the state.
-            ask: what the caller gives.
-            hub: the edge that writes.
-
-        Returns:
-            What happened.
         """
 
 
@@ -91,7 +84,7 @@ def written(hub: Hub, w: Write) -> Done | Refused | Failed:
     return Done(do=w.do)
 
 
-def merge(state: s.Mergeable, ask: Ask, hub: Hub) -> Outcome:
+def merge(state: s.Plain, ask: Ask, hub: Hub) -> Outcome:
     """Merge the PR.
 
     Args:
@@ -105,7 +98,7 @@ def merge(state: s.Mergeable, ask: Ask, hub: Hub) -> Outcome:
     return written(hub, Write(do=Verb.MERGE, number=state.pr.number))
 
 
-def undraft(state: s.DraftApproved, ask: Ask, hub: Hub) -> Outcome:
+def undraft(state: s.Plain, ask: Ask, hub: Hub) -> Outcome:
     """Mark the PR ready.
 
     Args:
@@ -119,7 +112,7 @@ def undraft(state: s.DraftApproved, ask: Ask, hub: Hub) -> Outcome:
     return written(hub, Write(do=Verb.UNDRAFT, number=state.pr.number))
 
 
-def update_branch(state: s.Conflict | s.Behind, ask: Ask, hub: Hub) -> Outcome:
+def update_branch(state: Branching, ask: Ask, hub: Hub) -> Outcome:
     """Merge the base into the PR's branch.
 
     Args:
@@ -133,7 +126,7 @@ def update_branch(state: s.Conflict | s.Behind, ask: Ask, hub: Hub) -> Outcome:
     return written(hub, Write(do=Verb.UPDATE_BRANCH, number=state.pr.number))
 
 
-def dispatch(state: s.DraftNeedsE2E, ask: Ask, hub: Hub) -> Outcome:
+def dispatch(state: s.Plain, ask: Ask, hub: Hub) -> Outcome:
     """Start the checks on the PR's branch.
 
     Args:
@@ -148,7 +141,7 @@ def dispatch(state: s.DraftNeedsE2E, ask: Ask, hub: Hub) -> Outcome:
 
 
 def push(
-    state: s.NoSections | s.CheckRed | s.Rejected,
+    state: Pushing,
     ask: Ask,
     hub: Hub,
 ) -> Outcome:
@@ -190,8 +183,24 @@ def writes(hub: Hub, do: Verb, number: int, texts: Sequence[str]) -> Outcome:
     return next((o for o in outcomes if not isinstance(o, Done)), Done(do=do))
 
 
+def review_as(do: Verb, state: composed.Reviewable, ask: Ask, hub: Hub) -> Outcome:
+    """Post the review comments of a state under one verb.
+
+    Args:
+        do: the action.
+        state: the PR.
+        ask: the grades and the grounds.
+        hub: the edge that writes.
+
+    Returns:
+        What the writes gave.
+    """
+    texts = composed.each_form(ask, state)
+    return writes(hub, do, state.pr.number, texts)
+
+
 def review(
-    state: s.Unreviewed | s.PlanEdited | s.ReviewRefused | s.Ungated,
+    state: Reviewing,
     ask: Ask,
     hub: Hub,
 ) -> Outcome:
@@ -205,12 +214,11 @@ def review(
     Returns:
         ``Done``.
     """
-    texts = composed.each_form(ask, state)  # noqa: SLD801
-    return writes(hub, Verb.REVIEW, state.pr.number, texts)
+    return review_as(Verb.REVIEW, state, ask, hub)
 
 
 def review_plan(
-    state: s.DraftUnreviewed | s.DraftPlanEdited | s.DraftReviewRefused,
+    state: Reviewing,
     ask: Ask,
     hub: Hub,
 ) -> Outcome:
@@ -224,8 +232,7 @@ def review_plan(
     Returns:
         ``Done``.
     """
-    texts = composed.each_form(ask, state)  # noqa: SLD801
-    return writes(hub, Verb.REVIEW_PLAN, state.pr.number, texts)
+    return review_as(Verb.REVIEW_PLAN, state, ask, hub)
 
 
 def rerun(state: s.Outdated, ask: Ask, hub: Hub) -> Outcome:
@@ -273,7 +280,7 @@ def block(number: int, ask: Ask, hub: Hub) -> Outcome:
     return written(hub, Write(do=Verb.BLOCK, number=number, text=text))
 
 
-def plan_check(state: s.PlanUnchecked | s.PlanRefused, ask: Ask, hub: Hub) -> Outcome:
+def plan_check(state: PlanChecking, ask: Ask, hub: Hub) -> Outcome:
     """Post a plan check.
 
     Args:
@@ -318,7 +325,7 @@ def ruling(state: s.RejectedAgain, ask: Ask, hub: Hub) -> Outcome:
     return written(hub, Write(do=Verb.RULING, number=state.pr.number, text=text))
 
 
-def pr_create(state: s.TicketNeedsPr, ask: Ask, hub: Hub) -> Outcome:
+def pr_create(state: ticket_states.TicketNeedsPr, ask: Ask, hub: Hub) -> Outcome:
     """Open a draft PR for the ticket.
 
     Args:
@@ -335,7 +342,7 @@ def pr_create(state: s.TicketNeedsPr, ask: Ask, hub: Hub) -> Outcome:
     return written(hub, w)
 
 
-def report(state: s.State, ask: Ask, hub: Hub) -> Outcome:
+def report(state: any_state.State, ask: Ask, hub: Hub) -> Outcome:
     """Say the brief of the state.
 
     Args:
@@ -347,39 +354,3 @@ def report(state: s.State, ask: Ask, hub: Hub) -> Outcome:
         The brief.
     """
     return Reported(brief=briefs.brief(state))
-
-
-DO: Mapping[Verb, Act] = {
-    Verb.MERGE: merge,
-    Verb.ENQUEUE: report,
-    Verb.UNDRAFT: undraft,
-    Verb.UPDATE_BRANCH: update_branch,
-    Verb.DISPATCH: dispatch,
-    Verb.PUSH: push,
-    Verb.REVIEW: review,
-    Verb.REVIEW_PLAN: review_plan,
-    Verb.RERUN: rerun,
-    Verb.PLAN_CHECK: plan_check,
-    Verb.RULING: ruling,
-    Verb.STEPS_DONE: steps_done,
-    Verb.PR_CREATE: pr_create,
-    Verb.REPORT: report,
-}
-
-
-def run(do: Verb, state: s.State, ask: Ask, hub: Hub) -> Outcome:
-    """Run the action the machine named, on the state it named it for.
-
-    Args:
-        do: the action.
-        state: the state.
-        ask: what the caller gives.
-        hub: the edge that writes.
-
-    Returns:
-        What happened; ``Refused`` when the caller gave what ``do`` does not take.
-    """
-    why = taking.refusal(do, ask)
-    if why:
-        return Refused(do=do, why=why)
-    return DO[do](cast(Never, state), ask, hub)  # noqa: SLD203

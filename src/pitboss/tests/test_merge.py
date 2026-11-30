@@ -4,14 +4,15 @@ import dataclasses
 import json
 import unittest
 
-from hamcrest import assert_that, contains_string, equal_to, instance_of
-
-from pitboss import actions, briefs, hub, machine
+from pitboss import actions, dispatch, hub
 from pitboss import states as s
-from pitboss.states import Action as Verb
+from pitboss import kinds
+from pitboss.kinds import Action as Verb, Tag
 
 from . import world
-from .doubles import PR, mergeable, ran
+from .doubles import PR, mergeable
+from . import patterns as pat
+from .patterns import briefed, typed, next_is, same, narrowed
 
 QUEUE = json.dumps([[{"type": "deletion"}, {"type": "merge_queue", "ruleset_id": 1}]])
 PLAIN = json.dumps([[{"type": "pull_request"}, {"type": "deletion"}]])
@@ -21,7 +22,9 @@ PLAIN = json.dumps([[{"type": "pull_request"}, {"type": "deletion"}]])
 class Refusing:
     """An edge whose write fails as a program would."""
 
-    def write(self, w: actions.Write) -> None:  # noqa: SLD303
+    _status: int = 1
+
+    def write(self, w: actions.Write) -> None:
         """Fail.
 
         Args:
@@ -30,7 +33,7 @@ class Refusing:
         Raises:
             actions.Failure: always.
         """
-        raise actions.Failure(status=1, message=f"{w.do.name}: HTTP 405")
+        raise actions.Failure.of(status=self._status, message=f"{w.do.name}: HTTP 405")
 
 
 class TestMergeHow(unittest.TestCase):
@@ -38,27 +41,25 @@ class TestMergeHow(unittest.TestCase):
 
     def test_queue_rule(self) -> None:
         """A merge queue rule on the base makes the state a queue merge."""
-        found = world.state(rules=QUEUE)
-        assert_that(found, instance_of(s.Queueable))  # noqa: SLD801
+        found = pat.state(rules=QUEUE)
+        typed(found, Tag.QUEUEABLE)
 
     def test_auto_merge_enabled_is_queued(self) -> None:
         """Auto-merge on the PR means the queue has it: wait."""
-        found = world.state(rules=QUEUE, auto_merge={"merge_method": "MERGE"})
-        assert isinstance(found, s.Queued)
-        assert_that(machine.next_rule(found).do, equal_to(Verb.REPORT))  # noqa: SLD801
-        assert_that(  # noqa: SLD801
-            briefs.brief(found), contains_string("wait for the queue")
-        )  # noqa: SLD801
+        found = pat.state(rules=QUEUE, auto_merge={"merge_method": "MERGE"})
+        found = narrowed(found, s.Plain, Tag.QUEUED)
+        next_is(found, Verb.REPORT)
+        briefed(found, "wait for the queue")
 
     def test_no_queue_rule(self) -> None:
         """Without one, the merge is direct."""
-        found = world.state(rules=PLAIN)
-        assert_that(found, instance_of(s.Mergeable))  # noqa: SLD801
+        found = pat.state(rules=PLAIN)
+        typed(found, Tag.MERGEABLE)
 
     def test_unreadable_rules(self) -> None:
         """Rules that are not rules are Unparseable, naming the source."""
-        found = world.state(rules="x")
-        assert_that(world.why(found)[0], equal_to(s.Source.RULES))
+        found = pat.state(rules="x")
+        same(world.why(found)[0], kinds.Source.RULES)
 
 
 class TestEnqueue(unittest.TestCase):
@@ -66,24 +67,22 @@ class TestEnqueue(unittest.TestCase):
 
     def test_enqueue_is_the_brief(self) -> None:
         """The action writes nothing and says how to enable auto-merge."""
-        found = world.state(rules=QUEUE)
+        found = pat.state(rules=QUEUE)
         assert isinstance(found, s.Queueable)
-        out, wrote = ran(Verb.ENQUEUE, found)
-        assert_that(wrote, equal_to([]))
+        out, wrote = pat.ran(Verb.ENQUEUE, found)
+        same(wrote, [])
         assert isinstance(out, actions.Reported)
-        assert_that(
+        same(
             out.brief,
-            equal_to(
-                "PR #3: enable auto-merge (merge queue) for o/r#3 at head "
-                f"{world.HEAD} with the GitHub MCP tool enable_pr_auto_merge"
-            ),
+            "PR #3: enable auto-merge (merge queue) for o/r#3 at head "
+            f"{world.HEAD} with the GitHub MCP tool enable_pr_auto_merge",
         )
 
     def test_the_machine_enqueues_it(self) -> None:
         """The state's one action is ENQUEUE."""
-        found = world.state(rules=QUEUE)
+        found = pat.state(rules=QUEUE)
         assert isinstance(found, s.Queueable)
-        assert_that(machine.next_rule(found).do, equal_to(Verb.ENQUEUE))
+        next_is(found, Verb.ENQUEUE)
 
 
 class TestFailed(unittest.TestCase):
@@ -91,28 +90,21 @@ class TestFailed(unittest.TestCase):
 
     def test_failed_outcome(self) -> None:
         """The outcome carries the status and what the program said."""
-        out = actions.run(
+        out = dispatch.run(
             Verb.MERGE,
             mergeable(PR),
             actions.Ask(),
             Refusing(),
         )
-        assert_that(
-            out,
-            equal_to(
-                actions.Failed(do=Verb.MERGE, status=1, message="MERGE: HTTP 405")
-            ),
-        )
+        same(out, actions.Failed(do=Verb.MERGE, status=1, message="MERGE: HTTP 405"))
 
     def test_first_failure_stops_comments(self) -> None:
         """Writing several comments stops at the first that fails."""
         out = actions.writes(Refusing(), Verb.REVIEW, 3, ["a", "b"])
-        assert_that(out, instance_of(actions.Failed))
+        typed(out, actions.Failed)
 
     def test_call_program_failure(self) -> None:
         """A program that exits non-zero raises a Failure with its stderr."""
         with self.assertRaises(actions.Failure) as caught:
             hub.call_program("sh", ["-c", "echo said >&2; exit 3"])
-        assert_that(
-            caught.exception, equal_to(actions.Failure(status=3, message="said"))
-        )
+        same((caught.exception.status, caught.exception.message), (3, "said"))

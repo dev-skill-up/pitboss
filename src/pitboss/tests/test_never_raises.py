@@ -1,15 +1,16 @@
 """Whatever GitHub answers, the parser gives a state; it never raises."""
 
-import copy
 import dataclasses
 import json
 import unittest
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 
 from hamcrest import assert_that, empty
 
 from pitboss import actions, cli, hub, parse
 from pitboss import states as s
+from pitboss import handles
+from pitboss import kinds
 from pitboss.handles import Input
 
 from . import world
@@ -40,7 +41,7 @@ GATE |= {"description": "d", "updated_at": WHEN}
 STATUSES = json.dumps([{"statuses": [GATE]}])
 RULES = json.dumps([[{"type": "merge_queue", "ruleset_id": 1}]])
 TREE = json.dumps([{"tree": [{"path": "a/b.txt"}]}])
-NOTES = json.dumps([[{"message": "a/b.txt is wrong"}]])  # noqa: SLD801
+NOTES = json.dumps([[{"message": "a/b.txt is wrong"}]])
 COMMITS = json.dumps([{"commit": {"committer": {"date": WHEN}}}])
 TICKET = '[{"body": "t", "state": "open"}]'
 LEARNED = Input(
@@ -79,14 +80,13 @@ def put(value: object, path: Sequence[object], junk: object) -> object:
     Returns:
         A copy with the place replaced.
     """
-    copied = copy.deepcopy(value)
     if not path:
         return junk
-    holder = copied
-    for key in path[:-1]:
-        holder = holder[key]  # type: ignore[index]
-    holder[path[-1]] = junk  # type: ignore[index]
-    return copied
+    key, rest = path[0], path[1:]
+    if isinstance(value, dict):
+        return {**value, key: put(value[key], rest, junk)}
+    assert isinstance(value, list) and isinstance(key, int)
+    return [*value[:key], put(value[key], rest, junk), *value[slice(key + 1, None)]]
 
 
 def known(found: object) -> bool:
@@ -98,7 +98,19 @@ def known(found: object) -> bool:
     Returns:
         Whether it is.
     """
-    return isinstance(found, (*s.PullState.__args__, s.Unparseable))
+    return isinstance(found, (*s.PullState.__args__, kinds.Unparseable))
+
+
+def item(number: int) -> handles.Ref:
+    """An item of the PR's repository.
+
+    Args:
+        number: its number.
+
+    Returns:
+        The reference.
+    """
+    return handles.Ref(repo="o/r", number=number)
 
 
 def base() -> parse.Texts:
@@ -107,16 +119,34 @@ def base() -> parse.Texts:
     Returns:
         The texts.
     """
-    texts = world.texts(
+    texts = world.pull_texts(
         checks=CHECKS, statuses=STATUSES, rules=RULES, auto_merge={"x": 1}
     )
-    ticket = (s.Ref(repo="o/r", number=7), TICKET)  # noqa: SLD801
     return dataclasses.replace(
         texts,
         learned=[LEARNED],
-        tickets=[ticket],
-        blockers=[(s.Ref(repo="o/r", number=9), TICKET)],  # noqa: SLD801
+        tickets=[(item(7), TICKET)],
+        blockers=[(item(9), TICKET)],
     )
+
+
+def answers(texts: parse.Texts) -> Mapping[str, str]:
+    """The answers of the texts that are text, by name.
+
+    Args:
+        texts: what was read.
+
+    Returns:
+        Each answer.
+    """
+    return {
+        "pull": texts.pull,
+        "comments": texts.comments,
+        "checks": texts.checks,
+        "files": texts.files,
+        "statuses": texts.statuses,
+        "rules": texts.rules,
+    }
 
 
 def swapped(texts: parse.Texts, name: str, value: str) -> parse.Texts:
@@ -130,7 +160,16 @@ def swapped(texts: parse.Texts, name: str, value: str) -> parse.Texts:
     Returns:
         The texts.
     """
-    return dataclasses.replace(texts, **{name: value})  # type: ignore[arg-type]
+    now = {**answers(texts), name: value}
+    return dataclasses.replace(
+        texts,
+        pull=now["pull"],
+        comments=now["comments"],
+        checks=now["checks"],
+        files=now["files"],
+        statuses=now["statuses"],
+        rules=now["rules"],
+    )
 
 
 def misread(cases: Iterator[tuple[str, parse.Texts]]) -> Sequence[str]:
@@ -175,13 +214,13 @@ def damaged_inputs() -> Iterator[tuple[str, parse.Texts]]:
             yield f"learned {field} {raw!r}", dataclasses.replace(
                 start, learned=[learned]
             )
-        ref = s.Ref(repo="o/r", number=7)
-        yield f"tickets {raw!r}", dataclasses.replace(  # noqa: SLD801
-            start, tickets=[(ref, raw)]
-        )  # noqa: SLD801
-        yield f"blockers {raw!r}", dataclasses.replace(  # noqa: SLD801
-            start, blockers=[(ref, raw)]
-        )  # noqa: SLD801
+        held = [(item(7), raw)]
+        both = {
+            "tickets": dataclasses.replace(start, tickets=held),
+            "blockers": dataclasses.replace(start, blockers=held),
+        }
+        for name, texts in both.items():
+            yield f"{name} {raw!r}", texts
 
 
 class TestParserNeverRaises(unittest.TestCase):
@@ -244,7 +283,7 @@ def answering(key: str, mode: str) -> hub.Runner:
         """
         path = args[-1]
         if key in path and mode == "fail":
-            raise actions.Failure(status=1, message="gh: Not Found (HTTP 404)")
+            raise actions.Failure.of(status=1, message="gh: Not Found (HTTP 404)")
         return mode if key in path else good(path)
 
     return run

@@ -7,7 +7,7 @@ from collections.abc import Sequence
 
 from .kinds import Source
 from .bad import Bad, Fields
-from .fields import one_of, text_of, text_or_empty
+from .fields import COMMENT_TEXT, COMMENT_TEXT_OR_EMPTY, one_of
 
 GRADE = re.compile(r"(approved|changes needed)(?:\s*(?:\(.*\)|[,;:.].*))?")
 
@@ -161,14 +161,14 @@ def read_review(text: str) -> ReviewNote:
         Bad: when its head or a grade cannot be read.
     """
     first = text.split("\n", 1)[0]
-    head = HEADER.match(first)
-    old = OLD_HEADER.match(first)
-    if head is None and old is None:  # noqa: SLD801
+    if head := HEADER.match(first):
+        sha, said = head[1], head[2]
+    elif old := OLD_HEADER.match(first):
+        sha, said = old[2], old[1]
+    else:
         raise Bad(Source.COMMENTS, "head", first)
-    sha, said = (head[1], head[2]) if head else (old[2], old[1])  # type: ignore[index]
     grade_of("grade", said)
-    pinned = PLAN_DIGEST.search(text)
-    digest = pinned.group(1) if pinned else ""
+    digest = checked_plan(text)
     if digest and not HEX.fullmatch(digest):
         raise Bad(Source.COMMENTS, "Plan-digest", digest)
     return ReviewNote(
@@ -222,14 +222,14 @@ def ruling(text: str) -> Event:
     found = RULING.search(text)
     if found is None and STEPS.search(text):
         return Event.RULING_STEPS
-    if found is None:  # noqa: SLD801
+    if found is None:
         raise Bad(Source.COMMENTS, "Ruling", text.split("\n", 1)[0])
     words = found.group(1)
     kinds = {"escalate": Event.RULING_OWNER, "do these steps": Event.RULING_STEPS}
     for start, found_kind in kinds.items():
         if words.startswith(start):
             return found_kind
-    raise Bad(Source.COMMENTS, "Ruling", words)  # noqa: SLD801
+    raise Bad(Source.COMMENTS, "Ruling", words)
 
 
 def steps_done(text: str) -> Event:
@@ -257,10 +257,10 @@ def plan_check(text: str) -> Event:
         Bad: when it has no ``Plan check:`` line or says neither.
     """
     found = PLAN_CHECK.search(text)
-    said = found.group(1) if found else ""  # noqa: SLD801
+    said = found.group(1) if found else ""
     word = PLAN_SAID.fullmatch(said)
     if word is None:
-        raise Bad(Source.COMMENTS, "Plan check", said)  # noqa: SLD801
+        raise Bad(Source.COMMENTS, "Plan check", said)
     return {"ok": Event.PLAN_OK, "refused": Event.PLAN_REFUSED}[word.group(1)]
 
 
@@ -303,6 +303,23 @@ def gate_head(text: str) -> str:
     return found.group(1) if found else ""
 
 
+def association_of(each: Fields) -> str:
+    """Read how a comment's author is tied to the repository.
+
+    Args:
+        each: an issue comment.
+
+    Returns:
+        Its ``author_association``.
+    """
+    return one_of(
+        Source.COMMENTS,
+        "author_association",
+        COMMENT_TEXT(each, "author_association"),
+        ASSOCIATIONS,
+    )
+
+
 def trusted_bodies(comments: Sequence[Fields]) -> Sequence[str]:
     """Read the text of every comment by a trusted author.
 
@@ -313,15 +330,9 @@ def trusted_bodies(comments: Sequence[Fields]) -> Sequence[str]:
         Their texts, in order.
     """
     return [
-        text_or_empty(Source.COMMENTS, each, "body")
+        COMMENT_TEXT_OR_EMPTY(each, "body")
         for each in comments
-        if one_of(  # noqa: SLD801
-            Source.COMMENTS,
-            "author_association",
-            text_of(Source.COMMENTS, each, "author_association"),
-            ASSOCIATIONS,
-        )
-        in TRUSTED
+        if association_of(each) in TRUSTED
     ]
 
 
@@ -334,20 +345,27 @@ def comment_form(each: Fields) -> tuple[str, str] | None:
     Returns:
         The form's name and the comment text, None for any other comment.
     """
-    trust = one_of(  # noqa: SLD801
-        Source.COMMENTS,
-        "author_association",
-        text_of(Source.COMMENTS, each, "author_association"),
-        ASSOCIATIONS,
-    )
-    body = text_or_empty(Source.COMMENTS, each, "body")
+    trust = association_of(each)
+    body = COMMENT_TEXT_OR_EMPTY(each, "body")
     names = [n for n in FORMS if body.startswith(n)]
     return (names[0], body) if trust in TRUSTED and names else None
 
 
+def review_event(text: str) -> Event:
+    """Name the event of a review comment; its body is read by ``read_review``.
+
+    Args:
+        text: unused.
+
+    Returns:
+        ``Event.REVIEW``.
+    """
+    return Event.REVIEW
+
+
 FORMS = {
-    "Independent review": None,
-    "Verdict:": None,
+    "Independent review": review_event,
+    "Verdict:": review_event,
     "Opus ruling": ruling,
     "Ruling steps done": steps_done,
     "Plan check": plan_check,
@@ -367,9 +385,6 @@ def thread(
         The events in order, what each says, and the reviews in order.
     """
     found = [f for f in map(comment_form, comments) if f is not None]
-    reviews = [read_review(b) for n, b in found if FORMS[n] is None]
-    events = [
-        Event.REVIEW if FORMS[n] is None else FORMS[n](b)  # type: ignore[misc]
-        for n, b in found
-    ]
+    reviews = [read_review(b) for n, b in found if FORMS[n] is review_event]
+    events = [FORMS[n](b) for n, b in found]
     return events, [b for _, b in found], reviews

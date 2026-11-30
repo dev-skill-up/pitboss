@@ -3,7 +3,7 @@
 from collections.abc import Sequence
 
 from . import blocking
-from . import states as s
+from . import handles
 from .bad import Bad
 from .fields import text_or_empty
 from .kinds import Source
@@ -12,7 +12,7 @@ from .thread import trusted_bodies
 
 
 def texts_of(
-    pull: str, comments: str, tickets: Sequence[tuple[s.Ref, str]]
+    pull: str, comments: str, tickets: Sequence[tuple[handles.Ref, str]]
 ) -> Sequence[tuple[str, str]]:
     """Read the body of the PR, of each trusted comment and of each ticket.
 
@@ -38,8 +38,8 @@ def texts_of(
 
 
 def wanted(
-    pull: str, comments: str, tickets: Sequence[tuple[s.Ref, str]], repo: str
-) -> Sequence[s.Ref]:
+    pull: str, comments: str, tickets: Sequence[tuple[handles.Ref, str]], repo: str
+) -> Sequence[handles.Ref]:
     """Read the items a PR, its trusted comments or its tickets wait for.
 
     Args:

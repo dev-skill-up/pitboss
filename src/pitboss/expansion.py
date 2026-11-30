@@ -60,7 +60,7 @@ def command_of(line: str) -> str:
     Returns:
         The command, as written after the prompt.
     """
-    return line[len(PROMPT) :].rstrip("\n")
+    return line.removeprefix(PROMPT).rstrip("\n")
 
 
 def expand(template: str, shell: Shell, head: str) -> str:

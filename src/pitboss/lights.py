@@ -4,9 +4,17 @@ import datetime
 import enum
 from collections.abc import Mapping, Sequence
 
-from . import states as s
+from . import kinds
 from .bad import Fields
-from .fields import moment, one_of, text_of, text_or_empty, whole
+from .fields import (
+    CHECK_TEXT,
+    CHECK_TEXT_OR_EMPTY,
+    STATUS_TEXT,
+    STATUS_TEXT_OR_EMPTY,
+    moment,
+    newest_by_id,
+    one_of,
+)
 from .kinds import Form
 from .reading import joined
 
@@ -60,37 +68,16 @@ def check_light(check: Mapping[str, object]) -> Light:
         Its light.
     """
     status = one_of(
-        s.Source.CHECKS,
+        kinds.Source.CHECKS,
         "status",
-        text_of(s.Source.CHECKS, check, "status"),  # noqa: SLD801
+        CHECK_TEXT(check, "status"),
         PENDING | {"completed"},
     )
     if status != "completed":
         return Light.PENDING
-    said = text_of(s.Source.CHECKS, check, "conclusion")  # noqa: SLD801
-    one_of(s.Source.CHECKS, "conclusion", said, GREEN | RED)
+    said = CHECK_TEXT(check, "conclusion")
+    one_of(kinds.Source.CHECKS, "conclusion", said, GREEN | RED)
     return Light.GREEN if said in GREEN else Light.RED
-
-
-def newest(source: s.Source, found: Sequence[Fields], name: str) -> Sequence[Fields]:
-    """Keep the newest row of each name, by its id.
-
-    Args:
-        source: the input.
-        found: check runs or statuses.
-        name: the field that names a check.
-
-    Returns:
-        One row for each name: the one with the highest id.
-    """
-    best: dict[str, Fields] = {}
-    for row in found:
-        each = text_of(source, row, name)
-        if each not in best or whole(source, row, "id") > whole(
-            source, best[each], "id"
-        ):
-            best[each] = row
-    return list(best.values())
 
 
 def newest_checks(checks: str) -> Sequence[Fields]:
@@ -102,7 +89,9 @@ def newest_checks(checks: str) -> Sequence[Fields]:
     Returns:
         One run for each name.
     """
-    return newest(s.Source.CHECKS, joined(s.Source.CHECKS, checks), "name")
+    return newest_by_id(
+        kinds.Source.CHECKS, joined(kinds.Source.CHECKS, checks), "name"
+    )
 
 
 def newest_statuses(statuses: str) -> Sequence[Fields]:
@@ -114,7 +103,9 @@ def newest_statuses(statuses: str) -> Sequence[Fields]:
     Returns:
         One status for each context.
     """
-    return newest(s.Source.STATUSES, joined(s.Source.STATUSES, statuses), "context")
+    return newest_by_id(
+        kinds.Source.STATUSES, joined(kinds.Source.STATUSES, statuses), "context"
+    )
 
 
 def status_light(row: Fields) -> Light:
@@ -127,9 +118,9 @@ def status_light(row: Fields) -> Light:
         Its light.
     """
     said = one_of(
-        s.Source.STATUSES,
+        kinds.Source.STATUSES,
         "state",
-        text_of(s.Source.STATUSES, row, "state"),  # noqa: SLD801
+        STATUS_TEXT(row, "state"),
         set(STATUS_LIGHTS),
     )
     return Light[STATUS_LIGHTS[said]]
@@ -145,9 +136,9 @@ def finished(runs: Sequence[Fields]) -> datetime.datetime | None:
         The latest completion time, none when no run has finished.
     """
     done = [
-        moment(s.Source.CHECKS, c, "completed_at")  # noqa: SLD801
+        moment(kinds.Source.CHECKS, c, "completed_at")
         for c in runs
-        if text_or_empty(s.Source.CHECKS, c, "completed_at")  # noqa: SLD801
+        if CHECK_TEXT_OR_EMPTY(c, "completed_at")
     ]
     return max(done, default=None)
 
@@ -164,10 +155,10 @@ def status_state(row: Fields, last: datetime.datetime | None) -> Light:
         than ``last``.
     """
     light = status_light(row)
-    name = text_of(s.Source.STATUSES, row, "context")  # noqa: SLD801
+    name = STATUS_TEXT(row, "context")
     if light is not Light.RED or name not in RERUN_BY_COMMENT:
         return light
-    older = last is not None and moment(s.Source.STATUSES, row, "updated_at") < last
+    older = last is not None and moment(kinds.Source.STATUSES, row, "updated_at") < last
     if older:
         return Light.OUTDATED
     return Light.REFUSED if refusal_of(row) else light
@@ -185,7 +176,7 @@ def refusal_of(row: Fields) -> str:
     Returns:
         The description, empty when it is not about the review.
     """
-    said = text_or_empty(s.Source.STATUSES, row, "description")  # noqa: SLD801
+    said = STATUS_TEXT_OR_EMPTY(row, "description")
     return said if said.startswith(REVIEW_REFUSED) else ""
 
 
@@ -198,10 +189,10 @@ def refused_by(statuses: str) -> str:
     Returns:
         What the lint said, empty when it did not refuse a review.
     """
-    reasons = [  # noqa: SLD801
+    reasons = [
         refusal_of(x)
         for x in newest_statuses(statuses)
-        if named_by(s.Source.STATUSES, x, "context") in RERUN_BY_COMMENT  # noqa: SLD801
+        if STATUS_TEXT(x, "context") in RERUN_BY_COMMENT
         and status_light(x) is Light.RED
     ]
     return " ".join(reasons).strip()
@@ -222,7 +213,7 @@ def forms_of(statuses: str) -> Sequence[Form]:
     found = {
         GATES[name]
         for x in newest_statuses(statuses)
-        if (name := named_by(s.Source.STATUSES, x, "context")) in GATES  # noqa: SLD801
+        if (name := STATUS_TEXT(x, "context")) in GATES
     }
     return [Form.INDEPENDENT, *sorted(found, key=lambda f: f.value)]
 
@@ -241,9 +232,9 @@ def read_statuses(
     """
     return [
         (
-            named_by(s.Source.STATUSES, c, "context"),  # noqa: SLD801
+            STATUS_TEXT(c, "context"),
             status_state(c, last),
-        )  # noqa: SLD801
+        )
         for c in newest_statuses(statuses)
     ]
 
@@ -260,10 +251,7 @@ def lights_of(checks: str, statuses: str) -> Sequence[tuple[str, Light]]:
     """
     runs = newest_checks(checks)
     return [
-        *[
-            (named_by(s.Source.CHECKS, c, "name"), check_light(c))  # noqa: SLD801
-            for c in runs  # noqa: SLD801
-        ],  # noqa: SLD801
+        *[(CHECK_TEXT(c, "name"), check_light(c)) for c in runs],
         *read_statuses(statuses, finished(runs)),
     ]
 
@@ -277,27 +265,12 @@ def gates_of(statuses: str) -> str:
     Returns:
         Each gate's context, state and description, empty when it has none.
     """
-    src = s.Source.STATUSES
     return "; ".join(
-        f"{named_by(src, c, 'context')} {text_of(src, c, 'state')}"
-        f": {text_or_empty(src, c, 'description')}"
+        f"{STATUS_TEXT(c, 'context')} {STATUS_TEXT(c, 'state')}"
+        f": {STATUS_TEXT_OR_EMPTY(c, 'description')}"
         for c in newest_statuses(statuses)
-        if named_by(src, c, "context") in GATES  # noqa: SLD801
+        if STATUS_TEXT(c, "context") in GATES
     )
-
-
-def named_by(source: s.Source, row: Fields, field: str) -> str:
-    """Read the name of a check run or a status.
-
-    Args:
-        source: the input.
-        row: the row.
-        field: ``name`` or ``context``.
-
-    Returns:
-        The name.
-    """
-    return text_of(source, row, field)
 
 
 def e2e_succeeded(checks: str) -> bool:
@@ -310,8 +283,8 @@ def e2e_succeeded(checks: str) -> bool:
         Whether the newest run of some ``e2e (<group>)`` ended in success.
     """
     return any(
-        named_by(s.Source.CHECKS, c, "name").startswith(E2E_PREFIX)  # noqa: SLD801
-        and text_or_empty(s.Source.CHECKS, c, "conclusion") == "success"  # noqa: SLD801
+        CHECK_TEXT(c, "name").startswith(E2E_PREFIX)
+        and CHECK_TEXT_OR_EMPTY(c, "conclusion") == "success"
         for c in newest_checks(checks)
     )
 
