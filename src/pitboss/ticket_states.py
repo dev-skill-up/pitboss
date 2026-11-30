@@ -3,8 +3,10 @@
 import dataclasses
 import functools
 
+from collections.abc import Sequence
 from typing import ClassVar, Literal
 
+from .handles import Ref
 from .kinds import Tag
 from .ticketed import TicketForm
 
@@ -55,7 +57,22 @@ class TicketHasPr:
     tag: ClassVar[Tag] = Tag.TICKET_HAS_PR
 
 
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
+class TicketBlocked:
+    """The ticket states a dependency on items that are still open.
+
+    Attributes:
+        number: the ticket.
+        refs: the open items it cannot be worked on until.
+        tag: its tag.
+    """
+
+    number: int
+    refs: Sequence[Ref]
+    tag: ClassVar[Tag] = Tag.TICKET_BLOCKED
+
+
 TicketClosed = functools.partial(Numbered, tag=Tag.TICKET_CLOSED)
 Unprioritized = functools.partial(Numbered, tag=Tag.UNPRIORITIZED)
 
-TicketState = Numbered | TicketNeedsPr | TicketHasPr
+TicketState = Numbered | TicketNeedsPr | TicketHasPr | TicketBlocked

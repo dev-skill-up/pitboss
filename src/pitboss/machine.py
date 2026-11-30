@@ -91,6 +91,7 @@ RULES: Mapping[Tag, Rule] = {
     Tag.UNPRIORITIZED: then_do(Verb.REPORT, Tag.UNPRIORITIZED),
     Tag.TICKET_NEEDS_PR: then_do(Verb.PR_CREATE, Tag.TICKET_HAS_PR),
     Tag.TICKET_HAS_PR: then_do(Verb.REPORT, Tag.TICKET_HAS_PR),
+    Tag.TICKET_BLOCKED: then_do(Verb.REPORT, Tag.TICKET_BLOCKED, Tag.TICKET_NEEDS_PR),
     Tag.UNPARSEABLE: then_do(Verb.REPORT, Tag.UNPARSEABLE),
 }
 

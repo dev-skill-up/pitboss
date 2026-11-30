@@ -231,6 +231,10 @@ def brief_ticket(state: s.PullState | ticket_states.TicketState) -> str:
             return f"ticket #{number}: open a PR for {form.title}"
         case ticket_states.TicketHasPr(number=number, pull=pull):
             return f"ticket #{number}: wait for PR #{pull}"
+        case ticket_states.TicketBlocked(number=number, refs=refs):
+            return (
+                f"ticket #{number}: cannot be worked on until {composed.waits_of(refs)}"
+            )
         case _:
             return brief_pull(state)
 

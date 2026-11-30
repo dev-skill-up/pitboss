@@ -6,6 +6,7 @@ import unittest
 from hamcrest import assert_that, equal_to, is_
 
 from pitboss import bad, digests, parse, pulls, reading, tickets
+import pitboss.handles as handles
 from pitboss.kinds import Tag
 import pitboss.ticket_states as ticket_states
 import pitboss.kinds as kinds
@@ -148,7 +149,11 @@ class TestLists(unittest.TestCase):
 
     def test_issue_unreadable(self) -> None:
         """An issue that is not an object is named."""
-        shapes.refused(tickets.issue("[]", "o/r", 9, []), shapes.ISSUE, "object")
+        shapes.refused(
+            tickets.issue("[]", handles.Ref(repo="o/r", number=9), []),
+            shapes.ISSUE,
+            "object",
+        )
 
     def test_ticket_without_number(self) -> None:
         """Ticket without number."""
@@ -162,9 +167,9 @@ class TestLists(unittest.TestCase):
             [{"number": 9, "state": "open", "title": None, "labels": NORMAL_LABEL}]
         )
         form = world.ticket_form(title="", priority=ticketed.Priority.NORMAL)
-        repo, number = "o/r", 9
-        wanted = ticket_states.TicketNeedsPr(number=number, form=form)
-        assert_that(tickets.issue(text, repo, number, []), equal_to(wanted))
+        asked = handles.Ref(repo="o/r", number=9)
+        wanted = ticket_states.TicketNeedsPr(number=9, form=form)
+        assert_that(tickets.issue(text, asked, []), equal_to(wanted))
 
     def test_head_of(self) -> None:
         """Head of."""
