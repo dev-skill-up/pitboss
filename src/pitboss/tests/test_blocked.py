@@ -19,7 +19,7 @@ WAIT = world.comments(
     "Opus note\n\nThis cannot be worked on until bats-lang/pwa#329 and #12."
 )
 PWA = handles.Ref(repo="bats-lang/pwa", number=329)
-HERE = handles.Ref(repo="o/r", number=12)
+HERE = handles.Ref(repo="bats-lang/pwa", number=12)
 
 
 def issue(state: str) -> str:
@@ -75,7 +75,7 @@ class TestStated(unittest.TestCase):
         text = "It can't be worked on until pwa/x#1, #2.\nNothing else #9"
         pat.same(
             blocking.stated(text, "o/r"),
-            [handles.Ref(repo="o/r", number=2), handles.Ref(repo="pwa/x", number=1)],
+            [handles.Ref(repo="pwa/x", number=1), handles.Ref(repo="pwa/x", number=2)],
         )
 
     def test_wanted_reads_body_comments_and_tickets(self) -> None:
@@ -91,9 +91,9 @@ class TestStated(unittest.TestCase):
         pat.same(
             found,
             [
+                handles.Ref(repo="bats-lang/pwa", number=12),
                 handles.Ref(repo="bats-lang/pwa", number=329),
                 handles.Ref(repo="o/r", number=1),
-                handles.Ref(repo="o/r", number=12),
                 handles.Ref(repo="t/t", number=3),
             ],
         )
@@ -132,7 +132,7 @@ class TestBriefs(unittest.TestCase):
         state = s.Blocked(pr=pat.world_pr(), on=[PWA, HERE])
         pat.same(
             briefs.brief(state),
-            "PR #3: cannot be worked on until bats-lang/pwa#329, o/r#12",
+            "PR #3: cannot be worked on until bats-lang/pwa#329, bats-lang/pwa#12",
         )
         pat.next_is(state, Verb.REPORT)
 

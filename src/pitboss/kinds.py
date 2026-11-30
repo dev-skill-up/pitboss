@@ -166,6 +166,7 @@ class Tag(enum.Enum):
         UNPRIORITIZED: the ticket carries no priority label.
         TICKET_NEEDS_PR: the ticket is open and no PR fixes it.
         TICKET_HAS_PR: the ticket is open and a PR fixes it.
+        TICKET_BLOCKED: the ticket states a dependency on items that are open.
         UNPARSEABLE: an input the parser could not classify.
     """
 
@@ -200,6 +201,7 @@ class Tag(enum.Enum):
     UNPRIORITIZED = enum.auto()
     TICKET_NEEDS_PR = enum.auto()
     TICKET_HAS_PR = enum.auto()
+    TICKET_BLOCKED = enum.auto()
     UNPARSEABLE = enum.auto()
 
 

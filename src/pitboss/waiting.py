@@ -55,5 +55,6 @@ def wanted(
         found = texts_of(pull, comments, tickets)
     except Bad:
         return []
-    refs = {r for where, x in found for r in blocking.stated(x, where or repo)}
-    return sorted(refs, key=lambda r: (r.repo, r.number))
+    return blocking.ordered(
+        r for where, x in found for r in blocking.stated(x, where or repo)
+    )

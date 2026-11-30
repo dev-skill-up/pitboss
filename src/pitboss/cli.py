@@ -2,10 +2,11 @@
 
 import argparse
 import pathlib
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 
 from . import (
     actions,
+    arguments,
     dispatch,
     blocking,
     census,
@@ -22,13 +23,6 @@ from . import any_state
 from . import handles
 from . import kinds
 from . import ticketed
-
-GRADES = {
-    "approved": kinds.Grade.APPROVED,
-    "changes-needed": kinds.Grade.CHANGES_NEEDED,
-}
-VERDICTS = {"ok": kinds.Verdict.OK, "refused": kinds.Verdict.REFUSED}
-RULINGS = {"steps": kinds.Ruling.STEPS, "escalate": kinds.Ruling.ESCALATE}
 
 
 def read_pull(
@@ -67,6 +61,20 @@ def read_open(run: hub.Runner, repo: str, gates: parse.Gates) -> tickets.Pulls:
     )
 
 
+def answers_of(run: hub.Runner, text: str, repo: str) -> Mapping[handles.Ref, str]:
+    """Read each item the tickets of an answer state they wait for.
+
+    Args:
+        run: runs ``gh``.
+        text: the issues answer.
+        repo: ``owner/name`` of the tickets.
+
+    Returns:
+        Each item's issue answer.
+    """
+    return dict(hub.items(run, tickets.wanted_by(text, repo)))
+
+
 def listing(
     run: hub.Runner, repo: str, gates: parse.Gates
 ) -> Sequence[any_state.State]:
@@ -82,7 +90,8 @@ def listing(
     """
     pulls = read_open(run, repo, gates)
     text = hub.at(run, "repos", repo, "issues?state=open")
-    return [*pulls, *tickets.ticket_states(text, repo, pulls)]
+    answers = answers_of(run, text, repo)
+    return [*pulls, *tickets.ticket_states(text, repo, pulls, answers)]
 
 
 def read_ticket(
@@ -100,71 +109,12 @@ def read_ticket(
         Its state.
     """
     text = hub.at(run, "repos", repo, f"issues/{number}")
-    return tickets.issue(text, repo, number, read_open(run, repo, gates))
+    answers = answers_of(run, text, repo)
+    asked = handles.Ref(repo=repo, number=number)
+    return tickets.issue(text, asked, read_open(run, repo, gates), answers)
 
 
 READS = {"act": read_pull, "act-ticket": read_ticket}
-
-
-def add_filing(sub: "argparse._SubParsersAction[argparse.ArgumentParser]") -> None:
-    """Add ``file-ticket``, whose arguments are the parts of a ticket.
-
-    Args:
-        sub: the commands.
-    """
-    one = sub.add_parser("file-ticket")
-    one.add_argument("repo")
-    one.add_argument("--title", required=True)
-    one.add_argument("--priority", choices=sorted(tickets.PRIORITIES), required=True)
-    one.add_argument("--body", default="")
-    one.add_argument(
-        "--done-when",
-        nargs=2,
-        action="append",
-        default=[],
-        metavar=("CLAIM", "COMMAND"),
-    )
-
-
-def add_options(one: argparse.ArgumentParser) -> None:
-    """Add what a command may be given besides the repository and the number.
-
-    Args:
-        one: the command.
-    """
-    one.add_argument("--hold", action="store_true")
-    one.add_argument("--pressure", action="store_true")
-    one.add_argument("--text", default="")
-    one.add_argument("--branch", default="")
-    one.add_argument("--verdict", choices=VERDICTS, default="ok")
-    one.add_argument("--ruling", choices=RULINGS, default="steps")
-    one.add_argument("--plan", choices=GRADES, default="approved")
-    one.add_argument("--execution", choices=GRADES, action="append", default=[])
-    one.add_argument("--on", action="append", default=[])
-    one.add_argument("--overlap-check", default="")
-    one.add_argument("--quarantine-check", default="")
-    one.add_argument("--race-check", default="")
-
-
-def command_line() -> argparse.ArgumentParser:
-    """Build the command line.
-
-    Returns:
-        The parser.
-    """
-    top = argparse.ArgumentParser(prog="pitboss")
-    sub = top.add_subparsers(dest="command", required=True)
-    sub.add_parser("expand").add_argument("template")
-    add_filing(sub)
-    every = sub.add_parser("census")
-    every.add_argument("owner")
-    every.add_argument("--repo", action="append", default=[])
-    for word in REPO_COMMANDS.keys() - {"file-ticket"}:
-        one = sub.add_parser(word)
-        one.add_argument("repo")
-        one.add_argument("number", type=int, nargs="?", default=0)
-        add_options(one)
-    return top
 
 
 def gates_of(options: argparse.Namespace) -> parse.Gates:
@@ -242,7 +192,7 @@ def census_command(
         print(census.line(options.owner, names))
         return 1
     found = census.of_repos(names, lambda n: listing(call, n, gates))
-    print("\n".join(found.lines))
+    print("\n".join([*found.lines, *census.totals(found)]))
     return int(found.unparseable > 0)
 
 
@@ -338,10 +288,10 @@ def asked(options: argparse.Namespace) -> actions.Ask:
     """
     return actions.Ask(
         text=options.text,
-        verdict=VERDICTS[options.verdict],
-        ruling=RULINGS[options.ruling],
-        plan=GRADES[options.plan],
-        execution=tuple(GRADES[g] for g in options.execution),
+        verdict=arguments.VERDICTS[options.verdict],
+        ruling=arguments.RULINGS[options.ruling],
+        plan=arguments.GRADES[options.plan],
+        execution=tuple(arguments.GRADES[g] for g in options.execution),
         branch=options.branch,
         on=tuple(items_of(options.on, options.repo)),
         overlap_check=options.overlap_check.strip(),
@@ -392,6 +342,6 @@ def main(
     Returns:
         The exit status.
     """
-    options = command_line().parse_args(argv)
+    options = arguments.command_line(REPO_COMMANDS.keys()).parse_args(argv)
     options.shell = shell
     return COMMANDS[options.command](options, call, git)

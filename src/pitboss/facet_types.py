@@ -16,6 +16,49 @@ class Waiting(enum.Enum):
     BLOCKED = enum.auto()
 
 
+class Wording(enum.Enum):
+    """A wording in which a text states what it cannot be worked on until.
+
+    Each was found on an open ticket of a repository of bats-lang (the census of
+    pitboss#559); a text that states a dependency in none of them states none.
+
+    Attributes:
+        CANNOT_BE_WORKED_ON_UNTIL: "cannot be worked on until", in any person.
+        UNTIL_CANNOT_BE_WORKED_ON: "Until X is done this ticket cannot be worked on".
+        DEPENDS_ON: "Depends on", also as a heading.
+        DEPENDENCY: "Dependency:".
+        WORKED_AFTER: "Worked after".
+        DO_AFTER: "Do, after".
+        NOT_STARTED_WHILE: "Not started while".
+        NOT_STARTED_BEFORE: "Not started before".
+        NOT_STARTED_UNTIL: "Not started until".
+        NOT_BEFORE: "Not before", also as a heading.
+        WAITS_FOR: "Waits for".
+        BLOCKED_BY: "Blocked by", also as a heading.
+        BLOCKED_ON: "Blocked on", also as a heading.
+        BLOCKED_UNTIL: "Blocked until".
+        HELD_BY: "Held by", or "is held by".
+        ONCE_MERGED: "once X has merged".
+    """
+
+    CANNOT_BE_WORKED_ON_UNTIL = enum.auto()
+    UNTIL_CANNOT_BE_WORKED_ON = enum.auto()
+    DEPENDS_ON = enum.auto()
+    DEPENDENCY = enum.auto()
+    WORKED_AFTER = enum.auto()
+    DO_AFTER = enum.auto()
+    NOT_STARTED_WHILE = enum.auto()
+    NOT_STARTED_BEFORE = enum.auto()
+    NOT_STARTED_UNTIL = enum.auto()
+    NOT_BEFORE = enum.auto()
+    WAITS_FOR = enum.auto()
+    BLOCKED_BY = enum.auto()
+    BLOCKED_ON = enum.auto()
+    BLOCKED_UNTIL = enum.auto()
+    HELD_BY = enum.auto()
+    ONCE_MERGED = enum.auto()
+
+
 class Ruling(enum.Enum):
     """What the newest trusted event says of a ruling.
 

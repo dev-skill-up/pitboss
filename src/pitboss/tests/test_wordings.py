@@ -1,0 +1,211 @@
+"""Every wording a ticket states its dependency in names its items (pitboss#559).
+
+The samples are lines of open tickets of bats-lang, as they are written there.
+"""
+
+import unittest
+from collections.abc import Mapping, Sequence
+
+from pitboss import blocking
+from pitboss import facet_types as fc
+from pitboss import handles
+
+from .patterns import same
+
+BATS = "bats-lang/bats"
+QUIRE = "bats-lang/quire"
+Sample = tuple[str, Sequence[tuple[str, int]]]
+
+SAMPLES: Mapping[fc.Wording, Sample] = {
+    fc.Wording.CANNOT_BE_WORKED_ON_UNTIL: (
+        "This ticket cannot be worked on until bats-lang/bats#476 is resolved.",
+        [(BATS, 476)],
+    ),
+    fc.Wording.UNTIL_CANNOT_BE_WORKED_ON: (
+        "Until bats-lang/repository-prototype#369 is done this ticket cannot be "
+        "worked on.",
+        [("bats-lang/repository-prototype", 369)],
+    ),
+    fc.Wording.DEPENDS_ON: (
+        "Depends on (worked after they merge): bats-lang/bats#546 (the runner), "
+        "bats-lang/repository-prototype#524 (package-check.yml runs it with no "
+        "run.sh).",
+        [(BATS, 546), ("bats-lang/repository-prototype", 524)],
+    ),
+    fc.Wording.DEPENDENCY: (
+        "Piece of bats-lang/quire#608. Dependency: quire#849 merged. Removal "
+        "ticket of the additive change (priority p2 per quire#822).",
+        [("bats-lang/quire", 849)],
+    ),
+    fc.Wording.WORKED_AFTER: ("Worked after #543 has merged.", [(QUIRE, 543)]),
+    fc.Wording.DO_AFTER: (
+        "Do, after the bats commit with bats#386 is the pinned compiler "
+        "(`.github/bats-version`): delete the Python copy and its runner.",
+        [(BATS, 386)],
+    ),
+    fc.Wording.NOT_STARTED_WHILE: (
+        "Not started while quire's `.github/workflows/check.yml` on main lacks the "
+        "step (quire#1104 not merged).",
+        [("bats-lang/quire", 1104)],
+    ),
+    fc.Wording.NOT_STARTED_BEFORE: (
+        "- Not started before bats-lang/bridge#267 has merged and is published.",
+        [("bats-lang/bridge", 267)],
+    ),
+    fc.Wording.NOT_STARTED_UNTIL: (
+        "Done-when: the form is gone; not started until bats-lang/array#82 is "
+        "published and no dependent's newest archive uses it.",
+        [("bats-lang/array", 82)],
+    ),
+    fc.Wording.NOT_BEFORE: (
+        "Not before pwa#203 and pwa#189 have removed the older forms, which share "
+        "its code.\n\nRefs bats-lang/pwa#205.",
+        [("bats-lang/pwa", 189), ("bats-lang/pwa", 203)],
+    ),
+    fc.Wording.WAITS_FOR: (
+        "**Waits for (open, not quire's work):** "
+        "bats-lang/repository-prototype#520 (a workflow that cancels the runs). "
+        "Not started until it is merged.",
+        [("bats-lang/repository-prototype", 520)],
+    ),
+    fc.Wording.BLOCKED_BY: (
+        "Priority p2. Blocked by bats#550 (hash each file once per run); from "
+        "sha256#61's research.",
+        [(BATS, 550)],
+    ),
+    fc.Wording.BLOCKED_ON: (
+        "## Blocked on\n\nbats-lang/css#104 (a layout-3 walk with plain "
+        "selectors). Not started until css publishes it.\n\n## Done when\n\nx#5",
+        [("bats-lang/css", 104)],
+    ),
+    fc.Wording.BLOCKED_UNTIL: (
+        "Blocked until bats-lang/bats#12 has merged.",
+        [(BATS, 12)],
+    ),
+    fc.Wording.HELD_BY: (
+        "The change cannot be done with the current compiler and is held by "
+        "bats-lang/bats#660.\n\n## Done-when",
+        [(BATS, 660)],
+    ),
+    fc.Wording.ONCE_MERGED: (
+        "Removes the form once bats-lang/quire#1115 has merged (overlap rule, "
+        "repository-prototype#681).",
+        [("bats-lang/quire", 1115)],
+    ),
+}
+
+NOT_A_DEPENDENCY = [
+    "Depends on nothing.",
+    "Depends on: nothing. Blocks: repository-prototype#520, then quire#729.",
+    "Needed by quire#943 (p0). Piece of quire#646 (the umbrella).",
+    "process#81 removes the old form and is blocked until quire has moved.",
+    "Reword it so it does not depend on another repository's state, or leave it "
+    "once quire#253 is merged.",
+    "Split from quire#1066 (the SVG-paint row was held by css, so #1066 merges).",
+    "A flag that holds #5 once.",
+    "## Not before\n\nEvery dependent has moved. See #7.",
+    "Not started while a dependent's newest archive calls the old form.",
+]
+
+
+def pairs(refs: Sequence[handles.Ref]) -> Sequence[tuple[str, int]]:
+    """Say items as their repository and number.
+
+    Args:
+        refs: the items.
+
+    Returns:
+        Each as a pair.
+    """
+    return [(r.repo, r.number) for r in refs]
+
+
+class TestWordings(unittest.TestCase):
+    """The wordings."""
+
+    def test_every_wording_has_a_sample(self) -> None:
+        """A wording of the closed type has a sample, and a pattern."""
+        same(set(SAMPLES), set(fc.Wording))
+        same(set(blocking.PHRASES), set(fc.Wording))
+
+    def test_each_wording_names_its_items(self) -> None:
+        """A text in each wording names exactly the items it waits for."""
+        for wording, (text, wanted) in SAMPLES.items():
+            found = {w for w, p in blocking.PHRASES.items() if p.search(text)}
+            with self.subTest(wording=wording.name):
+                same(wording in found, True)
+                same(pairs(blocking.stated(text, QUIRE)), wanted)
+
+    def test_no_wording_no_dependency(self) -> None:
+        """What is not a stated dependency, or states one on no item, names none."""
+        for text in NOT_A_DEPENDENCY:
+            with self.subTest(text=text):
+                same(blocking.stated(text, "o/r"), [])
+
+
+Address = tuple[str, str, Sequence[tuple[str, int]]]
+
+ADDRESSES: Mapping[str, Address] = {
+    "a bare number is of the text": ("Depends on #9.", "o/r", [("o/r", 9)]),
+    "a name is of the owner of the text": (
+        "Depends on bats#9.",
+        "o/r",
+        [("o/bats", 9)],
+    ),
+    "a list goes on in the repository it named": (
+        "Cannot be worked on until bats-lang/bats#276, #284 and #664, or #5.",
+        QUIRE,
+        [(BATS, 5), (BATS, 276), (BATS, 284), (BATS, 664)],
+    ),
+    "a number after words is of the text": (
+        "Depends on bats-lang/bats#276 (the lint) and the other, #284.",
+        QUIRE,
+        [(BATS, 276), (QUIRE, 284)],
+    ),
+    "a first bare number is of the text": (
+        "Depends on #3, bats-lang/bats#4, #5.",
+        QUIRE,
+        [(BATS, 4), (BATS, 5), (QUIRE, 3)],
+    ),
+    "notes in parentheses do not end a list": (
+        "Waits for bats-lang/pwa#90 (a, b), #91 (c d), and #93.",
+        QUIRE,
+        [("bats-lang/pwa", 90), ("bats-lang/pwa", 91), ("bats-lang/pwa", 93)],
+    ),
+    "a number named in full elsewhere is of that repository": (
+        "Once Renovate is installed (repository-prototype#369), do it. "
+        "Until #369 is done this ticket cannot be worked on.",
+        "bats-lang/bridge",
+        [("bats-lang/repository-prototype", 369)],
+    ),
+    "a number named in two repositories is of the text": (
+        "Depends on bats#5, pwa#5 and, apart, #5.",
+        QUIRE,
+        [(BATS, 5), ("bats-lang/pwa", 5), (QUIRE, 5)],
+    ),
+    "a semicolon ends the clause unless it is in parentheses": (
+        "Blocked by bats#550 (a; b #1); from sha256#61's research; #2.",
+        "o/r",
+        [("o/bats", 550), ("o/r", 1)],
+    ),
+    "an item is named once": (
+        "Depends on #3.\n\nBlocked by #3.\n\n## Blocked on\n\n#3",
+        "o/r",
+        [("o/r", 3)],
+    ),
+    "a sentence ends the clause": (
+        "Cannot be worked on until bats-lang/pwa#340 is merged. From #645.",
+        "o/r",
+        [("bats-lang/pwa", 340)],
+    ),
+}
+
+
+class TestAddresses(unittest.TestCase):
+    """What an address names."""
+
+    def test_each_text_names_its_items(self) -> None:
+        """Each text names the items of its clauses, and no other."""
+        for name, (text, repo, wanted) in ADDRESSES.items():
+            with self.subTest(name):
+                same(pairs(blocking.stated(text, repo)), wanted)

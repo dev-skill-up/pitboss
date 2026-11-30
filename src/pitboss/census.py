@@ -9,6 +9,8 @@ from . import any_state
 from . import ticket_states
 from . import kinds
 
+BLOCKED = (kinds.Tag.BLOCKED, kinds.Tag.TICKET_BLOCKED)
+
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
 class Counted:
@@ -17,10 +19,12 @@ class Counted:
     Attributes:
         lines: one line for each item, in the order read.
         unparseable: how many items are ``Unparseable``.
+        blocked: how many items are blocked on open items, PRs and tickets.
     """
 
     lines: Sequence[str]
     unparseable: int
+    blocked: int
 
 
 def number_of(state: any_state.State) -> int:
@@ -37,6 +41,7 @@ def number_of(state: any_state.State) -> int:
             ticket_states.Numbered(number=n)
             | ticket_states.TicketNeedsPr(number=n)
             | ticket_states.TicketHasPr(number=n)
+            | ticket_states.TicketBlocked(number=n)
             | kinds.Unparseable(number=n)
         ):
             return n
@@ -79,7 +84,20 @@ def of_repos(
     return Counted(
         lines=[line(n, x) for n, x in found],
         unparseable=sum(isinstance(x, kinds.Unparseable) for _, x in found),
+        blocked=sum(x.tag in BLOCKED for _, x in found),
     )
+
+
+def totals(found: Counted) -> Sequence[str]:
+    """Say how many items are blocked and how many could not be read.
+
+    Args:
+        found: what the census found.
+
+    Returns:
+        The two lines that end the census.
+    """
+    return [f"Blocked: {found.blocked}", f"Unparseable: {found.unparseable}"]
 
 
 def rendered(found: Sequence[any_state.State], number: int) -> str:
