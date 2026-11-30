@@ -4,7 +4,7 @@ import dataclasses
 import json
 import unittest
 
-from pitboss import actions, dispatch, hub
+from pitboss import actions, dispatch, hub, outcomes
 from pitboss import states as s
 from pitboss import kinds
 from pitboss.kinds import Action as Verb, Tag
@@ -31,9 +31,9 @@ class Refusing:
             w: the write.
 
         Raises:
-            actions.Failure: always.
+            outcomes.Failure: always.
         """
-        raise actions.Failure.of(status=self._status, message=f"{w.do.name}: HTTP 405")
+        raise outcomes.Failure.of(status=self._status, message=f"{w.do.name}: HTTP 405")
 
 
 class TestMergeHow(unittest.TestCase):
@@ -96,15 +96,15 @@ class TestFailed(unittest.TestCase):
             actions.Ask(),
             Refusing(),
         )
-        same(out, actions.Failed(do=Verb.MERGE, status=1, message="MERGE: HTTP 405"))
+        same(out, outcomes.Failed(do=Verb.MERGE, status=1, message="MERGE: HTTP 405"))
 
     def test_first_failure_stops_comments(self) -> None:
         """Writing several comments stops at the first that fails."""
         out = actions.writes(Refusing(), Verb.REVIEW, 3, ["a", "b"])
-        typed(out, actions.Failed)
+        typed(out, outcomes.Failed)
 
     def test_call_program_failure(self) -> None:
         """A program that exits non-zero raises a Failure with its stderr."""
-        with self.assertRaises(actions.Failure) as caught:
+        with self.assertRaises(outcomes.Failure) as caught:
             hub.call_program("sh", ["-c", "echo said >&2; exit 3"])
         same((caught.exception.status, caught.exception.message), (3, "said"))

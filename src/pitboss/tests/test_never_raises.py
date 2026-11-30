@@ -7,7 +7,7 @@ from collections.abc import Iterator, Mapping, Sequence
 
 from hamcrest import assert_that, empty
 
-from pitboss import actions, cli, hub, parse
+from pitboss import cli, hub, outcomes, parse
 from pitboss import states as s
 from pitboss import handles
 from pitboss import kinds
@@ -279,11 +279,11 @@ def answering(key: str, mode: str) -> hub.Runner:
             The answer.
 
         Raises:
-            actions.Failure: when this is the read that fails.
+            outcomes.Failure: when this is the read that fails.
         """
         path = args[-1]
         if key in path and mode == "fail":
-            raise actions.Failure.of(status=1, message="gh: Not Found (HTTP 404)")
+            raise outcomes.Failure.of(status=1, message="gh: Not Found (HTTP 404)")
         return mode if key in path else good(path)
 
     return run

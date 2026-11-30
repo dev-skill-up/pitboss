@@ -6,7 +6,7 @@ Pure. It reads only the tag of the state it is given, never a field.
 import dataclasses
 from collections.abc import Mapping, Sequence
 
-from . import any_state
+from . import any_state, branch_states
 from .kinds import Action as Verb, Tag
 
 
@@ -93,11 +93,13 @@ RULES: Mapping[Tag, Rule] = {
     Tag.TICKET_HAS_PR: then_do(Verb.REPORT, Tag.TICKET_HAS_PR),
     Tag.TICKET_CONDITIONAL: then_do(Verb.REPORT, Tag.TICKET_CONDITIONAL),
     Tag.TICKET_BLOCKED: then_do(Verb.REPORT, Tag.TICKET_BLOCKED, Tag.TICKET_NEEDS_PR),
+    Tag.BRANCH_STALE: then_do(Verb.DELETE_BRANCH),
+    Tag.BRANCH_KEPT: then_do(Verb.REPORT, Tag.BRANCH_KEPT),
     Tag.UNPARSEABLE: then_do(Verb.REPORT, Tag.UNPARSEABLE),
 }
 
 
-def next_rule(state: any_state.State) -> Rule:
+def next_rule(state: any_state.State | branch_states.Branch) -> Rule:
     """Say the next action for a state.
 
     Args:

@@ -6,7 +6,7 @@ import io
 import unittest
 from collections.abc import Sequence
 
-from pitboss import actions, census, cli, digests, hub
+from pitboss import census, cli, digests, hub, outcomes
 import pitboss.ticket_states as ticket_states
 from pitboss import kinds
 
@@ -39,10 +39,10 @@ def failing() -> hub.Runner:
             The answer.
 
         Raises:
-            actions.Failure: the merge call.
+            outcomes.Failure: the merge call.
         """
         if "merge" in args[-1]:
-            raise actions.Failure.of(status=1, message=QUEUE_MESSAGE)
+            raise outcomes.Failure.of(status=1, message=QUEUE_MESSAGE)
         return rest(args)
 
     return call
