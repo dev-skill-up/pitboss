@@ -24,7 +24,6 @@ from . import states as s
 from . import any_state, outcomes
 from . import handles
 from . import kinds
-from . import ticketed
 from .bad import Bad
 from .refusal import unparseable
 
@@ -224,29 +223,6 @@ def owner_command(
     return int(isinstance(found, kinds.Unparseable) or found.unparseable > 0)
 
 
-def file_command(options: argparse.Namespace, call: hub.Runner, git: hub.Runner) -> int:
-    """File a new ticket.
-
-    Args:
-        options: the command line.
-        call: runs ``gh``.
-        git: unused.
-
-    Returns:
-        The exit status.
-    """
-    github = github_of(options, call)
-    form = ticketed.TicketForm(
-        title=options.title,
-        priority=tickets.PRIORITIES[options.priority],
-        body=options.body,
-        done_when=[ticketed.Claim(claim=c, evidence=e) for c, e in options.done_when],
-    )
-    outcome = filing.file_ticket(form, github)
-    print(outcome)
-    return outcomes.exited(outcome, 0)
-
-
 def block_command(
     options: argparse.Namespace, call: hub.Runner, git: hub.Runner
 ) -> int:
@@ -360,7 +336,7 @@ def asked(options: argparse.Namespace) -> actions.Ask:
 
 REPO_COMMANDS = {
     "next": next_command,
-    "file-ticket": file_command,
+    "file-ticket": filing.file_command,
     "block": block_command,
     "block-ticket": block_ticket_command,
     "act": act_command,

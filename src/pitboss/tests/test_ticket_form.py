@@ -40,7 +40,7 @@ class TestRoundTrip(unittest.TestCase):
         """Every form comes back as the ticket form it was filed with."""
         for form in FORMS:
             edge = Spy()
-            filing.file_ticket(form, edge)
+            filing.file_ticket(ticket_states.TicketNeedsPr(number=0, form=form), edge)
             found = world.read_back(world.as_issue(edge.recorded[0]))
             same(found, ticket_states.TicketNeedsPr(number=5, form=form))
 
@@ -85,7 +85,7 @@ def unparseable(**over: object) -> kinds.Unparseable:
         The state, which must be ``Unparseable``.
     """
     edge = Spy()
-    filing.file_ticket(FORMS[1], edge)
+    filing.file_ticket(ticket_states.TicketNeedsPr(number=0, form=FORMS[1]), edge)
     found = world.read_back(world.as_issue(edge.recorded[0], **over))
     typed(found, kinds.Unparseable)
     assert isinstance(found, kinds.Unparseable)

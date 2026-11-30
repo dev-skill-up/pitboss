@@ -12,6 +12,7 @@ from typing import Final
 
 from . import facet_types as fc
 from . import handles
+from .bad import Bad
 from .fields import one_of, text_of
 from .kinds import Source
 from .reading import one
@@ -260,3 +261,37 @@ def items_of(said: Sequence[str], repo: str) -> Sequence[handles.Ref]:
         The items.
     """
     return [r for x in said for r in stated(f"cannot be worked on until {x}", repo)]
+
+
+def read_of(answers: Mapping[handles.Ref, str], ref: handles.Ref) -> str:
+    """Take the issue answer of an item a ticket names.
+
+    Args:
+        answers: what was read.
+        ref: the item.
+
+    Returns:
+        Its answer.
+
+    Raises:
+        Bad: when it was not read.
+    """
+    found = answers.get(ref)
+    if found is None:
+        raise Bad(Source.ISSUE, "blockers", f"{ref.repo}#{ref.number}")
+    return found
+
+
+def open_among(
+    answers: Mapping[handles.Ref, str], refs: Sequence[handles.Ref]
+) -> Sequence[handles.Ref]:
+    """Say which of the items a ticket names are open.
+
+    Args:
+        answers: the issue answer of each item.
+        refs: the items.
+
+    Returns:
+        The ones that are open.
+    """
+    return still_open([(r, read_of(answers, r)) for r in refs])
