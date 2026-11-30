@@ -169,6 +169,7 @@ class Tag(enum.Enum):
         TICKET_NEEDS_PR: the ticket is open and no PR fixes it.
         TICKET_HAS_PR: the ticket is open and a PR fixes it.
         TICKET_BLOCKED: the ticket states a dependency on items that are open.
+        TICKET_CONDITIONAL: the ticket states a dependency that names no item.
         UNPARSEABLE: an input the parser could not classify.
     """
 
@@ -204,6 +205,7 @@ class Tag(enum.Enum):
     TICKET_NEEDS_PR = enum.auto()
     TICKET_HAS_PR = enum.auto()
     TICKET_BLOCKED = enum.auto()
+    TICKET_CONDITIONAL = enum.auto()
     UNPARSEABLE = enum.auto()
 
 

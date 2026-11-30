@@ -6,6 +6,7 @@ from collections.abc import Mapping, Sequence
 
 from . import states as s
 from .ticket_states import (
+    TicketConditional,
     TicketBlocked,
     TicketClosed,
     TicketHasPr,
@@ -121,6 +122,9 @@ def unfixed(
     waits = blocking.still_open([(r, read_of(answers, r)) for r in wanted(data, repo)])
     if waits:
         return TicketBlocked(number=n, refs=waits)
+    said = [] if wanted(data, repo) else blocking.conditions(issue_empty(data, "body"))
+    if said:
+        return TicketConditional(number=n, conditions=said)
     return TicketNeedsPr(number=n, form=form_of(data, priority))
 
 

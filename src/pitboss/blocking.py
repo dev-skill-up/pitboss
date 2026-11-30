@@ -7,7 +7,7 @@ Every item the clause names is waited for. No other text states one.
 """
 
 import re
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence, Set
 from typing import Final
 
 from . import facet_types as fc
@@ -24,6 +24,8 @@ ADDRESS = re.compile(r"(?:(?P<owner>[\w.-]+)/)?(?P<name>[\w.-]*)#(?P<number>\d+)
 BETWEEN = re.compile(r"(?:[\s,&]|and|or)+")
 NOTE = re.compile(r"\([^()]*\)")
 SENTENCE_END = re.compile(r"\.\s+(?=[A-Z])|;(?![^()]*\))")
+# Words that are no condition: nothing, an earlier sentence (that, it), a quote.
+NOTHING = re.compile(r"\W*(?:nothing|that|it|this|those|them)\b|.*\"\W*$", re.I)
 STATES = {"open", "closed"}
 
 
@@ -77,6 +79,16 @@ PHRASES: Final[Mapping[fc.Wording, re.Pattern[str]]] = {
     fc.Wording.ONCE_MERGED: re.compile(
         r"\bonce\s+(?P<clause>[^.\n]*?#\d+\b[^.\n]*?\bhas merged)", re.I | re.M
     ),
+}
+
+
+# The wordings whose words, with no item in them, are a condition. Not "Dependency:"
+# (it also says one already met), "Worked after" (it follows what an earlier wording
+# said) and "held by" (it says what holds a thing, as often as what holds the ticket).
+PROSE: Final[Set[fc.Wording]] = set(fc.Wording) - {
+    fc.Wording.DEPENDENCY,
+    fc.Wording.WORKED_AFTER,
+    fc.Wording.HELD_BY,
 }
 
 
@@ -172,6 +184,28 @@ def ordered(refs: Iterable[handles.Ref]) -> Sequence[handles.Ref]:
         The items.
     """
     return sorted(set(refs), key=lambda r: (r.repo, r.number))
+
+
+def conditions(text: str) -> Sequence[str]:
+    """Read the dependencies a text states in words that name no item.
+
+    Args:
+        text: a body.
+
+    Returns:
+        The words of each, once, in order; "nothing" is no condition.
+    """
+    found = [
+        clause_of(text, each).strip().rstrip(".")
+        for wording, pattern in PHRASES.items()
+        if wording in PROSE
+        for each in pattern.finditer(text)
+    ]
+    return list(
+        dict.fromkeys(
+            c for c in found if c and not NOTHING.match(c) and not ADDRESS.search(c)
+        )
+    )
 
 
 def stated(text: str, repo: str) -> Sequence[handles.Ref]:

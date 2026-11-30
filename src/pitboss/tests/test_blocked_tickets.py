@@ -17,6 +17,7 @@ REPO = "o/r"
 TEN = handles.Ref(repo=REPO, number=10)
 ELEVEN = handles.Ref(repo=REPO, number=11)
 BLOCKED_ON_TEN = ticket_states.TicketBlocked(number=5, refs=[TEN])
+PROSE = "a dependent still calls the old form"
 LABELS = [{"name": "p1"}]
 NOT_FOUND = "gh: Not Found (HTTP 404)"
 
@@ -62,6 +63,18 @@ TAGGED: Mapping[str, tuple[Case, Tag]] = {
     "closed items make the ticket pickable": (
         ("Blocked by #10.", {TEN: answer("closed")}, {}),
         Tag.TICKET_NEEDS_PR,
+    ),
+    "a condition that names no item": (
+        (f"Not started while {PROSE}.", {}, {}),
+        Tag.TICKET_CONDITIONAL,
+    ),
+    "a condition is read only when no item is named": (
+        (f"Depends on #10. Not started while {PROSE}.", {TEN: answer("closed")}, {}),
+        Tag.TICKET_NEEDS_PR,
+    ),
+    "a condition of a ticket with no priority label": (
+        (f"Not started while {PROSE}.", {}, {"labels": []}),
+        Tag.UNPRIORITIZED,
     ),
     "no dependency, no block": (
         ("Depends on nothing.", {}, {}),
@@ -144,6 +157,12 @@ class TestStates(unittest.TestCase):
         found = BLOCKED_ON_TEN
         next_is(found, Verb.REPORT)
 
+    def test_the_brief_says_the_condition(self) -> None:
+        """The brief of a condition with no item says its words."""
+        found = ticket_states.TicketConditional(number=5, conditions=["a", "b"])
+        next_is(found, Verb.REPORT)
+        briefed(found, "ticket #5: wait until a; b")
+
     def test_the_brief_names_the_items(self) -> None:
         """The brief says what the ticket waits for."""
         found = ticket_states.TicketBlocked(number=5, refs=[TEN, ELEVEN])
@@ -220,7 +239,8 @@ class TestCommands(unittest.TestCase):
             s.Blocked(pr=world_pr(), on=[TEN]),
             ticket_states.TicketBlocked(number=5, refs=[ELEVEN]),
             ticket_states.TicketHasPr(number=6, pull=3),
+            ticket_states.TicketConditional(number=7, conditions=[PROSE]),
         ]
         found = census.of_repos([REPO], lambda name: states)
         same(found.blocked, 2)
-        same(census.totals(found), ["Blocked: 2", "Unparseable: 0"])
+        same(census.totals(found), ["Conditional: 1", "Blocked: 2", "Unparseable: 0"])
