@@ -24,23 +24,12 @@ from .real import PullAnswers, first_page, pull_field, read_answers
 UNCHECKED_PULL = read_answers("bats-lang/quire", 1157)
 REVIEWED_PULL = read_answers("bats-lang/quire", 1147)
 RELOCK_PULL = read_answers("bats-lang/xml-tree", 77)
+# The states of what is not a PR: tickets, branches, runners and reruns.
 NOT_PULLS = {
-    Tag.TICKET_CLOSED,
-    Tag.UNPRIORITIZED,
-    Tag.TICKET_NEEDS_PR,
-    Tag.TICKET_HAS_PR,
-    Tag.TICKET_BLOCKED,
-    Tag.TICKET_CONDITIONAL,
-    Tag.TICKET_SPLIT,
-    Tag.TICKET_PRESSED,
-    Tag.BRANCH_STALE,
-    Tag.BRANCH_KEPT,
-    Tag.PRESSURE_CLEAR,
-    Tag.PRESSURE_QUEUE,
-    Tag.PRESSURE_BACKLOG,
-    Tag.RECHECK_FINISHED,
-    Tag.RECHECK_RUNNING,
-    Tag.RECHECK_MISSING,
+    Tag[name] for name in """TICKET_CLOSED UNPRIORITIZED TICKET_NEEDS_PR TICKET_HAS_PR
+    TICKET_BLOCKED TICKET_CONDITIONAL TICKET_SPLIT TICKET_PRESSED BRANCH_STALE
+    BRANCH_KEPT PRESSURE_CLEAR PRESSURE_QUEUE PRESSURE_BACKLOG RECHECK_FINISHED
+    RECHECK_RUNNING RECHECK_MISSING""".split()
 }
 Runs = Sequence[tuple[str, str, str | None]]
 # Checks of quire's CI by name: the ones its base requires, and check-ready.
@@ -61,7 +50,7 @@ RUNNING_RUNS: Runs = (
     ("android / build-android", "in_progress", None),
 )
 OWN_RED_RUNS: Runs = (*GREEN_RUNS, ("check-ready", "completed", "failure"))
-QUEUE_BRANCH = "gh-readonly-queue/main/pr-1157-" + "c" * 40
+QUEUE_BRANCH = "gh-readonly-queue/main/pr-{}-" + "c" * 40
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
@@ -171,6 +160,23 @@ def checked(word: str, digest: str) -> Case:
 
 
 CHECKED = checked("ok", plan_of_1157())
+# quire#1147 is plan-checked, reviewed and approved at its head.
+REVIEWED = Case(pr=REVIEWED_PULL)
+
+
+def rejected(times: int) -> Case:
+    """quire#1147 with reviews of its head that ask for changes after its own.
+
+    Args:
+        times: how many.
+
+    Returns:
+        The case.
+    """
+    head: dict[str, str] = json.loads(REVIEWED_PULL.answers["pull"])[0]["head"]
+    plan = digests.plan_digests(str(pull_field(REVIEWED_PULL, "body")))[0]
+    review = world.review(execution="changes needed", head=head["sha"], digest=plan)
+    return dataclasses.replace(REVIEWED, comments=(review,) * times)
 
 
 def merged(case: Case, **pull: object) -> Case:
@@ -257,12 +263,20 @@ class TestCheckReadyStates(unittest.TestCase):
         assert_that(ready(case), equal_to((1, "PLAN_UNCHECKED")))
 
     def test_plan_ok(self) -> None:
-        """quire#1157 (a draft) with a passing check of its current Plan: ready."""
-        assert_that(ready(CHECKED), equal_to((0, "DRAFT_UNREVIEWED")))
+        """quire#1157 (a draft) with a passing plan check and no review: not ready."""
+        assert_that(ready(CHECKED), equal_to((1, "DRAFT_UNREVIEWED")))
 
     def test_real_plan_check_and_review(self) -> None:
         """quire#1147 as it is: a real plan check and a review of the head: ready."""
-        assert_that(ready(Case(pr=REVIEWED_PULL)), equal_to((0, "CHECKS_PENDING")))
+        assert_that(ready(REVIEWED), equal_to((0, "CHECKS_PENDING")))
+
+    def test_rejected(self) -> None:
+        """quire#1147 with a review of its head that asks for changes: not ready."""
+        assert_that(ready(rejected(1)), equal_to((1, "REJECTED")))
+
+    def test_rejected_again(self) -> None:
+        """quire#1147 with two reviews that ask for changes: not ready."""
+        assert_that(ready(rejected(2)), equal_to((1, "REJECTED_AGAIN")))
 
     def test_relock(self) -> None:
         """xml-tree#77, the daily relock's PR, has no Plan to check: ready."""
@@ -274,9 +288,9 @@ class TestCheckReadyStates(unittest.TestCase):
         assert_that(ready(case), equal_to((1, "PLAN_UNCHECKED")))
 
     def test_out_of_draft_checked(self) -> None:
-        """quire#1157 out of draft with a passing plan check is ready, as the draft."""
+        """quire#1157 out of draft, plan-checked and not reviewed: not ready."""
         case = merged(CHECKED, draft=False)
-        assert_that(ready(case), equal_to((0, "UNREVIEWED")))
+        assert_that(ready(case), equal_to((1, "UNREVIEWED")))
 
 
 class TestCheckReadyConditions(unittest.TestCase):
@@ -287,19 +301,23 @@ class TestCheckReadyConditions(unittest.TestCase):
         found = {c: ready(CONDITIONS[c](UNCHECKED)) for c in CONDITIONS}
         assert_that(found, equal_to({c: (1, "PLAN_UNCHECKED") for c in CONDITIONS}))
 
-    def test_ci_and_base_do_not_change_a_checked_pr(self) -> None:
-        """Conflict, behind, red, running, none run: a checked Plan is ready."""
-        found = {c: ready(CONDITIONS[c](CHECKED)) for c in CONDITIONS}
-        assert_that(found, equal_to({c: (0, "DRAFT_UNREVIEWED") for c in CONDITIONS}))
+    def test_ci_and_base_do_not_change_a_ready_pr(self) -> None:
+        """Conflict, behind, red, running, none run: a reviewed PR is ready."""
+        found = {c: ready(CONDITIONS[c](REVIEWED)) for c in CONDITIONS}
+        assert_that(found, equal_to({c: (0, "CHECKS_PENDING") for c in CONDITIONS}))
 
     def test_merge_queue_branch(self) -> None:
         """Run for a merge queue's branch, the command reads the PR it names."""
-        found = (ready(UNCHECKED, QUEUE_BRANCH), ready(CHECKED, QUEUE_BRANCH))
-        assert_that(found, equal_to(((1, "PLAN_UNCHECKED"), (0, "DRAFT_UNREVIEWED"))))
+        found = (
+            ready(UNCHECKED, QUEUE_BRANCH.format(1157)),
+            ready(REVIEWED, QUEUE_BRANCH.format(1147)),
+        )
+        assert_that(found, equal_to(((1, "PLAN_UNCHECKED"), (0, "CHECKS_PENDING"))))
 
     def test_queue_branch_with_its_ref(self) -> None:
         """The branch may be given as its full ref."""
-        assert_that(ready(CHECKED, "refs/heads/" + QUEUE_BRANCH)[0], equal_to(0))
+        branch = "refs/heads/" + QUEUE_BRANCH.format(1147)
+        assert_that(ready(REVIEWED, branch)[0], equal_to(0))
 
     def test_not_a_pr(self) -> None:
         """What is neither a number nor a queue branch is refused, not ready."""
@@ -365,7 +383,7 @@ class TestCheckReadyRule(unittest.TestCase):
 
     def test_every_state_of_a_pr_has_a_row(self) -> None:
         """The rule names every state the parser gives a PR, and only those."""
-        assert_that(set(machine.PAST_PLAN), equal_to(set(Tag) - NOT_PULLS))
+        assert_that(set(machine.MERGE_READY), equal_to(set(Tag) - NOT_PULLS))
 
     def test_unparseable(self) -> None:
         """A PR that cannot be read is not ready."""

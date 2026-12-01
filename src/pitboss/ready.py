@@ -1,9 +1,9 @@
 """The commands ``check-ready`` and ``recheck-ready`` (keyword: check-ready).
 
-``check-ready`` is the check a repository requires so that a PR whose Plan has no
-passing plan check cannot merge, by hand, by auto-merge or by the merge queue. It
-reads the PR with its CI and base not looked at (``sights.py``) and exits 0 only
-when the state is past the plan check (``machine.PAST_PLAN``).
+``check-ready`` is the check a repository requires so that a PR that is not
+plan-checked, reviewed and approved cannot merge, by hand, by auto-merge or by the
+merge queue. It reads the PR with its CI and base not looked at (``sights.py``) and
+exits 0 only when the state may merge (``machine.MERGE_READY``).
 
 ``recheck-ready`` runs that check again once the plan check is posted: GitHub runs
 a check again only on a push or by hand.
@@ -26,7 +26,7 @@ Read = Callable[[hub.Runner, str, int, Gates], any_state.State]
 def check_ready_command(
     read: Read, options: argparse.Namespace, call: hub.Runner, git: hub.Runner
 ) -> int:
-    """Print a PR's state as its CI reads it, and whether it is past the plan check.
+    """Print a PR's state as its CI reads it, and whether it may merge.
 
     Args:
         read: reads a PR into its state (the parser).
@@ -36,11 +36,11 @@ def check_ready_command(
         git: unused.
 
     Returns:
-        0 when the state is past the plan check, else 1.
+        0 when the state may merge, else 1.
     """
     state = read(call, options.repo, options.pr, Gates(sight=fc.Sight.WITHOUT_CI))
     print(census.line(options.repo, state))
-    return int(not machine.past_plan(state))
+    return int(not machine.merge_ready(state))
 
 
 Act = Callable[[rs.Recheck, int, writes.Hub], outcomes.Outcome]

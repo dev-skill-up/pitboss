@@ -108,17 +108,15 @@ RULES: Mapping[Tag, Rule] = {
     Tag.UNPARSEABLE: then_do(Verb.REPORT, Tag.UNPARSEABLE),
 }
 
-# The plan gate (keyword: check-ready): whether a PR's state is past the plan check,
-# the parser's order of stages (parse.py, ``PLANNED``). Every state the parser gives
-# a PR has a row; the states before the plan check and at it are not past it, but
-# the daily relock's PR, which has no Plan to check. A change of the rule is a
-# change of this table.
-PAST_PLAN: Mapping[Tag, bool] = {
+# The merge gate (keyword: check-ready): whether a PR's state, read without its CI,
+# may merge: plan-checked, reviewed, approved and through the gate (the states the
+# parser reaches at CHECKED), or the daily relock's PR. Every state the parser gives
+# a PR has a row. A change of the rule is a change of this table.
+MERGE_READY: Mapping[Tag, bool] = {
     Tag.BLOCKED: False,
     Tag.RULING_STEPS: False,
     Tag.RULING_OWNER: False,
     Tag.NO_SECTIONS: False,
-    Tag.RELOCK: True,
     Tag.CONFLICT: False,
     Tag.BEHIND: False,
     Tag.CROSS_REPO: False,
@@ -129,34 +127,35 @@ PAST_PLAN: Mapping[Tag, bool] = {
     Tag.DRAFT_REVIEW_REFUSED: False,
     Tag.PLAN_UNCHECKED: False,
     Tag.PLAN_REFUSED: False,
-    Tag.UNREVIEWED: True,
-    Tag.DRAFT_UNREVIEWED: True,
-    Tag.PLAN_EDITED: True,
-    Tag.DRAFT_PLAN_EDITED: True,
-    Tag.REJECTED: True,
-    Tag.REJECTED_AGAIN: True,
-    Tag.DRAFT_NEEDS_E2E: True,
-    Tag.DRAFT_APPROVED: True,
-    Tag.UNGATED: True,
+    Tag.UNREVIEWED: False,
+    Tag.DRAFT_UNREVIEWED: False,
+    Tag.PLAN_EDITED: False,
+    Tag.DRAFT_PLAN_EDITED: False,
+    Tag.REJECTED: False,
+    Tag.REJECTED_AGAIN: False,
+    Tag.DRAFT_NEEDS_E2E: False,
+    Tag.DRAFT_APPROVED: False,
+    Tag.UNGATED: False,
+    Tag.HELD: False,
+    Tag.RELOCK: True,
     Tag.CHECKS_PENDING: True,
     Tag.MERGEABLE: True,
     Tag.QUEUEABLE: True,
     Tag.QUEUED: True,
-    Tag.HELD: True,
     Tag.UNPARSEABLE: False,
 }
 
 
-def past_plan(state: any_state.State) -> bool:
-    """Say whether a PR's state is past the plan check.
+def merge_ready(state: any_state.State) -> bool:
+    """Say whether a PR's state may merge, its CI aside.
 
     Args:
         state: the state; only its tag is read.
 
     Returns:
-        Whether it is.
+        Whether it may.
     """
-    return PAST_PLAN[state.tag]
+    return MERGE_READY[state.tag]
 
 
 # Runner pressure (keyword: runner-pressure): which states of the runners hold the
