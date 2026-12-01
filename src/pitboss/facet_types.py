@@ -191,6 +191,20 @@ class E2E(enum.Enum):
     NOT_WANTED = enum.auto()
 
 
+class Sight(enum.Enum):
+    """What of a PR the parser looks at (keyword: check-ready).
+
+    Attributes:
+        WHOLE: everything that was read.
+        WITHOUT_CI: not its check runs and statuses, nor whether it conflicts with
+            its base or is behind it: the PR as its CI's own check reads it, so the
+            state it gets is the one its comments, body and review give.
+    """
+
+    WHOLE = enum.auto()
+    WITHOUT_CI = enum.auto()
+
+
 class Gate(enum.Enum):
     """Whether the repository's gate has approved the head.
 

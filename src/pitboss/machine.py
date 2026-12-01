@@ -6,7 +6,7 @@ Pure. It reads only the tag of the state it is given, never a field.
 import dataclasses
 from collections.abc import Mapping, Sequence
 
-from . import any_state, branch_states, pressure_states
+from . import any_state, branch_states, pressure_states, recheck_states
 from .kinds import Action as Verb, Tag
 
 
@@ -102,8 +102,62 @@ RULES: Mapping[Tag, Rule] = {
     Tag.PRESSURE_CLEAR: then_do(Verb.REPORT, Tag.PRESSURE_CLEAR),
     Tag.PRESSURE_QUEUE: then_do(Verb.REPORT, Tag.PRESSURE_QUEUE),
     Tag.PRESSURE_BACKLOG: then_do(Verb.REPORT, Tag.PRESSURE_BACKLOG),
+    Tag.RECHECK_FINISHED: then_do(Verb.RERUN_JOB, Tag.RECHECK_RUNNING),
+    Tag.RECHECK_RUNNING: then_do(Verb.REPORT, Tag.RECHECK_RUNNING),
+    Tag.RECHECK_MISSING: then_do(Verb.REPORT, Tag.RECHECK_MISSING),
     Tag.UNPARSEABLE: then_do(Verb.REPORT, Tag.UNPARSEABLE),
 }
+
+# The plan gate (keyword: check-ready): whether a PR's state is past the plan check,
+# the parser's order of stages (parse.py, ``PLANNED``). Every state the parser gives
+# a PR has a row; the states before the plan check and at it are not past it, but
+# the daily relock's PR, which has no Plan to check. A change of the rule is a
+# change of this table.
+PAST_PLAN: Mapping[Tag, bool] = {
+    Tag.BLOCKED: False,
+    Tag.RULING_STEPS: False,
+    Tag.RULING_OWNER: False,
+    Tag.NO_SECTIONS: False,
+    Tag.RELOCK: True,
+    Tag.CONFLICT: False,
+    Tag.BEHIND: False,
+    Tag.CROSS_REPO: False,
+    Tag.NO_SECRETS: False,
+    Tag.CHECK_RED: False,
+    Tag.OUTDATED: False,
+    Tag.REVIEW_REFUSED: False,
+    Tag.DRAFT_REVIEW_REFUSED: False,
+    Tag.PLAN_UNCHECKED: False,
+    Tag.PLAN_REFUSED: False,
+    Tag.UNREVIEWED: True,
+    Tag.DRAFT_UNREVIEWED: True,
+    Tag.PLAN_EDITED: True,
+    Tag.DRAFT_PLAN_EDITED: True,
+    Tag.REJECTED: True,
+    Tag.REJECTED_AGAIN: True,
+    Tag.DRAFT_NEEDS_E2E: True,
+    Tag.DRAFT_APPROVED: True,
+    Tag.UNGATED: True,
+    Tag.CHECKS_PENDING: True,
+    Tag.MERGEABLE: True,
+    Tag.QUEUEABLE: True,
+    Tag.QUEUED: True,
+    Tag.HELD: True,
+    Tag.UNPARSEABLE: False,
+}
+
+
+def past_plan(state: any_state.State) -> bool:
+    """Say whether a PR's state is past the plan check.
+
+    Args:
+        state: the state; only its tag is read.
+
+    Returns:
+        Whether it is.
+    """
+    return PAST_PLAN[state.tag]
+
 
 # Runner pressure (keyword: runner-pressure): which states of the runners hold the
 # writes below. A change of the rule is a change of this table.
@@ -139,7 +193,12 @@ def presses(state: pressure_states.Pressure) -> bool:
 
 
 def next_rule(
-    state: any_state.State | branch_states.Branch | pressure_states.Pressure,
+    state: (
+        any_state.State
+        | branch_states.Branch
+        | pressure_states.Pressure
+        | recheck_states.Recheck
+    ),
 ) -> Rule:
     """Say the next action for a state.
 

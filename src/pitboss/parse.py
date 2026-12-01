@@ -20,6 +20,7 @@ from . import facets as rd
 from . import states as s
 from . import handles
 from . import kinds
+from . import sights
 from .lights import Light
 from .bad import Bad
 from .fields import whole
@@ -308,6 +309,7 @@ WAITING: Final[Mapping[fc.Waiting, Stage]] = {
 }
 
 TOTAL: Final[Sequence[tuple[Set[enum.Enum], type[enum.Enum]]]] = [
+    (sights.SIGHTS.keys(), fc.Sight),
     (WAITING.keys(), fc.Waiting),
     (RULED.keys(), fc.Ruling),
     (SECTIONED.keys(), fc.Sections),
@@ -349,13 +351,13 @@ def pull(
         texts: what was read.
         repo: ``owner/name``.
         wanted: the number asked for, said in an ``Unparseable``.
-        gates: holds and pressure.
+        gates: holds, pressure and what of the PR is looked at.
 
     Returns:
         Its one state, or ``Unparseable``.
     """
     try:
-        return named(look(texts, repo, gates))
+        return named(sights.seen_as(gates.sight, look(texts, repo, gates)))
     except Bad as bad:
         return unparseable(bad, wanted)
 

@@ -1,0 +1,80 @@
+"""Real PRs, as GitHub answered the calls ``hub.fetch`` makes (``data/``).
+
+Each PR is a directory ``data/<owner>/<name>/<number>`` that holds the slurped
+answer of each call, as ``gh api --paginate --slurp`` gave it on 2026-12-01:
+``pull``, ``comments``, ``files``, ``status`` (of the head), ``rules`` (of the
+base) and ``issues/<n>`` for each ticket the body fixes. A test names its own
+check runs, which are not kept.
+"""
+
+import dataclasses
+import json
+import pathlib
+from collections.abc import Mapping, Sequence
+
+DATA = pathlib.Path(__file__).parent / "data"
+Row = dict[str, object]
+
+
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
+class PullAnswers:
+    """The answers GitHub gave for one real PR.
+
+    Attributes:
+        repo: ``owner/name``.
+        number: the PR.
+        answers: the text of each answer, by the name of its file.
+        tickets: the text of each ticket's answer, by its number.
+    """
+
+    repo: str
+    number: int
+    answers: Mapping[str, str]
+    tickets: Mapping[int, str]
+
+
+def read_answers(repo: str, number: int) -> PullAnswers:
+    """Read the answers of a real PR.
+
+    Args:
+        repo: ``owner/name``.
+        number: the PR.
+
+    Returns:
+        Its answers.
+    """
+    root = DATA / repo / str(number)
+    return PullAnswers(
+        repo=repo,
+        number=number,
+        answers={p.stem: p.read_text() for p in root.glob("*.json")},
+        tickets={int(p.stem): p.read_text() for p in root.glob("issues/*.json")},
+    )
+
+
+def first_page(pr: PullAnswers, name: str) -> Sequence[Row]:
+    """Read the first page of a slurped answer.
+
+    Args:
+        pr: the PR.
+        name: the answer.
+
+    Returns:
+        Its rows (a PR's answer is one row).
+    """
+    pages: list[list[Row]] = json.loads(pr.answers[name])
+    return pages[0]
+
+
+def pull_field(pr: PullAnswers, name: str) -> object:
+    """Read one field of a real PR.
+
+    Args:
+        pr: the PR.
+        name: the field.
+
+    Returns:
+        Its value.
+    """
+    pull: list[Row] = json.loads(pr.answers["pull"])
+    return pull[0][name]

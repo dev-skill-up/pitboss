@@ -1,6 +1,7 @@
 """The command line: each command and what it is given."""
 
 import argparse
+import re
 from collections.abc import Iterable
 
 from . import kinds, tickets
@@ -81,6 +82,46 @@ def add_stale_branches(
     one.add_argument("--no-dry-run", action="store_true")
 
 
+# A merge queue's branch names the PR it tests (keyword: check-ready).
+QUEUE_BRANCH = re.compile(
+    r"(?:refs/heads/)?gh-readonly-queue/.+/pr-(?P<queued>[0-9]+)-[0-9a-f]{40}"
+    r"|(?P<number>[0-9]+)"
+)
+
+
+def pull_number(text: str) -> int:
+    """Read the PR a check runs for: its number, or a merge queue's branch.
+
+    Args:
+        text: the number, or ``gh-readonly-queue/<base>/pr-<number>-<sha>``.
+
+    Returns:
+        The number.
+
+    Raises:
+        argparse.ArgumentTypeError: when it is neither.
+    """
+    found = QUEUE_BRANCH.fullmatch(text)
+    if found is None:
+        raise argparse.ArgumentTypeError(f"not a PR or a merge queue branch: {text}")
+    return int(found.group("queued") or found.group("number"))
+
+
+def add_ready(sub: "argparse._SubParsersAction[argparse.ArgumentParser]") -> None:
+    """Add ``check-ready`` and ``recheck-ready`` (keyword: check-ready).
+
+    Args:
+        sub: the commands.
+    """
+    check = sub.add_parser("check-ready")
+    check.add_argument("repo")
+    check.add_argument("pr", type=pull_number)
+    again = sub.add_parser("recheck-ready")
+    again.add_argument("repo")
+    again.add_argument("number", type=int)
+    again.add_argument("--job", default="check-ready")
+
+
 def command_line(repo_words: Iterable[str]) -> argparse.ArgumentParser:
     """Build the command line.
 
@@ -95,6 +136,7 @@ def command_line(repo_words: Iterable[str]) -> argparse.ArgumentParser:
     sub.add_parser("expand").add_argument("template")
     add_filing(sub)
     add_stale_branches(sub)
+    add_ready(sub)
     for every in (sub.add_parser("census"), sub.add_parser("owner-count")):
         every.add_argument("owner")
         every.add_argument("--repo", action="append", default=[])

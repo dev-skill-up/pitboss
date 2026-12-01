@@ -185,6 +185,9 @@ class Tag(enum.Enum):
         PRESSURE_CLEAR: no run waits for a runner that matters.
         PRESSURE_QUEUE: jobs of merge queue runs wait for a runner.
         PRESSURE_BACKLOG: runs of other events wait and none is running.
+        RECHECK_FINISHED: the newest run of a job of a head is in a finished run.
+        RECHECK_RUNNING: the newest run of a job of a head is in a run not done.
+        RECHECK_MISSING: no run of a job of a head.
         UNPARSEABLE: an input the parser could not classify.
     """
 
@@ -230,6 +233,9 @@ class Tag(enum.Enum):
     PRESSURE_CLEAR = enum.auto()
     PRESSURE_QUEUE = enum.auto()
     PRESSURE_BACKLOG = enum.auto()
+    RECHECK_FINISHED = enum.auto()
+    RECHECK_RUNNING = enum.auto()
+    RECHECK_MISSING = enum.auto()
     UNPARSEABLE = enum.auto()
 
 
