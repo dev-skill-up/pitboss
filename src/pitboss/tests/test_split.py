@@ -6,7 +6,7 @@ import json
 import unittest
 from collections.abc import Sequence
 
-from pitboss import actions, briefs, census, cli, filing, splitting
+from pitboss import briefs, census, cli, filing, outcomes, splitting
 from pitboss.handles import Ref
 from pitboss.tickets import one_ticket, wanted_by
 import pitboss.ticket_states as ticket_states
@@ -14,7 +14,7 @@ from pitboss import kinds
 from pitboss.kinds import Action as Verb, Tag
 
 from . import world
-from .doubles import Landing, Spy, Table
+from .doubles import Answering, Spy, Table
 from .patterns import briefed, has, next_is, same, typed
 
 REPO = "o/r"
@@ -55,7 +55,7 @@ def filed(body: str, state: str, *flags: str) -> tuple[int, str, Sequence[object
     Returns:
         The exit status, what it printed and the writes made.
     """
-    gh = Landing(inner=Table(answers={"issues/1": ANSWERS[state]}))
+    gh = Answering(inner=Table(answers={"issues/1": ANSWERS[state]}))
     argv = ["file-ticket", REPO, "--title", "t", "--priority", "p1", "--body", body]
     out = io.StringIO()
     with contextlib.redirect_stdout(out):
@@ -133,6 +133,6 @@ class TestFiling(unittest.TestCase):
         spy = Spy()
         split = ticket_states.TicketSplit(number=0, parents=[ONE])
         out = filing.file_ticket(split, spy)
-        same(out, actions.Refused(do=Verb.FILE_TICKET, why=briefs.brief(split)))
+        same(out, outcomes.Refused(do=Verb.FILE_TICKET, why=briefs.brief(split)))
         same(spy.recorded, [])
         typed(splitting.new_ticket(world.form("T"), REPO, {}), Tag.TICKET_NEEDS_PR)

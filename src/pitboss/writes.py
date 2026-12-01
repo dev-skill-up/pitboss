@@ -3,7 +3,7 @@
 import dataclasses
 from typing import Protocol
 
-from .outcomes import Done, Failed, Failure, NotLanded, Refusal, Refused, Unlanded
+from .outcomes import Done
 from .kinds import Action as Verb
 
 
@@ -35,33 +35,26 @@ class Write:
 class Hub(Protocol):
     """The edge that writes."""
 
-    def write(self, w: Write) -> int:
+    def write(self, w: Write) -> None:
         """Write one action.
 
         Args:
             w: the write.
-
-        Returns:
-            The PR or ticket it made or changed, 0 when it names none.
         """
 
 
-def written(hub: Hub, w: Write) -> Done | Refused | Failed | NotLanded:
-    """Write and say so.
+def written(hub: Hub, w: Write) -> Done:
+    """Write, and say it was sent.
+
+    A failed write raises; ``outcomes.settled`` says it once, where the command runs
+    the action. The next parse shows what GitHub holds, and the machine acts again.
 
     Args:
         hub: the edge that writes.
         w: the write.
 
     Returns:
-        ``Done``, ``Refused``, ``Failed`` or ``NotLanded``.
+        ``Done``: the write returned.
     """
-    try:
-        number = hub.write(w)
-    except Refusal as refusal:
-        return Refused(do=w.do, why=str(refusal))
-    except Unlanded as unlanded:
-        return NotLanded(do=w.do, why=str(unlanded))
-    except Failure as failure:
-        return Failed(do=w.do, status=failure.status, message=failure.message)
-    return Done(do=w.do, number=number)
+    hub.write(w)
+    return Done(do=w.do)

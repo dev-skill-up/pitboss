@@ -3,7 +3,7 @@
 import unittest
 from collections.abc import Sequence
 
-from pitboss import actions, dispatch, hub
+from pitboss import actions, dispatch, hub, outcomes
 from pitboss import states as s
 from pitboss import handles
 from pitboss.kinds import Action as Verb
@@ -58,7 +58,7 @@ def refused(git: Recording) -> None:
     Args:
         git: the double.
     """
-    typed(write(git), actions.Refused)
+    typed(write(git), outcomes.Refused)
     same(pushed(git.calls), False)
 
 
@@ -70,7 +70,7 @@ class TestArguments(unittest.TestCase):
         state = s.Rejected(pr=pull_handle(), reasons=[])
         out, wrote = pat.ran(Verb.PUSH, state, plan_changes("x"))
         why = "PUSH does not take text, plan"
-        same(out, actions.Refused(do=Verb.PUSH, why=why))
+        same(out, outcomes.Refused(do=Verb.PUSH, why=why))
         same(wrote, [])
 
     def test_a_merge_takes_no_text(self) -> None:
@@ -78,14 +78,14 @@ class TestArguments(unittest.TestCase):
         out, wrote = pat.ran(
             Verb.MERGE, mergeable(pull_handle()), actions.Ask(text="x")
         )
-        typed(out, actions.Refused)
+        typed(out, outcomes.Refused)
         same(wrote, [])
 
     def test_execution_grades_do_not_belong_to_a_ruling(self) -> None:
         """Grades are not a ruling's."""
         ask = approving()
         out, _ = pat.ran(Verb.MERGE, mergeable(pull_handle()), ask)
-        assert isinstance(out, actions.Refused)
+        assert isinstance(out, outcomes.Refused)
         has(out.why, "execution")
 
 

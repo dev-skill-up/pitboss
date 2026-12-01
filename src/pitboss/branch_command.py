@@ -1,7 +1,6 @@
 """The command ``stale-branches`` (keyword: stale-branches)."""
 
 import argparse
-import sys
 from collections.abc import Sequence
 
 from . import branches, hub, machine, outcomes, sweeping, writes
@@ -52,8 +51,4 @@ def stale_branches_command(
     done = [(x, sweeping.run(machine.next_rule(x).do, x, edge)) for x in found]
     past = PAST[options.no_dry_run]
     print("\n".join(sweeping.said(o, x.name, past) for x, o in done))
-    lost = [o for _, o in done if isinstance(o, outcomes.NotLanded)]
-    if lost:
-        print(f"NOT LANDED: {lost[0]}", file=sys.stderr)
-        return lost[0].exit
     return int(any(isinstance(o, outcomes.Failed) for _, o in done))

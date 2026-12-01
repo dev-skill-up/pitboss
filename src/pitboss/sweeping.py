@@ -49,7 +49,7 @@ def run(do: Verb, state: branch_states.Branch, hub: writes.Hub) -> outcomes.Outc
     Returns:
         What happened.
     """
-    return DO[do](state, hub)
+    return outcomes.settled(do, lambda: DO[do](state, hub))
 
 
 @functools.singledispatch
@@ -99,20 +99,3 @@ def said_failed(outcome: outcomes.Failed, name: str, past: str) -> str:
 
 
 said.register(outcomes.Failed, said_failed)
-
-
-def said_not_landed(outcome: outcomes.NotLanded, name: str, past: str) -> str:
-    """Say a branch whose delete GitHub does not show.
-
-    Args:
-        outcome: what was read back.
-        name: the branch.
-        past: unused.
-
-    Returns:
-        One line.
-    """
-    return f"{name}: NOT LANDED: {outcome.why}"
-
-
-said.register(outcomes.NotLanded, said_not_landed)

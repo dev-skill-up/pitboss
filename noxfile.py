@@ -6,7 +6,7 @@ import urllib.request
 import nox
 
 nox.options.envdir = "build/nox"
-nox.options.sessions = ["lint", "tests", "mypy", "docs", "dry_release"]
+nox.options.sessions = ["lint", "tests", "branches", "mypy", "docs", "dry_release"]
 
 VERSIONS = ["3.12", "3.13", "3.14"]
 
@@ -163,3 +163,10 @@ def refresh_deps(session):
             "--output-file",
             f"requirements-{deps}.txt",
         )
+
+
+@nox.session(python=VERSIONS[-1])
+def branches(session):
+    """Count the conditionals of the action layer: it must print 0."""
+    session.install("-e", ".")
+    session.run("python", "scripts/count_branches.py")

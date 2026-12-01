@@ -8,7 +8,7 @@ from collections.abc import Callable, Mapping
 from typing import TypeGuard, TypeVar
 
 from . import actions
-from . import taking
+from . import outcomes, taking
 from .kinds import Action as Verb, Tag
 from . import states as s
 from . import any_state
@@ -58,7 +58,7 @@ def only(
         """
         if kind(state):
             return act(state, ask, hub)
-        return actions.Refused(do=do, why="the action does not take this state")
+        return outcomes.Refused(do=do, why="the action does not take this state")
 
     return go
 
@@ -257,5 +257,5 @@ def run(
     """
     why = taking.refusal(do, ask)
     if why:
-        return actions.Refused(do=do, why=why)
-    return DO[do](do, state, ask, hub)
+        return outcomes.Refused(do=do, why=why)
+    return outcomes.settled(do, lambda: DO[do](do, state, ask, hub))

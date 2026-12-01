@@ -8,7 +8,7 @@ from . import any_state, briefs, composed, handles, hub, outcomes, splitting, ti
 from . import ticketed
 from .ticketed import LABELS
 from . import actions
-from .actions import Outcome, Refused, Write, written
+from .actions import Outcome, Write, written
 from .kinds import Action as Verb
 from .ticket_states import TicketNeedsPr
 
@@ -24,7 +24,7 @@ def file_ticket(state: any_state.State, edge: actions.Hub) -> Outcome:
     Returns:
         ``Refused``, whose words are the brief of the state (``SPLIT`` for a piece).
     """
-    return Refused(do=Verb.FILE_TICKET, why=briefs.brief(state))
+    return outcomes.Refused(do=Verb.FILE_TICKET, why=briefs.brief(state))
 
 
 @file_ticket.register
@@ -99,6 +99,6 @@ def file_command(options: argparse.Namespace, call: hub.Runner, git: hub.Runner)
     state = splitting.new_ticket(
         form, options.repo, answers_for(call, form, options.repo)
     )
-    outcome = file_ticket(state, edge)
+    outcome = outcomes.settled(Verb.FILE_TICKET, lambda: file_ticket(state, edge))
     print(outcome)
-    return outcomes.exited(outcome, int(isinstance(outcome, actions.Refused)))
+    return int(isinstance(outcome, outcomes.Refused))

@@ -16,7 +16,7 @@ import pitboss.kinds as kinds
 from pitboss.kinds import Action as Verb, Tag
 
 from . import world
-from .doubles import Landing, Recording, Result, Spy, Table, Writing, checked
+from .doubles import Answering, Recording, Result, Spy, Table, Writing, checked
 
 Shape = TypeVar("Shape")
 
@@ -325,7 +325,7 @@ def calls_of(write: actions.Write) -> Sequence[Sequence[str]]:
     Returns:
         The calls.
     """
-    table = Landing(inner=Table())
+    table = Answering(inner=Table())
     hub.Github(_repo="o/r", _run=table).write(write)
     return table.written
 

@@ -3,7 +3,7 @@
 import re
 import unittest
 
-from pitboss import actions
+from pitboss import actions, outcomes
 from pitboss import states as s
 from pitboss import kinds
 from pitboss.kinds import Action as Verb, Tag
@@ -84,14 +84,14 @@ class TestComposed(unittest.TestCase):
         }
         for name, ask in blanks.items():
             out, wrote = pat.ran(Verb.REVIEW, UNREVIEWED, ask)
-            pat.same(out, actions.Refused(do=Verb.REVIEW, why=f"REVIEW needs {name}"))
+            pat.same(out, outcomes.Refused(do=Verb.REVIEW, why=f"REVIEW needs {name}"))
             pat.same(wrote, [])
 
     def test_a_plan_review_needs_them_too(self) -> None:
         """The review of a draft holds the same lines."""
         out, wrote = pat.ran(Verb.REVIEW_PLAN, DRAFT_UNREVIEWED, actions.Ask(text="x"))
         why = "REVIEW_PLAN needs overlap_check, quarantine_check, race_check"
-        pat.same(out, actions.Refused(do=Verb.REVIEW_PLAN, why=why))
+        pat.same(out, outcomes.Refused(do=Verb.REVIEW_PLAN, why=why))
         pat.same(wrote, [])
 
 

@@ -1,12 +1,11 @@
 """The edge: GitHub over ``gh api`` and git. The only I/O."""
 
 import dataclasses
-import functools
 import subprocess
 import urllib.parse
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 
-from . import learn, outcomes, probes, pulls, readback, seen, waiting, writes
+from . import learn, outcomes, pulls, seen, waiting, writes
 from .runner import Runner as Runner, get as get
 from . import handles
 from .kinds import Action as Verb
@@ -203,77 +202,30 @@ def send(run: Runner, repo: str, route: Route, w: writes.Write) -> str:
     return run([*base, *[x for f in filled for x in ("-f", f)]])
 
 
-def defined(w: writes.Write) -> tuple[Route, probes.Probe]:
-    """Find the call and the read-back of a write.
+def routed(w: writes.Write) -> Route:
+    """Find the call of a write.
 
     Args:
         w: the write.
 
     Returns:
-        The route and the probe.
-
-    Raises:
-        outcomes.Refusal: no route or no read-back is defined for the action.
+        The route; a write of an action with none is a bug, not a state.
     """
-    probe = probes.PROBES.get(w.do)
-    route = ROUTES.get(w.do)
-    if probe is None or route is None:
-        raise outcomes.Refusal(f"no read-back is defined for {w.do.name}")
-    return route, probe
+    return ROUTES[w.do]
 
 
-def shown(
-    read: Callable[[writes.Write], int], w: writes.Write, answer: str, before: int
-) -> int:
-    """Read back a write that returned, numbering a new item by GitHub's answer.
+def written(run: Runner, repo: str, w: writes.Write) -> None:
+    """Make one write: the one way the package changes GitHub.
 
-    Args:
-        read: the read-back of the write.
-        w: the write.
-        answer: what GitHub answered to it.
-        before: what the read-back showed before the write.
-
-    Returns:
-        The item it made, 0 for a write that makes none.
-
-    Raises:
-        outcomes.Unlanded: GitHub does not show the write.
-    """
-    created = 0 if w.number else readback.number(answer, "number")
-    made = dataclasses.replace(w, number=w.number or created)
-    if read(made) <= before:
-        raise outcomes.Unlanded(f"{w.do.name} returned and GitHub does not show it")
-    return created
-
-
-def landed(run: Runner, repo: str, w: writes.Write) -> int:
-    """Make one write and read GitHub back: the one way the package changes GitHub.
-
-    The command's exit is never the proof. A command that raised, with the write shown,
-    is not made again; a command that returned, with the write not shown, is lost.
+    Only its success or failure is its result: the answer is not read and nothing is
+    read after it.
 
     Args:
         run: runs ``gh``.
         repo: ``owner/name``.
         w: the write.
-
-    Returns:
-        The item it made, read from GitHub's answer to the write; 0 for a write that
-        makes none.
-
-    Raises:
-        outcomes.Failure: the command failed and GitHub does not show the write; a
-            command that returned and is not shown is ``outcomes.Unlanded``.
     """
-    route, probe = defined(w)
-    before = probe(run, repo, w)
-    try:
-        answer = send(run, repo, route, w)
-    except outcomes.Failure:
-        if probe(run, repo, w) > before:
-            return 0
-        raise
-    return shown(functools.partial(probe, run, repo), w, answer, before)
+    send(run, repo, routed(w), w)
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
@@ -283,16 +235,13 @@ class Github:
     _repo: str
     _run: Runner = call_gh
 
-    def write(self, w: writes.Write) -> int:
-        """Write one action, read back.
+    def write(self, w: writes.Write) -> None:
+        """Write one action.
 
         Args:
             w: the write.
-
-        Returns:
-            The PR or ticket it made or changed.
         """
-        return landed(self._run, self._repo, w)
+        written(self._run, self._repo, w)
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
@@ -312,17 +261,13 @@ class Dry:
         """
         return self._held
 
-    def write(self, w: writes.Write) -> int:
+    def write(self, w: writes.Write) -> None:
         """Keep the write and make none.
 
         Args:
             w: the write.
-
-        Returns:
-            0: nothing was made.
         """
         self._held.append(w)
-        return 0
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
@@ -353,47 +298,11 @@ class Git:
         if base != w.head:
             raise outcomes.Refusal(f"the PR's head {w.head!r} is not in this checkout")
 
-    def write(self, w: writes.Write) -> int:
-        """Push the head to the branch, and read the remote.
-
-        A push that raised while the remote shows the head is done; a push that
-        returned while the remote does not show it is lost.
+    def write(self, w: writes.Write) -> None:
+        """Push the head to the branch.
 
         Args:
             w: the write.
-
-        Returns:
-            0: a push makes no PR or ticket.
-
-        Raises:
-            outcomes.Failure: the push failed and the remote does not show the head.
-            outcomes.Unlanded: the push returned and the remote does not show it.
         """
         self.checked_out(w)
-        pushed = self._run(["rev-parse", "HEAD"]).strip()
-        shown = (w.branch, pushed)
-        try:
-            self._run(["push", "origin", f"HEAD:{w.branch}"])
-        except outcomes.Failure:
-            if not self.remote_is(*shown):
-                raise
-            return 0
-        if not self.remote_is(*shown):
-            raise outcomes.Unlanded(f"the remote's {w.branch!r} is not at {pushed}")
-        return 0
-
-    def remote_is(self, branch: str, sha: str) -> bool:
-        """Read the remote and say whether it shows the branch at the commit.
-
-        Args:
-            branch: the branch.
-            sha: the commit.
-
-        Returns:
-            Whether it does; a remote that cannot be read shows nothing.
-        """
-        try:
-            listing = self._run(["ls-remote", "origin", f"refs/heads/{branch}"])
-        except outcomes.Failure:
-            return False
-        return readback.remote_sha(listing) == sha
+        self._run(["push", "origin", f"HEAD:{w.branch}"])

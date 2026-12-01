@@ -4,7 +4,7 @@ import argparse
 import dataclasses
 from collections.abc import Callable
 
-from . import actions, briefs, hub, machine, runners, seen
+from . import actions, briefs, hub, machine, outcomes, runners, seen
 from . import any_state
 from . import pressure_states as ps
 from .kinds import Action as Verb
@@ -67,7 +67,7 @@ def refusing(pressed: ps.Pressure) -> Step:
         Returns:
             ``Refused``, whose words are the brief of the state of the runners.
         """
-        return actions.Refused(do=do, why=briefs.brief_pressure(pressed))
+        return outcomes.Refused(do=do, why=briefs.brief_pressure(pressed))
 
     return held
 

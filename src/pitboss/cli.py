@@ -2,7 +2,7 @@
 
 import argparse
 import pathlib
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 
 from . import (
     actions,
@@ -20,6 +20,7 @@ from . import (
     pressing,
     pressure,
     repos,
+    taking,
     tickets,
 )
 from . import states as s
@@ -218,6 +219,23 @@ def owner_command(
     return int(isinstance(found, kinds.Unparseable) or found.unparseable > 0)
 
 
+def blocked(
+    do: kinds.Action, ask: actions.Ask, act: Callable[[], outcomes.Outcome]
+) -> outcomes.Outcome:
+    """Run a block action unless the caller gave what it does not take or lacks.
+
+    Args:
+        do: the action.
+        ask: what the caller gives.
+        act: the action, run with no arguments.
+
+    Returns:
+        ``Refused`` with the reason, else what the action gave.
+    """
+    why = taking.refusal(do, ask)
+    return outcomes.Refused(do=do, why=why) if why else outcomes.settled(do, act)
+
+
 def block_command(
     options: argparse.Namespace, call: hub.Runner, git: hub.Runner
 ) -> int:
@@ -232,9 +250,13 @@ def block_command(
         The exit status.
     """
     github = github_of(options, call)
-    outcome = actions.block(options.number, asked(options), github)
+    outcome = blocked(
+        kinds.Action.BLOCK,
+        asked(options),
+        lambda: actions.block(options.number, asked(options), github),
+    )
     print(outcome)
-    return outcomes.exited(outcome, 0)
+    return 0
 
 
 def block_ticket_command(
@@ -258,9 +280,13 @@ def block_ticket_command(
         print(census.line(options.repo, unparseable(bad, options.number)))
         return 1
     github = github_of(options, call)
-    outcome = actions.block_ticket(options.number, body, asked(options), github)
+    outcome = blocked(
+        kinds.Action.BLOCK_TICKET,
+        asked(options),
+        lambda: actions.block_ticket(options.number, body, asked(options), github),
+    )
     print(outcome)
-    return outcomes.exited(outcome, 0)
+    return 0
 
 
 def expand_command(
@@ -302,9 +328,7 @@ def act_command(options: argparse.Namespace, call: hub.Runner, git: hub.Runner) 
     how = pressing.stepping(step, pressed.state, dispatch.run)
     outcome = how(step, state, asked(options), edge)
     print(outcome)
-    return outcomes.exited(
-        outcome, int(isinstance(outcome, actions.Refused | outcomes.Failed))
-    )
+    return int(isinstance(outcome, outcomes.Refused | outcomes.Failed))
 
 
 def asked(options: argparse.Namespace) -> actions.Ask:

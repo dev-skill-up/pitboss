@@ -5,7 +5,7 @@ What it would branch on is already in the state the parser gave.
 
 from collections.abc import Sequence
 
-from . import briefs, composed, taking
+from . import briefs, composed
 from . import states as s
 from . import any_state
 from . import ticket_states
@@ -15,7 +15,6 @@ from .writes import Write as Write
 from .writes import written as written
 from .outcomes import Done as Done
 from .outcomes import Outcome as Outcome
-from .outcomes import Refused as Refused
 from .outcomes import Reported as Reported
 from .kinds import Action as Verb
 
@@ -95,7 +94,7 @@ def push(
         hub: the edge that pushes.
 
     Returns:
-        ``Done``, or ``Refused`` when the edge cannot show the push is the PR's.
+        ``Done``.
     """
     return written(
         hub,
@@ -109,7 +108,7 @@ def push(
 
 
 def writes(hub: Hub, do: Verb, number: int, texts: Sequence[str]) -> Outcome:
-    """Write each comment, and stop at the first the edge refuses or fails.
+    """Write each comment; the first that is refused or fails raises and stops it.
 
     Args:
         hub: the edge that writes.
@@ -118,11 +117,10 @@ def writes(hub: Hub, do: Verb, number: int, texts: Sequence[str]) -> Outcome:
         texts: the comments, in order.
 
     Returns:
-        ``Done`` when every comment was written, else the first ``Refused`` or
-        ``Failed``.
+        ``Done``.
     """
-    outcomes = [written(hub, Write(do=do, number=number, text=t)) for t in texts]
-    return next((o for o in outcomes if not isinstance(o, Done)), Done(do=do))
+    [written(hub, Write(do=do, number=number, text=t)) for t in texts]
+    return Done(do=do)
 
 
 def review_as(do: Verb, state: composed.Reviewable, ask: Ask, hub: Hub) -> Outcome:
@@ -188,20 +186,12 @@ def rerun(state: s.Outdated, ask: Ask, hub: Hub) -> Outcome:
     Returns:
         ``Done``.
     """
-    text = composed.rerun_text(state)
-    writes_: list[Write] = [
-        *(
-            [Write(do=Verb.RERUN, number=state.pr.number, text=text)]
-            if state.checks
-            else []
-        ),
-        *[
-            Write(do=Verb.RERUN_JOB, number=state.pr.number, job=j.id)
-            for j in state.jobs
-        ],
+    writes(hub, Verb.RERUN, state.pr.number, composed.rerun_texts(state))
+    [
+        written(hub, Write(do=Verb.RERUN_JOB, number=state.pr.number, job=j.id))
+        for j in state.jobs
     ]
-    outcomes = [written(hub, w) for w in writes_]
-    return next((o for o in outcomes if not isinstance(o, Done)), outcomes[-1])
+    return Done(do=Verb.RERUN)
 
 
 def block(number: int, ask: Ask, hub: Hub) -> Outcome:
@@ -215,9 +205,6 @@ def block(number: int, ask: Ask, hub: Hub) -> Outcome:
     Returns:
         ``Done``.
     """
-    why = taking.refusal(Verb.BLOCK, ask)
-    if why:
-        return Refused(do=Verb.BLOCK, why=why)
     text = composed.blocked_text(ask.on)
     return written(hub, Write(do=Verb.BLOCK, number=number, text=text))
 
@@ -234,9 +221,6 @@ def block_ticket(number: int, body: str, ask: Ask, hub: Hub) -> Outcome:
     Returns:
         ``Done``.
     """
-    why = taking.refusal(Verb.BLOCK_TICKET, ask)
-    if why:
-        return Refused(do=Verb.BLOCK_TICKET, why=why)
     new = composed.blocked_body(body, ask.on)
     return written(hub, Write(do=Verb.BLOCK_TICKET, number=number, body=new))
 

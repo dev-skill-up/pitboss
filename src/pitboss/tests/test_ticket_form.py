@@ -9,7 +9,7 @@ from pitboss import ticketed
 from pitboss.kinds import Action as Verb
 
 from . import world
-from .doubles import Landing, Spy, Table
+from .doubles import Answering, Spy, Table
 from .patterns import typed, read_filed, same
 
 CLAIMS = [
@@ -46,7 +46,7 @@ class TestRoundTrip(unittest.TestCase):
 
     def test_the_command_line_files_the_same_form(self) -> None:
         """The arguments of ``file-ticket`` reach GitHub and come back."""
-        gh = Landing(inner=Table())
+        gh = Answering(inner=Table())
 
         argv = ["file-ticket", "o/r", "--title", "T", "--priority", "p0", "--body", "B"]
         argv += ["--done-when", "it holds", "pytest -q"]
