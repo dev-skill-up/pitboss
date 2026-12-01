@@ -48,15 +48,4 @@ class Backlog:
     tag: ClassVar[Tag] = Tag.PRESSURE_BACKLOG
 
 
-@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
-class Told:
-    """The caller says the runners are under pressure (``--pressure``, deprecated).
-
-    Attributes:
-        tag: its tag.
-    """
-
-    tag: ClassVar[Tag] = Tag.PRESSURE_TOLD
-
-
-Pressure = Clear | Queue | Backlog | Told | Unparseable
+Pressure = Clear | Queue | Backlog | Unparseable

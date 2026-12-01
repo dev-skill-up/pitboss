@@ -370,8 +370,6 @@ def brief_pressure(state: pressure_states.Pressure) -> str:
         case pressure_states.Backlog(runs=runs, running=running, oldest_age=age):
             said = f"Backlog({runs}, {running}, {aged(age)})"
             return f"runner pressure: {said}: push, PR, merge and re-run are held"
-        case pressure_states.Told():
-            return "runner pressure: Told (--pressure, deprecated): writes are held"
         case pressure_states.Clear():
             return "runner pressure: Clear"
         case _:

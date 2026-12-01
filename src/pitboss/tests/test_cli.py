@@ -81,11 +81,6 @@ class TestCli(unittest.TestCase):
         same(out.strip().count("\n"), 0)
         has(out, "ticket #8")
 
-    def test_next_under_pressure(self) -> None:
-        """Next under pressure."""
-        _, out = run("next", "o/r", "3", "--pressure")
-        has(out, "held by runner pressure")
-
     def test_next_with_an_unparseable_list(self) -> None:
         """Next with an unparseable list."""
 

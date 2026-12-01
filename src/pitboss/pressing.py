@@ -10,7 +10,6 @@ from . import pressure_states as ps
 from .kinds import Action as Verb
 
 Step = Callable[[Verb, any_state.State, actions.Ask, actions.Hub], actions.Outcome]
-READ = {True: runners.told, False: runners.read}
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
@@ -29,8 +28,6 @@ class Pressing:
 def read(options: argparse.Namespace, call: hub.Runner) -> Pressing:
     """Read the state of the runners of the repository, and the gates it makes.
 
-    ``--pressure`` (deprecated, removal: #577) says it with no read.
-
     Args:
         options: the command line.
         call: runs ``gh``.
@@ -38,7 +35,7 @@ def read(options: argparse.Namespace, call: hub.Runner) -> Pressing:
     Returns:
         The state and the gates.
     """
-    state = READ[options.pressure](call, options.repo, options.now())
+    state = runners.read(call, options.repo, options.now())
     gates = seen.Gates(hold=options.hold, pressure=machine.presses(state))
     return Pressing(state=state, gates=gates)
 
