@@ -63,6 +63,7 @@ RULES: Mapping[Tag, Rule] = {
     Tag.RULING_STEPS: then_do(Verb.STEPS_DONE, *WORKED),
     Tag.RULING_OWNER: then_do(Verb.REPORT, Tag.RULING_OWNER),
     Tag.NO_SECTIONS: then_do(Verb.PUSH, Tag.NO_SECTIONS, *WORKED),
+    Tag.RELOCK: then_do(Verb.REPORT, Tag.RELOCK),
     Tag.CONFLICT: then_do(Verb.UPDATE_BRANCH, *WORKED),
     Tag.BEHIND: then_do(Verb.UPDATE_BRANCH, *WORKED),
     Tag.CROSS_REPO: then_do(Verb.REPORT, Tag.CROSS_REPO, *WORKED),

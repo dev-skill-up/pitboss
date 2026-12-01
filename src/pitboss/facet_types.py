@@ -81,10 +81,12 @@ class Sections(enum.Enum):
     Attributes:
         COMPLETE: it has Plan and Execution.
         MISSING: one is missing.
+        RELOCK: it is the daily relock's, which has neither and is asked for none.
     """
 
     COMPLETE = enum.auto()
     MISSING = enum.auto()
+    RELOCK = enum.auto()
 
 
 class Tree(enum.Enum):

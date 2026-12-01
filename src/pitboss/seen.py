@@ -1,18 +1,18 @@
 """What the parser reads of a PR before it names the state."""
 
 import dataclasses
-import re
 from collections.abc import Sequence, Set
 
 from . import states as s
 from . import handles
 from . import kinds
 from .handles import Input, Note, Reds
+from .bodies import Sectioned, sections_of
 from .digests import plan_digests, text_digest
 from .bad import Fields
 from . import causes
 from .fields import PULL_TEXT, one_of, text_of, text_or_empty, truth, whole
-from .reading import items, joined, object_of, one
+from .reading import items, joined, one
 from .blocking import still_open
 from .lights import (
     Light,
@@ -23,7 +23,7 @@ from .lights import (
     red_runs,
     refused_by,
 )
-from .pulls import author_of, queued_by, ready_of, refs
+from .pulls import author_of, branch_of, head_side, queued_by, ready_of, refs
 from .thread import Event, ReviewNote, thread
 
 MERGEABLE = {
@@ -36,7 +36,6 @@ MERGEABLE = {
     "draft",
     "unknown",
 }
-EXECUTION_SECTION = re.compile(r"^## Execution\b", re.M)
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
@@ -120,7 +119,7 @@ class Flags:
         pressed: whether the runner pressure withholds its writes but the undraft.
         e2e: whether it changes e2e files, has no e2e label and no e2e run of the
             head succeeded.
-        sections: the names of the sections the body has.
+        sections: the sections the body has, and whether it is the relock's.
         digests: the Plan digests a review may record.
         behind: whether its rules require it to be up to date with a base it is
             behind.
@@ -133,7 +132,7 @@ class Flags:
     held: str
     pressed: bool
     e2e: bool
-    sections: Set[str]
+    sections: Sectioned
     digests: Sequence[str]
     behind: bool
     gate: str
@@ -182,27 +181,13 @@ def handle_of(pull: Fields, body: str, repo: str) -> handles.Handle:
     Returns:
         Its handle.
     """
-    head = object_of(kinds.Source.PULL, "head", pull.get("head"))
+    head = head_side(pull)
     return handles.Handle(
         number=whole(kinds.Source.PULL, pull, "number"),
         head=PULL_TEXT(head, "sha"),
-        branch=PULL_TEXT(head, "ref"),
+        branch=branch_of(pull),
         fixes=refs(body, repo),
     )
-
-
-def sections_of(body: str, digests: Sequence[str]) -> Set[str]:
-    """Say which sections a body has.
-
-    Args:
-        body: the PR body.
-        digests: the digests of its Plan section, none without one.
-
-    Returns:
-        The names of the sections it has.
-    """
-    found = {"Plan": bool(digests), "Execution": bool(EXECUTION_SECTION.search(body))}
-    return {n for n, ok in found.items() if ok}
 
 
 def labels_of(pull: Fields) -> Set[str]:
@@ -317,7 +302,7 @@ def flags_of(texts: Texts, pull: Fields, body: str, gates: Gates) -> Flags:
         held=holder(labels, gates),
         pressed=gates.pressure,
         e2e=needs_e2e(files, labels, texts.checks),
-        sections=sections_of(body, digests),
+        sections=sections_of(body, digests, branch_of(pull)),
         digests=digests,
         behind=behind,
         gate=gates_of(texts.statuses),
