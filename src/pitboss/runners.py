@@ -201,17 +201,3 @@ def read(run: Runner, repo: str, now: datetime.datetime) -> ps.Pressure:
         return unparseable(bad, 0)
     jobs = [get(run, f"{base}/{i}/jobs?{PAGE}") for i in ids]
     return named(Texts(queued=queued, running=running, jobs=jobs), now)
-
-
-def told(run: Runner, repo: str, now: datetime.datetime) -> ps.Pressure:
-    """Take the caller's word that the runners are under pressure.
-
-    Args:
-        run: unused.
-        repo: unused.
-        now: unused.
-
-    Returns:
-        ``Told``.
-    """
-    return ps.Told()

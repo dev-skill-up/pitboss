@@ -1,8 +1,6 @@
 """Runner pressure is a state read from the runs of the repository, and a rule."""
 
-import contextlib
 import datetime
-import io
 import json
 import unittest
 from collections.abc import Mapping, Sequence
@@ -33,13 +31,8 @@ WORDS = ("no worker", "start no", "hold a worker", "do not start")
 NOW = datetime.datetime(2026, 11, 30, 23, 14, tzinfo=datetime.timezone.utc)
 OLDEST = "2026-11-30T20:43:00Z"
 HOURS = datetime.timedelta(hours=2, minutes=31)
-COMMANDS: Mapping[str, Sequence[str]] = {
-    "next": ["next", "o/r", "--pressure"],
-    "next with a hold": ["next", "o/r", "--pressure", "--hold"],
-    "act-ticket": ["act-ticket", "o/r", "8", "--pressure"],
-}
 EMPTY = ps.Backlog(runs=1, running=0, oldest_age=datetime.timedelta(0))
-THE_STATES: Sequence[ps.Pressure] = [ps.Clear(), ps.Queue(jobs=1), EMPTY, ps.Told()]
+THE_STATES: Sequence[ps.Pressure] = [ps.Clear(), ps.Queue(jobs=1), EMPTY]
 BAD = Unparseable(number=0, source=Source.RUNNERS, field="x", value="")
 
 
@@ -215,10 +208,10 @@ class TestRule(unittest.TestCase):
             [t for t in Tag if t.name.startswith("PRESSURE")],
         )
 
-    def test_a_queue_a_backlog_and_a_told_hold_and_clear_does_not(self) -> None:
+    def test_a_queue_and_a_backlog_hold_and_clear_does_not(self) -> None:
         """The rule is the table, read by the tag."""
         held = [machine.presses(x) for x in [*THE_STATES, BAD]]
-        same(held, [False, True, True, True, False])
+        same(held, [False, True, True, False])
 
     def test_what_is_held(self) -> None:
         """The push, the PR, the merge and the re-run are held."""
@@ -322,39 +315,3 @@ class TestQueue(unittest.TestCase):
         code, _, git, _ = acted({})
         same(code, 0)
         same(any("push" in c for c in git.calls), True)
-
-
-class TestFlag(unittest.TestCase):
-    """``--pressure`` is deprecated and still works: it is the state ``Told``."""
-
-    def test_the_flag_is_the_state_told_and_reads_no_runs(self) -> None:
-        """The runs are not asked, and the line says it is the caller's word."""
-        call = fake()
-        _, out = run(cli.main, "next", "o/r", "--pressure", call=call)
-        assert_that(first_line(out), contains_string("Told"))
-        same(runs_asked(call), [])
-
-    def test_the_commands_start_a_worker_and_hold_the_rest(self) -> None:
-        """A free slot gets a ticket, a merge gets the hold, and no PR is made."""
-        for name, argv in COMMANDS.items():
-            with self.subTest(name):
-                table = fake()
-                code, out = run(cli.main, *argv, call=table)
-                same(code, 0)
-                assert_that(out, contains_string("start a worker on U"))
-                same([c for c in table.calls if "POST" in c or "PUT" in c], [])
-                for words in WORDS:
-                    same(words in out.lower(), False)
-
-    def test_the_merge_is_held_and_the_ticket_is_not(self) -> None:
-        """The PR of the merge is held; the next ticket is still named."""
-        _, out = run(cli.main, "next", "o/r", "--pressure", call=fake())
-        assert_that(out, contains_string("PR #3: merge is held by runner pressure"))
-
-    def test_the_flag_is_marked_deprecated(self) -> None:
-        """The usage says so and names the ticket that removes it."""
-        out = io.StringIO()
-        with contextlib.redirect_stdout(out), self.assertRaises(SystemExit):
-            cli.main(["next", "--help"])
-        said = " ".join(out.getvalue().split())
-        assert_that(said, contains_string("deprecated (removal: #577)"))

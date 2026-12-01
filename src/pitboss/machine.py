@@ -101,7 +101,6 @@ RULES: Mapping[Tag, Rule] = {
     Tag.PRESSURE_CLEAR: then_do(Verb.REPORT, Tag.PRESSURE_CLEAR),
     Tag.PRESSURE_QUEUE: then_do(Verb.REPORT, Tag.PRESSURE_QUEUE),
     Tag.PRESSURE_BACKLOG: then_do(Verb.REPORT, Tag.PRESSURE_BACKLOG),
-    Tag.PRESSURE_TOLD: then_do(Verb.REPORT, Tag.PRESSURE_TOLD),
     Tag.UNPARSEABLE: then_do(Verb.REPORT, Tag.UNPARSEABLE),
 }
 
@@ -111,7 +110,6 @@ PRESSING: Mapping[Tag, bool] = {
     Tag.PRESSURE_CLEAR: False,
     Tag.PRESSURE_QUEUE: True,
     Tag.PRESSURE_BACKLOG: True,
-    Tag.PRESSURE_TOLD: True,
     Tag.UNPARSEABLE: False,
 }
 PRESSURE_HOLDS = frozenset(

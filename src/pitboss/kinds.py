@@ -184,7 +184,6 @@ class Tag(enum.Enum):
         PRESSURE_CLEAR: no run waits for a runner that matters.
         PRESSURE_QUEUE: jobs of merge queue runs wait for a runner.
         PRESSURE_BACKLOG: runs of other events wait and none is running.
-        PRESSURE_TOLD: the caller says the runners are under pressure (deprecated).
         UNPARSEABLE: an input the parser could not classify.
     """
 
@@ -229,7 +228,6 @@ class Tag(enum.Enum):
     PRESSURE_CLEAR = enum.auto()
     PRESSURE_QUEUE = enum.auto()
     PRESSURE_BACKLOG = enum.auto()
-    PRESSURE_TOLD = enum.auto()
     UNPARSEABLE = enum.auto()
 
 
