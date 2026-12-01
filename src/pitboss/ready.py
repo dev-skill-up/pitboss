@@ -7,13 +7,23 @@ exits 0 only when the state may merge (``machine.MERGE_READY``).
 
 ``recheck-ready`` runs that check again once the plan check is posted: GitHub runs
 a check again only on a push or by hand.
+
+``review-form`` (keyword: review-form, pitboss#588) prints the review comments a
+reviewer posts on the head of a PR read the same way, in the forms the parser reads
+(``composed.each_form``), so no document outside pitboss holds a copy of the form.
+It runs the review the machine names through an edge that prints instead of
+posting, and posts nothing.
 """
 
 import argparse
+import dataclasses
 import functools
+import sys
 from collections.abc import Callable, Mapping
+from typing import TextIO
 
-from . import any_state, census, hub, learn, machine, outcomes, pulls, rechecks, writes
+from . import any_state, asks, census, hub, learn, machine, outcomes, pulls, rechecks
+from . import writes
 from . import facet_types as fc
 from . import recheck_states as rs
 from .kinds import Action as Verb
@@ -21,6 +31,26 @@ from .kinds import Unparseable, described
 from .seen import Gates
 
 Read = Callable[[hub.Runner, str, int, Gates], any_state.State]
+Asked = Callable[[argparse.Namespace], asks.Ask]
+Run = Callable[[Verb, any_state.State, asks.Ask, writes.Hub], outcomes.Outcome]
+END = "---- end of comment ----"
+
+
+def without_ci(
+    read: Read, options: argparse.Namespace, call: hub.Runner, number: int
+) -> any_state.State:
+    """Read a PR as its CI reads it: its own checks and base not looked at.
+
+    Args:
+        read: reads a PR into its state (the parser).
+        options: the command line.
+        call: runs ``gh``.
+        number: the PR.
+
+    Returns:
+        Its state.
+    """
+    return read(call, options.repo, number, Gates(sight=fc.Sight.WITHOUT_CI))
 
 
 def check_ready_command(
@@ -38,7 +68,7 @@ def check_ready_command(
     Returns:
         0 when the state may merge, else 1.
     """
-    state = read(call, options.repo, options.pr, Gates(sight=fc.Sight.WITHOUT_CI))
+    state = without_ci(read, options, call, options.pr)
     print(census.line(options.repo, state))
     return int(not machine.merge_ready(state))
 
@@ -106,11 +136,85 @@ def recheck_ready_command(
     return int(isinstance(outcome, outcomes.Failed))
 
 
-def commands(read: Read) -> Mapping[str, Command]:
-    """Name the commands of this module, with the parser ``check-ready`` reads by.
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
+class Printing:
+    """An edge that prints each comment to the stream it holds instead of posting."""
+
+    _out: TextIO
+
+    def write(self, w: writes.Write) -> None:
+        """Print one comment, and the line that ends it.
+
+        Args:
+            w: the write.
+        """
+        print(w.text, END, sep="\n", file=self._out)
+
+
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
+class Reviewing:
+    """What ``review-form`` reads and runs by.
+
+    Attributes:
+        run: runs the action the machine names (``dispatch.run``).
+        read: reads a PR into its state (the parser).
+        asked: reads the grades and grounds from the command line.
+    """
+
+    run: Run
+    read: Read
+    asked: Asked
+
+
+def not_due(
+    do: Verb, state: any_state.State, ask: asks.Ask, edge: writes.Hub
+) -> outcomes.Outcome:
+    """Say that the machine names no review for the state.
+
+    Args:
+        do: the action the machine names.
+        state: unused.
+        ask: unused.
+        edge: unused.
+
+    Returns:
+        ``Refused``.
+    """
+    return outcomes.Refused(do=do, why="no review is due")
+
+
+def review_form_command(
+    by: Reviewing,
+    options: argparse.Namespace,
+    call: hub.Runner,
+    git: hub.Runner,
+) -> int:
+    """Print the review comments of a PR's head, with the grades and grounds given.
+
+    Args:
+        by: what it reads and runs by.
+        options: the command line.
+        call: runs ``gh``.
+        git: unused.
+
+    Returns:
+        1 when no review is due or what was given does not make one, else 0.
+    """
+    state = without_ci(by.read, options, call, options.number)
+    step = machine.next_rule(state).do
+    act = {Verb.REVIEW: by.run, Verb.REVIEW_PLAN: by.run}.get(step, not_due)
+    outcome = act(step, state, by.asked(options), Printing(_out=sys.stdout))
+    print(f"{census.line(options.repo, state)}: {outcome}", file=sys.stderr)
+    return int(isinstance(outcome, outcomes.Refused | outcomes.Failed))
+
+
+def commands(read: Read, asked: Asked, run: Run) -> Mapping[str, Command]:
+    """Name the commands of this module, with what they read and run by.
 
     Args:
         read: reads a PR into its state.
+        asked: reads the grades and grounds from the command line.
+        run: runs the action the machine names.
 
     Returns:
         Each command by its word.
@@ -118,4 +222,7 @@ def commands(read: Read) -> Mapping[str, Command]:
     return {
         "check-ready": functools.partial(check_ready_command, read),
         "recheck-ready": recheck_ready_command,
+        "review-form": functools.partial(
+            review_form_command, Reviewing(run=run, read=read, asked=asked)
+        ),
     }
