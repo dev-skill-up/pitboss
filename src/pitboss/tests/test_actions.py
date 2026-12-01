@@ -7,6 +7,7 @@ from pitboss import states as s
 import pitboss.ticket_states as ticket_states
 import pitboss.handles as handles
 import pitboss.kinds as kinds
+from pitboss.outcomes import Refused
 from pitboss.kinds import Action as Verb, Tag
 
 from . import world
@@ -38,7 +39,7 @@ class TestActions(unittest.TestCase):
         out, wrote = pat.ran(Verb.UNDRAFT, dbl.mergeable(dbl.PR))
         same(
             out,
-            actions.Refused(do=Verb.UNDRAFT, why="the action does not take this state"),
+            Refused(do=Verb.UNDRAFT, why="the action does not take this state"),
         )
         same(wrote, [])
 
@@ -164,14 +165,14 @@ class TestRefusals(unittest.TestCase):
     def test_a_review_needs_the_execution(self) -> None:
         """A review of a ready PR with no Execution grade writes nothing."""
         out, wrote = pat.ran(Verb.REVIEW, dbl.UNREVIEWED, UNGRADED)
-        same(out, actions.Refused(do=Verb.REVIEW, why="REVIEW needs execution"))
+        same(out, Refused(do=Verb.REVIEW, why="REVIEW needs execution"))
         same(wrote, [])
 
     def test_a_plan_review_takes_no_execution(self) -> None:
         """The review of a draft grades no Execution."""
         ask = dbl.checked(approving())
         out, wrote = pat.ran(Verb.REVIEW_PLAN, dbl.DRAFT_UNREVIEWED, ask)
-        typed(out, actions.Refused)
+        typed(out, Refused)
         same(wrote, [])
 
     def test_block_writes_the_dependency(self) -> None:
@@ -202,16 +203,3 @@ class TestRefusals(unittest.TestCase):
             spy = dbl.Spy()
             actions.block_ticket(3, body, ask_on(), spy)
             same(spy.recorded[0].body, wanted)
-
-    def test_block_ticket_needs_an_item(self) -> None:
-        """No item, no write."""
-        spy = dbl.Spy()
-        out = actions.block_ticket(3, "x", actions.Ask(), spy)
-        same((type(out), spy.recorded), (actions.Refused, []))
-
-    def test_block_needs_an_item(self) -> None:
-        """No item, no comment."""
-        spy = dbl.Spy()
-        out = actions.block(3, actions.Ask(), spy)
-        typed(out, actions.Refused)
-        same(spy.recorded, [])

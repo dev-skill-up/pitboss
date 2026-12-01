@@ -227,16 +227,17 @@ def steps_done_text(state: s.RulingSteps) -> str:
     )
 
 
-def rerun_text(state: s.Outdated) -> str:
+def rerun_texts(state: s.Outdated) -> Sequence[str]:
     """Compose the comment that runs the checks that listen for comments again.
 
     Args:
         state: the PR and its stale statuses.
 
     Returns:
-        The comment.
+        The comment, none when no status listens for one.
     """
-    return f"Run {', '.join(state.checks)} again at head {state.pr.head}."
+    text = f"Run {', '.join(state.checks)} again at head {state.pr.head}."
+    return [text] if state.checks else []
 
 
 def waits_of(on: Sequence[handles.Ref]) -> str:

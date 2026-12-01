@@ -13,7 +13,7 @@ from pitboss.kinds import Action as Verb, Tag
 from . import world
 from . import patterns as pat
 from .cliworld import one_issue, run
-from .doubles import Landing, Table
+from .doubles import Answering, Table
 from .doubles import PR
 from .patterns import has, next_is, same
 
@@ -114,7 +114,7 @@ class TestNoSecrets(unittest.TestCase):
             ("pulls/3", pull),
         ]
         answers = dict(rows)
-        call = Landing(inner=Table(answers=answers), lands=True)
+        call = Answering(inner=Table(answers=answers))
         code, out = run(cli.main, "next", "o/r", call=call)
         same(code, 0)
         has(out, "run check.yml as a person on branch")

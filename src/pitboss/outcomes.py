@@ -1,7 +1,7 @@
 """What an action gives back: written, reported, refused, or failed."""
 
 import dataclasses
-import sys
+from collections.abc import Callable
 
 from .kinds import Action as Verb
 
@@ -12,11 +12,9 @@ class Done:
 
     Attributes:
         do: the action.
-        number: the PR or ticket it made or changed, 0 when it names none.
     """
 
     do: Verb
-    number: int = 0
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
@@ -56,25 +54,6 @@ class Failed:
     do: Verb
     status: int
     message: str
-
-
-@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
-class NotLanded:
-    """The action wrote, and GitHub does not show it.
-
-    Attributes:
-        do: the action.
-        why: what was read back instead.
-        exit: the exit status of the command that reports it.
-    """
-
-    do: Verb
-    why: str
-    exit: int = 2
-
-
-class Unlanded(Exception):
-    """The edge wrote, read GitHub back, and the write is not there."""
 
 
 class Refusal(Exception):
@@ -120,21 +99,25 @@ class Failure(Exception):
         return str(self.args[1])
 
 
-Outcome = Done | Reported | Refused | Failed | NotLanded
+Outcome = Done | Reported | Refused | Failed
 
 
-def exited(outcome: Outcome, status: int) -> int:
-    """Say a write GitHub does not show, and give the status of the outcome.
+def settled(do: Verb, act: Callable[[], Outcome]) -> Outcome:
+    """Run an action, and say a refusal or a failure of its write as its outcome.
+
+    The one place a raised write becomes a result: the actions hold no conditional.
 
     Args:
-        outcome: what the action gave.
-        status: the status when GitHub shows the write.
+        do: the action.
+        act: the action, run with no arguments.
 
     Returns:
-        The exit status of a write that is not shown (``NOT LANDED`` is said on
-        standard error), else the status.
+        What it gave, ``Refused`` for a refusal of the edge, ``Failed`` for a program
+        that failed.
     """
-    if isinstance(outcome, NotLanded):
-        print(f"NOT LANDED: {outcome}", file=sys.stderr)
-        return outcome.exit
-    return status
+    try:
+        return act()
+    except Refusal as refusal:
+        return Refused(do=do, why=str(refusal))
+    except Failure as failure:
+        return Failed(do=do, status=failure.status, message=failure.message)

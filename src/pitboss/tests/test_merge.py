@@ -101,8 +101,21 @@ class TestFailed(unittest.TestCase):
 
     def test_first_failure_stops_comments(self) -> None:
         """Writing several comments stops at the first that fails."""
-        out = actions.writes(Refusing(), Verb.REVIEW, 3, ["a", "b"])
+        out = outcomes.settled(
+            Verb.REVIEW, lambda: actions.writes(Refusing(), Verb.REVIEW, 3, ["a", "b"])
+        )
         typed(out, outcomes.Failed)
+
+    def test_a_refusal_of_the_edge_is_refused(self) -> None:
+        """A refusal raised by the edge is the outcome ``Refused``."""
+
+        def refuse() -> outcomes.Outcome:
+            raise outcomes.Refusal("no")
+
+        same(
+            outcomes.settled(Verb.PUSH, refuse),
+            outcomes.Refused(do=Verb.PUSH, why="no"),
+        )
 
     def test_call_program_failure(self) -> None:
         """A program that exits non-zero raises a Failure with its stderr."""

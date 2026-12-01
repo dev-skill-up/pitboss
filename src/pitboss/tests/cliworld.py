@@ -8,7 +8,7 @@ from collections.abc import Callable, Mapping, Sequence
 from pitboss import hub
 
 from . import world
-from .doubles import Landing, Table, Writing
+from .doubles import Answering, Table, Writing
 
 HIGH_LABEL = [{"name": "p1"}]
 
@@ -41,7 +41,6 @@ ISSUES = json.dumps(
 def fake(
     thread: Sequence[str] = (world.PLAN_OK, world.review()),
     broken: bool = False,
-    lands: bool = True,
     runs: Mapping[str, str] | None = None,
 ) -> Writing:
     """A ``gh`` that answers from a table.
@@ -49,7 +48,6 @@ def fake(
     Args:
         thread: the comments of PR 3.
         broken: answer every call with text that is not JSON.
-        lands: whether GitHub shows a write once it is made.
         runs: the answers for the workflow runs of the repository, by path.
 
     Returns:
@@ -66,7 +64,7 @@ def fake(
         "issues/8": one_issue(8, "U"),
         "pulls/3": world.pull(),
     }
-    return Landing(inner=Table(answers=answers, broken=broken), lands=lands)
+    return Answering(inner=Table(answers=answers, broken=broken))
 
 
 Main = Callable[[list[str], hub.Runner, hub.Runner], int]

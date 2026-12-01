@@ -1,4 +1,4 @@
-"""A new ticket is read back by the number GitHub answered with (pitboss#570)."""
+"""file-ticket prints no number and reads nothing after the create (pitboss#579)."""
 
 import contextlib
 import io
@@ -8,21 +8,16 @@ from collections.abc import Sequence
 from pitboss import cli
 
 from .doubles import Table
-from .patterns import has, same
+from .patterns import same
 
 
-def filed_with_a_lagging_list() -> tuple[int, str, Sequence[Sequence[str]]]:
-    """File a ticket where the list of issues lags the create.
+def filed() -> tuple[int, str, Sequence[Sequence[str]]]:
+    """File a ticket where GitHub answers the create with a number.
 
     Returns:
         The exit status, what it printed and what was asked of ``gh``.
     """
-    gh = Table(
-        answers={
-            "labels[]=p1": '{"number": 570}',
-            "issues/570": '{"number": 570, "title": "New"}',
-        }
-    )
+    gh = Table(answers={"labels[]=p1": '{"number": 570}'})
     out = io.StringIO()
     argv = ["file-ticket", "o/r", "--title", "New", "--priority", "p1"]
     with contextlib.redirect_stdout(out):
@@ -30,17 +25,16 @@ def filed_with_a_lagging_list() -> tuple[int, str, Sequence[Sequence[str]]]:
     return code, out.getvalue(), gh.calls
 
 
-class TestFileTicketLag(unittest.TestCase):
-    """The list of issues does not show the new ticket yet; the issue itself does."""
+class TestFileTicket(unittest.TestCase):
+    """The answer of the create is not read."""
 
-    def test_file_ticket_lag_exits_0_and_prints_the_number(self) -> None:
-        """Exit 0, and the number is said."""
-        code, out, _ = filed_with_a_lagging_list()
+    def test_file_ticket_exits_0_and_prints_no_number(self) -> None:
+        """Exit 0, and the answer's number is not said."""
+        code, out, _ = filed()
         same(code, 0)
-        has(out, "number=570")
+        same("570" in out, False)
 
-    def test_file_ticket_lag_never_reads_the_list(self) -> None:
-        """The read-back is of the one issue, not of a list that lags."""
-        _, _, calls = filed_with_a_lagging_list()
-        same([c for c in calls if "labels=" in c[-1]], [])
-        same(calls[-1][-1], "repos/o/r/issues/570")
+    def test_file_ticket_reads_nothing_after_the_create(self) -> None:
+        """The create is the last call: no issue and no list is read."""
+        _, _, calls = filed()
+        same("labels[]=p1" in calls[-1], True)
