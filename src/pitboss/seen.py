@@ -3,6 +3,7 @@
 import dataclasses
 from collections.abc import Sequence, Set
 
+from . import facet_types as fc
 from . import states as s
 from . import handles
 from . import kinds
@@ -74,10 +75,12 @@ class Gates:
     Attributes:
         hold: whether a hold is on.
         pressure: whether the runners are under pressure.
+        sight: what of the PR the parser looks at (keyword: check-ready).
     """
 
     hold: bool = False
     pressure: bool = False
+    sight: fc.Sight = fc.Sight.WHOLE
 
 
 def holder(labels: Set[str], gates: Gates) -> str:

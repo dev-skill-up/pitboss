@@ -1,0 +1,135 @@
+"""``recheck-ready``: run a PR's check-ready job again, once its run is done."""
+
+import json
+import unittest
+from collections.abc import Sequence
+
+from hamcrest import assert_that, equal_to
+
+from pitboss import cli
+
+from . import world
+from .cliworld import run
+from .doubles import Answering, Table
+
+CheckRow = tuple[int, str, str, int]
+OWN_DONE: CheckRow = (5, "check-ready", "completed", 1)
+OTHER_DONE: CheckRow = (6, "check", "completed", 1)
+
+
+def check_runs(*each: CheckRow) -> str:
+    """The check runs of a head, each with its check suite.
+
+    Args:
+        *each: id, name, status, suite.
+
+    Returns:
+        The slurped answer.
+    """
+    ended = {"completed": "failure"}
+    rows = [
+        {"id": i, "name": n, "status": s, "conclusion": ended.get(s)}
+        | {"check_suite": {"id": suite}}
+        for i, n, s, suite in each
+    ]
+    return json.dumps([{"check_runs": rows}])
+
+
+def reran(wrote: Sequence[Sequence[str]]) -> Sequence[str]:
+    """Say which jobs were run again.
+
+    Args:
+        wrote: the writes.
+
+    Returns:
+        The path of each.
+    """
+    return [w[-1] for w in wrote]
+
+
+def said(out: str) -> str:
+    """Say the state and action the command printed.
+
+    Args:
+        out: what it printed.
+
+    Returns:
+        ``STATE -> ACTION``.
+    """
+    return out.split(":")[1].strip()
+
+
+def recheck(
+    checks: str, *argv: str, raises: bool = False
+) -> tuple[int, str, Sequence[Sequence[str]]]:
+    """Run ``recheck-ready`` on PR 3 with some check runs.
+
+    Args:
+        checks: the check runs of its head.
+        *argv: more arguments.
+        raises: whether a write fails.
+
+    Returns:
+        The exit status, what it printed and what it wrote.
+    """
+    table = {"check-runs": checks, "pulls/3": world.pull()}
+    call = Answering(inner=Table(answers=table), raises=raises)
+    code, out = run(cli.main, "recheck-ready", "o/r", "3", *argv, call=call)
+    return code, out, call.written
+
+
+class TestRecheckReady(unittest.TestCase):
+    """Recheck ready."""
+
+    def test_finished(self) -> None:
+        """The job of a finished run is run again, and nothing else."""
+        code, out, wrote = recheck(check_runs(OWN_DONE, OTHER_DONE))
+        assert_that(code, equal_to(0))
+        assert_that(
+            out.split(":")[1].strip(), equal_to("RECHECK_FINISHED -> RERUN_JOB")
+        )
+        assert_that(reran(wrote), equal_to(["repos/o/r/actions/jobs/5/rerun"]))
+
+    def test_run_not_done(self) -> None:
+        """While another job of its run is not done, nothing is run."""
+        busy = (6, "check", "in_progress", 1)
+        code, out, wrote = recheck(check_runs(OWN_DONE, busy))
+        assert_that((code, wrote), equal_to((0, [])))
+        assert_that(said(out), equal_to("RECHECK_RUNNING -> REPORT"))
+
+    def test_newer_run_queued(self) -> None:
+        """The newest run of the job decides: a queued one is not done."""
+        queued = (9, "check-ready", "queued", 2)
+        code, out, wrote = recheck(check_runs(OWN_DONE, OTHER_DONE, queued))
+        assert_that((code, wrote), equal_to((0, [])))
+        assert_that(said(out), equal_to("RECHECK_RUNNING -> REPORT"))
+
+    def test_other_runs_do_not_hold_it(self) -> None:
+        """A job not done in another run does not hold the job's own run."""
+        elsewhere = (7, "e2e", "in_progress", 3)
+        code, _, wrote = recheck(check_runs(OWN_DONE, elsewhere))
+        assert_that(reran(wrote), equal_to(["repos/o/r/actions/jobs/5/rerun"]))
+        assert_that(code, equal_to(0))
+
+    def test_missing(self) -> None:
+        """A head with no run of the job has nothing to run again."""
+        code, out, wrote = recheck(check_runs(OTHER_DONE))
+        assert_that((code, wrote), equal_to((0, [])))
+        assert_that(said(out), equal_to("RECHECK_MISSING -> REPORT"))
+
+    def test_job_named(self) -> None:
+        """``--job`` names the job."""
+        _, _, wrote = recheck(check_runs(OWN_DONE, OTHER_DONE), "--job", "check")
+        assert_that(reran(wrote), equal_to(["repos/o/r/actions/jobs/6/rerun"]))
+
+    def test_unparseable(self) -> None:
+        """A check run with no suite cannot be read."""
+        rows = json.dumps([{"check_runs": [{"id": 5, "name": "check-ready"}]}])
+        code, out, wrote = recheck(rows)
+        assert_that((code, wrote), equal_to((1, [])))
+        assert_that(out.startswith("o/r#3: "), equal_to(True))
+
+    def test_failed_rerun(self) -> None:
+        """A rerun GitHub refuses fails the command."""
+        code, _, _ = recheck(check_runs(OWN_DONE, OTHER_DONE), raises=True)
+        assert_that(code, equal_to(1))
