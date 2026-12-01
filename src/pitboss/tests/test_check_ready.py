@@ -1,14 +1,14 @@
 """``check-ready``: a PR's state with its CI not looked at, past the plan check or not.
 
-The PRs are real (quire#1157, quire#1147, xml-tree#77, as GitHub answered them on
-2026-12-01, ``real.py``); each case changes one thing of one of them, the way
-GitHub would answer it, and runs the command against those answers.
+The PRs are real (quire#1157, quire#1147, xml-tree#77 and pitboss#584, as GitHub
+answered them on 2026-12-01, ``real.py``); each case changes one thing of one of
+them, the way GitHub would answer it, and runs the command against those answers.
 """
 
 import dataclasses
 import json
 import unittest
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Mapping
 
 from hamcrest import assert_that, equal_to
 
@@ -18,12 +18,25 @@ from pitboss.kinds import Tag
 
 from . import world
 from .cliworld import fake, run
-from .doubles import Answering, Table
-from .real import PullAnswers, first_page, pull_field, read_answers
+from .readyworld import (
+    OWN_RED_RUNS,
+    RED_RUNS,
+    RUNNING_RUNS,
+    Case,
+    answers,
+    plan_check,
+)
+from .real import PullAnswers, pull_field, read_answers
 
 UNCHECKED_PULL = read_answers("bats-lang/quire", 1157)
 REVIEWED_PULL = read_answers("bats-lang/quire", 1147)
 RELOCK_PULL = read_answers("bats-lang/xml-tree", 77)
+# pitboss#584 at its head, as pitboss's own check-ready job (pitboss#587) reads it.
+PITBOSS_PULL = read_answers("dev-skill-up/pitboss", 584)
+HEAD: str = json.loads(PITBOSS_PULL.answers["pull"])[0]["head"]["sha"]
+PLAN = digests.plan_digests(str(pull_field(PITBOSS_PULL, "body")))[0]
+PLAN_OK = plan_check("ok", PLAN)
+APPROVED = world.review(head=HEAD, digest=PLAN)
 # The states of what is not a PR: tickets, branches, runners and reruns.
 NOT_PULLS = {
     Tag[name] for name in """TICKET_CLOSED UNPRIORITIZED TICKET_NEEDS_PR TICKET_HAS_PR
@@ -31,62 +44,7 @@ NOT_PULLS = {
     BRANCH_KEPT PRESSURE_CLEAR PRESSURE_QUEUE PRESSURE_BACKLOG RECHECK_FINISHED
     RECHECK_RUNNING RECHECK_MISSING""".split()
 }
-Runs = Sequence[tuple[str, str, str | None]]
-# Checks of quire's CI by name: the ones its base requires, and check-ready.
-GREEN_RUNS: Runs = (
-    ("check", "completed", "success"),
-    ("android / build-android", "completed", "success"),
-    ("android / smoke-test", "completed", "success"),
-    ("plan", "completed", "success"),
-)
-RED_RUNS: Runs = (
-    ("check", "completed", "failure"),
-    ("android / build-android", "completed", "failure"),
-    ("plan", "completed", "success"),
-)
-RUNNING_RUNS: Runs = (
-    ("check-ready", "in_progress", None),
-    ("check", "queued", None),
-    ("android / build-android", "in_progress", None),
-)
-OWN_RED_RUNS: Runs = (*GREEN_RUNS, ("check-ready", "completed", "failure"))
 QUEUE_BRANCH = "gh-readonly-queue/main/pr-{}-" + "c" * 40
-
-
-@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
-class Case:
-    """One real PR, with what is changed of it.
-
-    Attributes:
-        pr: the PR's answers.
-        pull: fields of the PR to replace.
-        comments: the texts of comments to add after its own.
-        association: the author association of the added comments.
-        own: whether its own comments are kept.
-        checks: its check runs: name, status, conclusion.
-        queue: whether its base's rules keep the merge queue.
-    """
-
-    pr: PullAnswers
-    pull: Mapping[str, object] = dataclasses.field(default_factory=dict)
-    comments: Sequence[str] = ()
-    association: str = "MEMBER"
-    own: bool = True
-    checks: Runs = GREEN_RUNS
-    queue: bool = True
-
-
-def plan_check(word: str, digest: str) -> str:
-    """A plan check in the form ``thread.py`` reads (``PLAN_CHECK``, ``PLAN_DIGEST``).
-
-    Args:
-        word: ``ok`` or ``refused``.
-        digest: the digest of the Plan it checked.
-
-    Returns:
-        The comment.
-    """
-    return f"Plan check\nPlan check: {word}\nPlan-digest: {digest}\n\ngrounds"
 
 
 def plan_of_1157() -> str:
@@ -96,35 +54,6 @@ def plan_of_1157() -> str:
         The digest.
     """
     return digests.plan_digests(str(pull_field(UNCHECKED_PULL, "body")))[0]
-
-
-def answers(case: Case) -> hub.Runner:
-    """A ``gh`` that answers as GitHub did for the PR, with the case's changes.
-
-    Args:
-        case: the PR and its changes.
-
-    Returns:
-        The runner.
-    """
-    pr = case.pr
-    n = pr.number
-    kept = list(first_page(pr, "comments")) if case.own else []
-    added = [{"author_association": case.association, "body": b} for b in case.comments]
-    rules = [
-        x for x in first_page(pr, "rules") if case.queue or x["type"] != "merge_queue"
-    ]
-    pull = json.loads(pr.answers["pull"])[0]
-    table = {
-        f"pulls/{n}/files": pr.answers["files"],
-        f"issues/{n}/comments": json.dumps([[*kept, *added]]),
-        "check-runs": world.checks(*case.checks),
-        "/status": pr.answers["status"],
-        "rules/branches": json.dumps([rules]),
-        **{f"issues/{k}": v for k, v in pr.tickets.items()},
-        f"pulls/{n}": json.dumps([{**pull, **case.pull}]),
-    }
-    return Answering(inner=Table(answers=table))
 
 
 def ready(case: Case, pr: str = "") -> tuple[int, str]:
@@ -389,3 +318,30 @@ class TestCheckReadyRule(unittest.TestCase):
         """A PR that cannot be read is not ready."""
         code, _ = run(cli.main, "check-ready", "o/r", "3", call=fake(broken=True))
         assert_that(code, equal_to(1))
+
+
+class TestPitbossCheckReady(unittest.TestCase):
+    """The answer of pitboss's job for each step of a pitboss PR."""
+
+    def test_no_plan_check(self) -> None:
+        """pitboss#584 as it is has no plan check: the job is red."""
+        assert_that(ready(Case(pr=PITBOSS_PULL)), equal_to((1, "PLAN_UNCHECKED")))
+
+    def test_plan_check_no_review(self) -> None:
+        """A passing plan check and no review: the job is red."""
+        case = Case(pr=PITBOSS_PULL, comments=(PLAN_OK,))
+        assert_that(ready(case), equal_to((1, "UNREVIEWED")))
+
+    def test_plan_check_and_approval(self) -> None:
+        """A passing plan check and an approving review of the head: green."""
+        case = Case(pr=PITBOSS_PULL, comments=(PLAN_OK, APPROVED))
+        assert_that(ready(case), equal_to((0, "CHECKS_PENDING")))
+
+    def test_its_own_run_red(self) -> None:
+        """The job's own earlier red run does not keep a ready PR red."""
+        own = (
+            ("check-ready", "completed", "failure"),
+            ("lint", "completed", "success"),
+        )
+        case = Case(pr=PITBOSS_PULL, comments=(PLAN_OK, APPROVED), checks=own)
+        assert_that(ready(case), equal_to((0, "CHECKS_PENDING")))

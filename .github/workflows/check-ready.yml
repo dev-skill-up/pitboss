@@ -1,0 +1,39 @@
+# check-ready (pitboss#587, the command of pitboss#585): red until the PR is
+# plan-checked, reviewed and approved, read from its comments by the pitboss of
+# this very commit, so pitboss can require the context `check-ready` and merge when
+# ready. The parser never reads this check's own run (sights.py).
+name: check-ready
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited, ready_for_review]
+  merge_group:
+
+permissions:
+  contents: read
+  pull-requests: read
+  issues: read
+  checks: read
+  statuses: read
+
+jobs:
+  check-ready:
+    name: check-ready
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v3.0.2
+
+      - name: Set up Python
+        uses: actions/setup-python@v4.0.0
+        with:
+          python-version: "3.14"
+
+      - name: Install pitboss from this commit
+        run: pip install .
+
+      - name: Check the PR is ready
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number || github.event.merge_group.head_ref }}
+        run: pitboss check-ready "$GITHUB_REPOSITORY" "$PR"
