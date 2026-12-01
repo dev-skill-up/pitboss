@@ -166,7 +166,7 @@ def lacking(c: rd.Dossier) -> s.PullState:
     Returns:
         ``NoSections`` with the sections it lacks.
     """
-    names = [n for n in ("Plan", "Execution") if n not in c.seen.flags.sections]
+    names = [n for n in ("Plan", "Execution") if n not in c.seen.flags.sections.names]
     return s.NoSections(pr=c.seen.pr, missing=names)
 
 
@@ -287,6 +287,7 @@ TREED: Final[Mapping[fc.Tree, Stage]] = {
 }
 SECTIONED: Final[Mapping[fc.Sections, Stage]] = {
     fc.Sections.MISSING: lacking,
+    fc.Sections.RELOCK: lambda c: s.Relock(pr=pr_of(c)),
     fc.Sections.COMPLETE: table(TREED, lambda f: f.standing.tree),
 }
 AFTER_STEPS: Final[Mapping[fc.PlanCheck, Stage]] = {

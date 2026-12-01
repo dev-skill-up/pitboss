@@ -238,6 +238,20 @@ def hold_of(r: Seen) -> ft.Hold:
     return held.get(r.flags.held, ft.Hold.PRESSURE if r.flags.pressed else ft.Hold.NONE)
 
 
+def sections_of(r: Seen) -> ft.Sections:
+    """Read whether a PR's body has its sections, or is the relock's.
+
+    Args:
+        r: what was read.
+
+    Returns:
+        The facet.
+    """
+    whole = {"Plan", "Execution"} <= r.flags.sections.names
+    sectioned = ft.Sections.COMPLETE if whole else ft.Sections.MISSING
+    return ft.Sections.RELOCK if r.flags.sections.relock else sectioned
+
+
 def standing_of(r: Seen) -> ft.Standing:
     """Read where a PR stands in its repository.
 
@@ -247,11 +261,10 @@ def standing_of(r: Seen) -> ft.Standing:
     Returns:
         The facets.
     """
-    whole = {"Plan", "Execution"} <= r.flags.sections
     return ft.Standing(
         waiting=waiting_of(r),
         ruling=ruling_of(r),
-        sections=ft.Sections.COMPLETE if whole else ft.Sections.MISSING,
+        sections=sections_of(r),
         tree=ft.Tree.CONFLICT if r.flags.conflict else ft.Tree.CLEAN,
         base=ft.Base.BEHIND if r.flags.behind else ft.Base.CURRENT,
         failure=failure_of(r),

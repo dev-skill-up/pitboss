@@ -7,7 +7,7 @@ from . import states as s
 from . import handles
 from . import kinds
 from .bad import Bad, Fields
-from .fields import text_of, text_or_empty
+from .fields import PULL_TEXT, text_of, text_or_empty
 from .reading import joined, object_of, one, refs_at
 
 
@@ -135,3 +135,27 @@ def refs_of(text: str, repo: str) -> Sequence[handles.Ref]:
         )
     except Bad:
         return []
+
+
+def head_side(pull: Fields) -> Fields:
+    """Read the head of a PR.
+
+    Args:
+        pull: the PR.
+
+    Returns:
+        Its head.
+    """
+    return object_of(kinds.Source.PULL, "head", pull.get("head"))
+
+
+def branch_of(pull: Fields) -> str:
+    """Read the branch of a PR.
+
+    Args:
+        pull: the PR.
+
+    Returns:
+        Its branch.
+    """
+    return PULL_TEXT(head_side(pull), "ref")

@@ -74,7 +74,9 @@ def brief_stale(state: s.PullState) -> str:
 
 
 def brief_crossed(state: s.PullState) -> str:
-    """Say what to do about a PR whose check fails on a file of another repository.
+    """Say what to do about a PR whose check fails on another repository's file.
+
+    The daily relock's PR is said here too: its review is not pitboss's.
 
     Args:
         state: the state.
@@ -89,6 +91,8 @@ def brief_crossed(state: s.PullState) -> str:
             )
             how = "fix it in the other repository, then run the check again"
             return f"PR #{pr.number}: {how}: {why}"
+        case s.Plain(tag=Tag.RELOCK, pr=pr):
+            return pr_line(pr, "a relock PR: its review is `bats pins-check`")
         case _:
             return brief_check(state)
 

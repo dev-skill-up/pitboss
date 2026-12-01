@@ -151,6 +151,7 @@ class Tag(enum.Enum):
         RULING_STEPS: a ruling whose steps the worker does.
         RULING_OWNER: a ruling that goes to the owner.
         NO_SECTIONS: the body lacks a section.
+        RELOCK: the daily relock's PR, whose review is ``bats pins-check``.
         CONFLICT: the PR conflicts with its base.
         BEHIND: the branch is behind its base.
         CROSS_REPO: a file of another repository fails a check.
@@ -195,6 +196,7 @@ class Tag(enum.Enum):
     RULING_STEPS = enum.auto()
     RULING_OWNER = enum.auto()
     NO_SECTIONS = enum.auto()
+    RELOCK = enum.auto()
     CONFLICT = enum.auto()
     BEHIND = enum.auto()
     CROSS_REPO = enum.auto()
