@@ -196,10 +196,9 @@ def named(texts: Texts, now: datetime.datetime) -> Reading:
         not runs.
     """
     try:
-        states = [
-            unstarted.run_state(r, texts.finished, texts.started, now)
-            for r in others_of(texts.queued)
-        ]
+        others = others_of(texts.queued)
+        asked = frozenset(unstarted.candidates(others, texts.finished, now))
+        states = [unstarted.run_state(r, asked, texts.started, now) for r in others]
         waiting = [x for x in states if isinstance(x, unstarted.Waiting)]
         c = counted(waiting, texts)
     except Bad as bad:

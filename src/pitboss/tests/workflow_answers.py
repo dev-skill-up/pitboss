@@ -38,13 +38,16 @@ def rows(*each: tuple[int, str, str]) -> str:
     return page("workflow_runs", [one_run(*x) for x in each])
 
 
-def one_run(number: int, event: str, made: str) -> Mapping[str, object]:
-    """One workflow run of head ``HEAD``, named ``check``, begun when it was made.
+def one_run(
+    number: int, event: str, made: str, head: str = HEAD
+) -> Mapping[str, object]:
+    """One workflow run named ``check``, begun when it was made.
 
     Args:
         number: its id.
         event: its event.
         made: the time it was created.
+        head: its head, ``HEAD`` unless given.
 
     Returns:
         The run.
@@ -53,7 +56,7 @@ def one_run(number: int, event: str, made: str) -> Mapping[str, object]:
         "id": number,
         "name": "check",
         "event": event,
-        "head_sha": HEAD,
+        "head_sha": head,
         "created_at": made,
         "run_started_at": made,
     }

@@ -2,7 +2,7 @@
 
 import datetime
 import unittest
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 
 import pitboss.pressure_states as ps
 from pitboss import machine, runners, unstarted
@@ -30,6 +30,42 @@ WAITING: Mapping[str, Mapping[str, str]] = {
 }
 
 
+WAITS: Mapping[bool, Sequence[str]] = {True: ("queued",), False: ()}
+
+
+def backlog(count: int) -> Mapping[str, str]:
+    """A backlog of runs of distinct heads, each head with a completed run.
+
+    Run 1 began first and has no job; every other run has a queued job.
+
+    Args:
+        count: how many runs are queued.
+
+    Returns:
+        The answers, by path.
+    """
+    start = datetime.datetime.fromisoformat("2026-11-30T18:00:00+00:00")
+    made = [(start + datetime.timedelta(minutes=n)).isoformat() for n in range(count)]
+    queued = [
+        answers.one_run(n + 1, "pull_request", made[n], head=f"h{n + 1}")
+        for n in range(count)
+    ]
+    table = {"status=queued": answers.page("workflow_runs", queued)}
+    for n in range(1, count + 1):
+        table[f"head_sha=h{n}&"] = answer_of_finished()
+        table[f"runs/{n}/jobs"] = answers.jobs(*WAITS[n > 1])
+    return table
+
+
+def answer_of_finished() -> str:
+    """The real completed runs of a head.
+
+    Returns:
+        The answer.
+    """
+    return answers.answer_of("finished")
+
+
 def read_at(table: Mapping[str, str], now: datetime.datetime) -> runners.Reading:
     """Read the runners of a repository whose runs are the answers.
 
@@ -41,6 +77,20 @@ def read_at(table: Mapping[str, str], now: datetime.datetime) -> runners.Reading
         What was read.
     """
     return runners.read(fake(runs=table), "o/r", now)
+
+
+def read_asking(table: Mapping[str, str]) -> tuple[runners.Reading, Sequence[str]]:
+    """Read the runners at ``NOW``, and say which runs were asked for.
+
+    Args:
+        table: the answers for the runs, by path.
+
+    Returns:
+        What was read, and the path of each call for runs.
+    """
+    call = fake(runs=table)
+    got = runners.read(call, "o/r", answers.NOW)
+    return got, [c[-1] for c in answers.runs_asked(call)]
 
 
 class TestNeverStarted(unittest.TestCase):
@@ -78,13 +128,24 @@ class TestNeverStarted(unittest.TestCase):
     ) -> None:
         """Past the bound, no job, a completed run of its head: never started."""
         got = read_at(ONE_OLD, answers.NOW)
-        same((got.pressure, [x.run for x in got.never_started]), (ps.Clear(), [5]))
+        same(got.pressure, ps.Clear())
+        same(got.never_started[0].run, 5)
 
     def test_the_jobs_are_read_only_for_a_run_whose_head_completed_one(self) -> None:
         """A head is asked once; with no completed run, the jobs are not read."""
-        call = fake(runs={**ONE_OLD, answers.FINISHED: "[]"})
-        runners.read(call, "o/r", answers.NOW)
-        same(
-            [c[-1] for c in answers.runs_asked(call)][2:],
-            [f"repos/o/r/actions/runs?{answers.FINISHED}&per_page=100"],
-        )
+        _, asked = read_asking({**ONE_OLD, answers.FINISHED: "[]"})
+        same(asked[2:], [f"repos/o/r/actions/runs?{answers.FINISHED}&per_page=100"])
+
+    def test_a_backlog_of_distinct_heads_asks_a_bounded_number_of_calls(
+        self,
+    ) -> None:
+        """97 runs of 97 heads that each completed a run: 12 calls, not 196.
+
+        The dead run began first, so it is found; the rest are the backlog.
+        """
+        got, asked = read_asking(backlog(97))
+        same(len(asked), 12)
+        same(len(got.never_started), 1)
+        same(got.never_started[0].run, 1)
+        age = datetime.timedelta(hours=5, minutes=13)
+        same(got.pressure, ps.Backlog(runs=96, running=0, oldest_age=age))

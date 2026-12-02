@@ -9,11 +9,27 @@ a run of the same head has completed (GitHub took that event's runs and finished
 one), was never started. No runner frees it, so it is no item of a backlog: it
 leaves by a new head or a cancel, and runner pressure holds neither. The bound is
 only a margin over the seconds GitHub takes to make a run's jobs.
+
+A run held by a concurrency group is not one: GitHub lists it as ``pending``, not
+``queued``, and only ``status=queued`` is read. The saved run is ``queued``, attempt
+1, with ``run_started_at`` 30 minutes after ``created_at``: the re-run asked at
+17:27Z, which GitHub answers 409 "Cannot cancel a workflow re-run that has not yet
+queued" (verified on 2026-12-02 against the API, issue pitboss#600).
+
+The cost is bounded (keyword: never-started cost): a head completes cheap workflows
+within a minute, so nearly every old queued run has a completed run of its head.
+Only the ``LOOKED_PER_READ`` runs whose attempt began first are looked at (a dead
+run only gets older, so it comes to the front), so a read asks at most that many
+heads and that many jobs answers, whatever the backlog.
+The others stay ``Waiting``. That can only overstate pressure, never hide it: if
+any run looked at waits, the backlog is real; it is wrong only when more than
+``LOOKED_PER_READ`` runs are dead and none waits, and each new head or cancel
+shrinks that set for the next read.
 """
 
 import dataclasses
 import datetime
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from typing import ClassVar
 
 from .bad import Fields
@@ -23,6 +39,7 @@ from .reading import joined
 
 SOURCE = Source.RUNNERS
 NEVER_STARTED_AFTER = datetime.timedelta(minutes=10)
+LOOKED_PER_READ = 5
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
@@ -85,8 +102,22 @@ def began(run: Fields, now: datetime.datetime) -> datetime.timedelta:
     return now - moment(SOURCE, run, "run_started_at")
 
 
+def looked(others: Sequence[Fields], now: datetime.datetime) -> Sequence[Fields]:
+    """Choose the queued runs past the bound that are looked at.
+
+    Args:
+        others: the queued runs that are not of a merge queue.
+        now: the time.
+
+    Returns:
+        At most ``LOOKED_PER_READ`` of them, the ones whose attempt began first.
+    """
+    old = [r for r in others if began(r, now) >= NEVER_STARTED_AFTER]
+    return sorted(old, key=lambda r: began(r, now), reverse=True)[:LOOKED_PER_READ]
+
+
 def old_heads(others: Sequence[Fields], now: datetime.datetime) -> Sequence[str]:
-    """Name the heads of the queued runs past the bound, each once.
+    """Name the heads of the runs looked at, each once.
 
     Args:
         others: the queued runs that are not of a merge queue.
@@ -95,29 +126,7 @@ def old_heads(others: Sequence[Fields], now: datetime.datetime) -> Sequence[str]
     Returns:
         Their heads.
     """
-    return list(
-        dict.fromkeys(
-            head_of(r) for r in others if began(r, now) >= NEVER_STARTED_AFTER
-        )
-    )
-
-
-def may_be_unstarted(
-    run: Fields, finished: Mapping[str, str], now: datetime.datetime
-) -> bool:
-    """Say whether a queued run may never have started: its jobs decide.
-
-    Args:
-        run: the run.
-        finished: the completed runs of each head of ``old_heads``.
-        now: the time.
-
-    Returns:
-        Whether it is past the bound and a run of its head has completed.
-    """
-    return began(run, now) >= NEVER_STARTED_AFTER and bool(
-        joined(SOURCE, finished[head_of(run)])
-    )
+    return list(dict.fromkeys(head_of(r) for r in looked(others, now)))
 
 
 def candidates(
@@ -131,16 +140,18 @@ def candidates(
         now: the time.
 
     Returns:
-        The id of each run that may never have started.
+        The id of each run looked at whose head has completed a run.
     """
     return [
-        whole(SOURCE, r, "id") for r in others if may_be_unstarted(r, finished, now)
+        whole(SOURCE, r, "id")
+        for r in looked(others, now)
+        if joined(SOURCE, finished[head_of(r)])
     ]
 
 
 def run_state(
     run: Fields,
-    finished: Mapping[str, str],
+    asked: Collection[int],
     started: Mapping[int, str],
     now: datetime.datetime,
 ) -> Run:
@@ -148,16 +159,15 @@ def run_state(
 
     Args:
         run: the run.
-        finished: the completed runs of each head of ``old_heads``.
-        started: the jobs of each run of ``candidates``, by id.
+        asked: the ids of ``candidates``.
+        started: the jobs of each of them, by id.
         now: the time.
 
     Returns:
         ``NeverStarted`` for a candidate with no job, else ``Waiting``.
     """
-    never = may_be_unstarted(run, finished, now) and not joined(
-        SOURCE, started[whole(SOURCE, run, "id")]
-    )
+    number = whole(SOURCE, run, "id")
+    never = number in asked and not joined(SOURCE, started[number])
     return STATED[never](run, now)
 
 
