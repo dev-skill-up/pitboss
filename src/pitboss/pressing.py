@@ -2,9 +2,9 @@
 
 import argparse
 import dataclasses
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 
-from . import actions, briefs, hub, machine, outcomes, runners, seen
+from . import actions, briefs, hub, machine, outcomes, runners, seen, unstarted
 from . import any_state
 from . import pressure_states as ps
 from .kinds import Action as Verb
@@ -19,10 +19,12 @@ class Pressing:
     Attributes:
         state: the state of the runners.
         gates: the caller's hold, and whether the state holds the writes.
+        never_started: the queued runs GitHub never started, which hold nothing.
     """
 
     state: ps.Pressure
     gates: seen.Gates
+    never_started: Sequence[unstarted.NeverStarted] = ()
 
 
 def read(options: argparse.Namespace, call: hub.Runner) -> Pressing:
@@ -35,9 +37,11 @@ def read(options: argparse.Namespace, call: hub.Runner) -> Pressing:
     Returns:
         The state and the gates.
     """
-    state = runners.read(call, options.repo, options.now())
-    gates = seen.Gates(hold=options.hold, pressure=machine.presses(state))
-    return Pressing(state=state, gates=gates)
+    reading = runners.read(call, options.repo, options.now())
+    gates = seen.Gates(hold=options.hold, pressure=machine.presses(reading.pressure))
+    return Pressing(
+        state=reading.pressure, gates=gates, never_started=reading.never_started
+    )
 
 
 def refusing(pressed: ps.Pressure) -> Step:

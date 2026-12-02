@@ -8,6 +8,7 @@ from . import pressure_states
 from . import machine
 from . import any_state
 from . import ticket_states
+from . import unstarted
 from . import kinds
 
 OWNER = (kinds.Tag.RULING_OWNER, kinds.Tag.UNPRIORITIZED)
@@ -128,7 +129,10 @@ def totals(found: Counted) -> Sequence[str]:
     ]
 
 
-def reported(state: any_state.State | pressure_states.Pressure, brief: str) -> str:
+def reported(
+    state: any_state.State | pressure_states.Pressure | unstarted.Run,
+    brief: str,
+) -> str:
     """Say a state's next action and its brief on one line.
 
     Args:
@@ -168,3 +172,32 @@ def pressure_line(state: pressure_states.Pressure) -> str:
         The action the machine takes and the brief, on one line.
     """
     return reported(state, briefs.brief_pressure(state))
+
+
+def never_started_lines(found: Sequence[unstarted.NeverStarted]) -> str:
+    """Say each queued run GitHub never started as the line that reports it.
+
+    Args:
+        found: the runs.
+
+    Returns:
+        One line for each, each ended, nothing when there is none.
+    """
+    return "".join(f"{reported(x, brief_never_started(x))}\n" for x in found)
+
+
+def brief_never_started(state: unstarted.NeverStarted) -> str:
+    """Say what to do about a queued run GitHub never started.
+
+    Args:
+        state: the run.
+
+    Returns:
+        The run, its head and how to end it; runner pressure holds neither way.
+    """
+    return (
+        f"run {state.run} ({state.name}) of {state.head[:7]} never started: no job "
+        f"{briefs.aged(state.age)} after its attempt began and a run of its head "
+        "finished; "
+        "push a new head or cancel it; runner pressure holds neither"
+    )

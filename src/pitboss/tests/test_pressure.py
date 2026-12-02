@@ -1,7 +1,6 @@
 """Runner pressure is a state read from the runs of the repository, and a rule."""
 
 import datetime
-import json
 import unittest
 from collections.abc import Mapping, Sequence
 
@@ -15,9 +14,11 @@ from pitboss import ambients, briefs, cli, machine, pressure, runners
 from pitboss.kinds import Action as Verb, Source, Tag, Unparseable
 
 from . import world
+from . import workflow_answers
 from .cliworld import fake, run
 from .doubles import Git, Recording
 from .patterns import same
+from .workflow_answers import HOURS, NOW, OLDEST, jobs, rows, runs_asked
 
 FORM = world.form("U")
 NEEDS = ticket_states.TicketNeedsPr(number=8, form=FORM)
@@ -28,51 +29,9 @@ OTHERS: Sequence[ticket_states.TicketState] = [
     ticket_states.TicketConditional(number=5, conditions=["x"]),
 ]
 WORDS = ("no worker", "start no", "hold a worker", "do not start")
-NOW = datetime.datetime(2026, 11, 30, 23, 14, tzinfo=datetime.timezone.utc)
-OLDEST = "2026-11-30T20:43:00Z"
-HOURS = datetime.timedelta(hours=2, minutes=31)
 EMPTY = ps.Backlog(runs=1, running=0, oldest_age=datetime.timedelta(0))
 THE_STATES: Sequence[ps.Pressure] = [ps.Clear(), ps.Queue(jobs=1), EMPTY]
 BAD = Unparseable(number=0, source=Source.RUNNERS, field="x", value="")
-
-
-def page(name: str, found: Sequence[Mapping[str, object]]) -> str:
-    """The answer for some rows, as ``gh api --paginate --slurp`` gives one page.
-
-    Args:
-        name: what the page holds, ``workflow_runs`` or ``jobs``.
-        found: the rows.
-
-    Returns:
-        The answer.
-    """
-    return json.dumps([{"total_count": len(found), name: found}])
-
-
-def rows(*each: tuple[int, str, str]) -> str:
-    """The answer for some workflow runs.
-
-    Args:
-        *each: the id, the event and the time each was created.
-
-    Returns:
-        The answer.
-    """
-    return page(
-        "workflow_runs", [{"id": i, "event": e, "created_at": c} for i, e, c in each]
-    )
-
-
-def jobs(*statuses: str) -> str:
-    """The answer for the jobs of a run.
-
-    Args:
-        *statuses: the status of each job.
-
-    Returns:
-        The answer.
-    """
-    return page("jobs", [{"id": n, "status": x} for n, x in enumerate(statuses)])
 
 
 BACKLOG = {
@@ -118,29 +77,20 @@ def first_line(out: str) -> str:
     return out.splitlines()[0]
 
 
-def runs_asked(call: Recording) -> Sequence[Sequence[str]]:
-    """Take the calls that asked for workflow runs.
-
-    Args:
-        call: what the commands ran.
-
-    Returns:
-        Those calls.
-    """
-    return [c for c in call.calls if "actions/runs" in c[-1]]
-
-
-def next_of(answers: Mapping[str, str], *argv: str) -> str:
-    """Run ``next`` on a repository whose runs are the answers, at ``NOW``.
+def next_of(
+    answers: Mapping[str, str], *argv: str, now: datetime.datetime = NOW
+) -> str:
+    """Run ``next`` on a repository whose runs are the answers.
 
     Args:
         answers: the answers for the runs, by path.
         *argv: more arguments.
+        now: the time, ``NOW`` unless given.
 
     Returns:
         What it printed.
     """
-    at = ambients.Ambient(shell=lambda text: "", now=lambda: NOW)
+    at = ambients.Ambient(shell=lambda text: "", now=lambda: now)
     return run(
         lambda args, gh, git: cli.main(args, gh, git, at),
         "next",
@@ -234,7 +184,7 @@ class TestRead(unittest.TestCase):
         assert_that(first_line(out), contains_string("Backlog(97, 0, 2h31m)"))
         same(
             runners.read(fake(runs=BACKLOG), "o/r", NOW),
-            ps.Backlog(runs=97, running=0, oldest_age=HOURS),
+            runners.Reading(pressure=ps.Backlog(runs=97, running=0, oldest_age=HOURS)),
         )
 
     def test_a_backlog_holds_the_merge_and_the_pr(self) -> None:
@@ -292,7 +242,7 @@ class TestQueue(unittest.TestCase):
     def test_the_jobs_of_the_queue_runs_are_counted(self) -> None:
         """Queued jobs of queued and of running merge queue runs: Queue(3)."""
         assert_that(first_line(next_of(QUEUE)), contains_string("Queue(3)"))
-        same(runners.read(fake(runs=QUEUE), "o/r", NOW), ps.Queue(jobs=3))
+        same(runners.read(fake(runs=QUEUE), "o/r", NOW).pressure, ps.Queue(jobs=3))
 
     def test_the_lines_hold_the_merge_and_the_pr_and_start_nothing(self) -> None:
         """The merge is held, the ticket is a worker to start, no PR is opened."""
@@ -315,3 +265,18 @@ class TestQueue(unittest.TestCase):
         code, _, git, _ = acted({})
         same(code, 0)
         same(any("push" in c for c in git.calls), True)
+
+
+class TestNeverStartedLine(unittest.TestCase):
+    """The run GitHub never started (pitboss#600) is a line that holds nothing."""
+
+    def test_the_runners_are_clear_and_the_run_is_its_own_line(self) -> None:
+        """Run 46930144052 is reported after the runners, and nothing is held."""
+        out = next_of(workflow_answers.REAL_DEAD, now=workflow_answers.DEAD_AT)
+        lines = out.splitlines()
+        same(lines[0], "REPORT: runner pressure: Clear")
+        assert_that(lines[1], starts_with("REPORT: run 46930144052 (check) of 17ecd97"))
+        assert_that(lines[1], contains_string("never started"))
+        assert_that(lines[1], contains_string("push a new head or cancel it"))
+        assert_that(out, contains_string("PR #3: merge"))
+        same("held by" in out, False)

@@ -1,0 +1,108 @@
+"""Answers of the workflow runs of a repository, for the tests of the runners."""
+
+import datetime
+import json
+from collections.abc import Mapping, Sequence
+
+from . import real
+from .doubles import Recording
+
+NOW = datetime.datetime(2026, 11, 30, 23, 14, tzinfo=datetime.timezone.utc)
+OLDEST = "2026-11-30T20:43:00Z"
+HOURS = datetime.timedelta(hours=2, minutes=31)
+HEAD = "17ecd973a01e9217a189ce7f12bdea54006e9efc"
+
+
+def page(name: str, found: Sequence[Mapping[str, object]]) -> str:
+    """The answer for some rows, as ``gh api --paginate --slurp`` gives one page.
+
+    Args:
+        name: what the page holds, ``workflow_runs`` or ``jobs``.
+        found: the rows.
+
+    Returns:
+        The answer.
+    """
+    return json.dumps([{"total_count": len(found), name: found}])
+
+
+def rows(*each: tuple[int, str, str]) -> str:
+    """The answer for some workflow runs, each of head ``HEAD``, begun when made.
+
+    Args:
+        *each: the id, the event and the time each was created.
+
+    Returns:
+        The answer.
+    """
+    return page("workflow_runs", [one_run(*x) for x in each])
+
+
+def one_run(number: int, event: str, made: str) -> Mapping[str, object]:
+    """One workflow run of head ``HEAD``, named ``check``, begun when it was made.
+
+    Args:
+        number: its id.
+        event: its event.
+        made: the time it was created.
+
+    Returns:
+        The run.
+    """
+    return {
+        "id": number,
+        "name": "check",
+        "event": event,
+        "head_sha": HEAD,
+        "created_at": made,
+        "run_started_at": made,
+    }
+
+
+def jobs(*statuses: str) -> str:
+    """The answer for the jobs of a run.
+
+    Args:
+        *statuses: the status of each job.
+
+    Returns:
+        The answer.
+    """
+    return page("jobs", [{"id": n, "status": x} for n, x in enumerate(statuses)])
+
+
+def runs_asked(call: Recording) -> Sequence[Sequence[str]]:
+    """Take the calls that asked for workflow runs.
+
+    Args:
+        call: what the commands ran.
+
+    Returns:
+        Those calls.
+    """
+    return [c for c in call.calls if "actions/runs" in c[-1]]
+
+
+ANSWERS = real.DATA / "bats-lang" / "quire" / "runs-46930144052"
+DEAD_AT = datetime.datetime.fromisoformat("2026-12-02T20:07:00+00:00")
+FINISHED = f"head_sha={HEAD}&status=completed"
+
+
+def answer_of(name: str) -> str:
+    """Read an answer GitHub gave for the run it never started (pitboss#600).
+
+    Args:
+        name: the answer: ``queued``, ``running``, ``finished`` or ``jobs``.
+
+    Returns:
+        Its text, as ``gh api --paginate --slurp`` gave it on 2026-12-02.
+    """
+    return (ANSWERS / f"{name}.json").read_text()
+
+
+REAL_DEAD = {
+    "status=queued": answer_of("queued"),
+    "status=in_progress": answer_of("running"),
+    FINISHED: answer_of("finished"),
+    "runs/46930144052/jobs": answer_of("jobs"),
+}

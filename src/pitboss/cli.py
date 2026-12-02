@@ -156,6 +156,7 @@ def next_command(options: argparse.Namespace, call: hub.Runner, git: hub.Runner)
     pressed = pressure_read(options, call)
     if not options.number:
         print(census.pressure_line(pressed.state))
+        print(census.never_started_lines(pressed.never_started), end="")
     found = listing(call, options.repo, pressed.gates)
     print(census.rendered(found, options.number))
     return 0
