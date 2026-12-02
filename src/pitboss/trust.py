@@ -14,6 +14,7 @@ private membership is trusted by a user's token and not by the job's.
 """
 
 import dataclasses
+import re
 from collections.abc import Mapping, Sequence, Set
 
 from .fields import one_of, text_of
@@ -23,7 +24,14 @@ from .reading import one
 WRITERS = {"admin", "write"}
 
 
+ABSENT = "not found"
+
+
 PERMISSIONS = WRITERS | {"read", "none"}
+
+
+# What ``hub.get`` gives for a 404: gh's own line, as for a login that is no user.
+NOT_FOUND = re.compile(r"gh: .+ \(HTTP 404\)")
 
 
 Permissions = Sequence[tuple[str, str]]
@@ -50,8 +58,13 @@ def permission_of(text: str) -> str:
         text: the answer of ``collaborators/{username}/permission``.
 
     Returns:
-        ``admin``, ``write``, ``read`` or ``none``.
+        ``admin``, ``write``, ``read`` or ``none``; ``not found`` for GitHub's 404,
+        which says the login has no access to read (a login that is no user, or
+        an account the endpoint does not know): not trusted. Any other failure
+        (a 403, a rate limit) is unreadable.
     """
+    if NOT_FOUND.fullmatch(text.strip()):
+        return ABSENT
     answer = one(Source.PERMISSIONS, text)
     return one_of(
         Source.PERMISSIONS,

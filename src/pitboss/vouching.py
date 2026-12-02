@@ -9,7 +9,7 @@ from .bad import Bad, Fields
 from .kinds import Source
 from .reading import joined
 from .thread import TRUSTED, association_of, login_of, trusted
-from .trust import WRITERS, Permissions, access_of
+from .trust import Permissions, permission_of, vouched
 
 
 def unvouched(comments: str) -> Sequence[str]:
@@ -30,7 +30,23 @@ def unvouched(comments: str) -> Sequence[str]:
         ]
     except Bad:
         return []
-    return list(dict.fromkeys(found))
+    return [x for x in dict.fromkeys(found) if x]
+
+
+def access_line(login: str, text: str) -> tuple[str, Set[str]]:
+    """Read one asked author's access for the log.
+
+    Args:
+        login: the author.
+        text: the answer for it.
+
+    Returns:
+        The permission, or why it was not read, and the author when a writer.
+    """
+    try:
+        return permission_of(text), vouched([(login, text)])
+    except Bad as bad:
+        return f"not read ({bad})", set()
 
 
 def logged(each: Fields, access: Mapping[str, str], writers: Set[str]) -> str:
@@ -38,17 +54,21 @@ def logged(each: Fields, access: Mapping[str, str], writers: Set[str]) -> str:
 
     Args:
         each: an issue comment.
-        access: each asked author's permission.
+        access: each asked author's permission, or why it was not read.
         writers: the authors with write access.
 
     Returns:
         One line of the log.
     """
-    login = login_of(each)
-    word = "trusted" if trusted(each, writers) else "not trusted"
+    try:
+        login = login_of(each)
+        word = "trusted" if trusted(each, writers) else "not trusted"
+        said = association_of(each)
+    except Bad as bad:
+        return f"comment {each.get('id')}: not read for trust: {bad}"
     return (
-        f"comment {each.get('id')} by {login}: author_association "
-        f"{association_of(each)}, permission {access.get(login, 'not asked')}: {word}"
+        f"comment {each.get('id')} by {login or '(no user)'}: author_association "
+        f"{said}, permission {access.get(login, 'not asked')}: {word}"
     )
 
 
@@ -60,11 +80,13 @@ def trust_log(comments: str, permissions: Permissions) -> Sequence[str]:
         permissions: each asked login and the answer for it.
 
     Returns:
-        One line for each comment, or one line that says the answers cannot be read.
+        One line for each comment; one line when the comments cannot be read.
     """
     try:
-        access = access_of(permissions)
-        writers = {k for k, v in access.items() if v in WRITERS}
-        return [logged(c, access, writers) for c in joined(Source.COMMENTS, comments)]
+        found = joined(Source.COMMENTS, comments)
     except Bad as bad:
         return [f"comments not read for trust: {bad}"]
+    read = {login: access_line(login, text) for login, text in permissions}
+    access = {k: v[0] for k, v in read.items()}
+    writers = {w for _, ws in read.values() for w in ws}
+    return [logged(c, access, writers) for c in found]

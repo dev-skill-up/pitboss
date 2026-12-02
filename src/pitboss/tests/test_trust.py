@@ -4,7 +4,10 @@ pitboss#589 is as GitHub answered it on 2026-12-02 (``real.py``): its plan check
 and its reviews are by moshez, whom a user's token reads as MEMBER and the
 check-ready job's ``GITHUB_TOKEN`` read as CONTRIBUTOR (the job's log, pitboss#592).
 moshez's permission on the repository and ghost's are the saved answers of
-``collaborators/{username}/permission``.
+``collaborators/{username}/permission``, and ``no-such-user-zz9x8q7`` is what
+``hub.get`` gave for a login that is no user (gh's 404 line). A bot's answer
+(``github-actions[bot]``) could not be recorded: the session's proxy refuses that
+path, so the 403 below is written by hand, in gh's form.
 """
 
 import contextlib
@@ -13,13 +16,14 @@ import io
 import json
 import unittest
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 
 from hamcrest import assert_that, contains_string, equal_to
 
-from pitboss import cli, hub, vouching
+from pitboss import cli, hub, kinds, vouching
+from pitboss.kinds import Tag
 
-from . import world
+from . import shapes, world
 from .cliworld import run
 from .readyworld import Case, answers
 from .real import read_answers
@@ -27,6 +31,8 @@ from .real import read_answers
 PITBOSS_589 = read_answers("dev-skill-up/pitboss", 589)
 ADMIN = PITBOSS_589.permissions["moshez"]
 READ = PITBOSS_589.permissions["ghost"]
+NOT_A_USER = PITBOSS_589.permissions["no-such-user-zz9x8q7"]
+FORBIDDEN = "gh: Resource not accessible by integration (HTTP 403)"
 # #589 as the job's token reads it: every comment's association CONTRIBUTOR.
 AS_THE_JOB_READS = Case(
     pr=PITBOSS_589,
@@ -51,6 +57,19 @@ def ready(case: Case) -> tuple[int, str, str]:
             cli.main, "check-ready", case.pr.repo, "589", call=answers(case)
         )
     return code, out.split(": ")[1].split(" ->")[0], log.getvalue()
+
+
+def by_hand(fields: Mapping[str, object]) -> tuple[object, str]:
+    """Parse and log one CONTRIBUTOR comment of the given fields.
+
+    Args:
+        fields: the comment's other fields.
+
+    Returns:
+        The state of a PR with it, and its line of the log.
+    """
+    text = json.dumps([[{"author_association": "CONTRIBUTOR", **fields}]])
+    return shapes.read_green(text), vouching.trust_log(text, [])[0]
 
 
 class TestCheckReadyTrust(unittest.TestCase):
@@ -86,7 +105,7 @@ class TestCheckReadyTrust(unittest.TestCase):
         code, state, log = ready(case)
         said = "Unparseable(source=PERMISSIONS, field=object, value='[]')"
         assert_that((code, state), equal_to((1, said)))
-        assert_that(log, contains_string("comments not read for trust"))
+        assert_that(log, contains_string("permission not read ("))
 
     def test_access_asked_once_for_each_author(self) -> None:
         """The edge asks the access of each untrusted author once."""
@@ -101,6 +120,62 @@ class TestCheckReadyTrust(unittest.TestCase):
         asked = [c for c in paths if "collaborators" in c]
         want = ["repos/dev-skill-up/pitboss/collaborators/moshez/permission"]
         assert_that(asked, equal_to(want))
+
+
+class TestNoAccess(unittest.TestCase):
+    """An answer that says the author has no access is a state, not unreadable."""
+
+    def test_not_found_is_not_trusted(self) -> None:
+        """GitHub's 404 for the author: not trusted, so not plan-checked."""
+        case = dataclasses.replace(AS_THE_JOB_READS, permissions={"moshez": NOT_A_USER})
+        code, state, log = ready(case)
+        assert_that((code, state), equal_to((1, "PLAN_UNCHECKED")))
+        assert_that(log, contains_string("permission not found: not trusted"))
+
+    def test_forbidden_is_unreadable(self) -> None:
+        """A 403 says nothing of the author: unparseable, and the log names it."""
+        case = dataclasses.replace(AS_THE_JOB_READS, permissions={"moshez": FORBIDDEN})
+        code, state, log = ready(case)
+        assert_that(code, equal_to(1))
+        assert_that(state, contains_string("Unparseable(source=PERMISSIONS"))
+        assert_that(log, contains_string("by moshez: author_association CONTRIBUTOR"))
+        assert_that(log, contains_string("not read ("))
+
+    def test_one_unreadable_author_keeps_the_other_lines(self) -> None:
+        """The log names the author whose answer failed and keeps the others."""
+        rows = [
+            {"id": 1, "author_association": "CONTRIBUTOR", "user": {"login": "a"}},
+            {"id": 2, "author_association": "CONTRIBUTOR", "user": {"login": "b"}},
+        ]
+        log = vouching.trust_log(json.dumps([rows]), [("a", ADMIN), ("b", FORBIDDEN)])
+        assert_that(log[0], contains_string("by a: author_association CONTRIBUTOR"))
+        assert_that(log[0], contains_string("permission admin: trusted"))
+        assert_that(log[1], contains_string("by b:"))
+        assert_that(log[1], contains_string("permission not read ("))
+
+    def test_comment_without_user_is_untrusted(self) -> None:
+        """An untrusted comment with no ``user``: ignored, as before #592."""
+        found, line = by_hand({"body": world.review()})
+        shapes.checked_tag(found, Tag.PLAN_UNCHECKED)
+        assert_that(line, contains_string("by (no user)"))
+
+    def test_user_not_an_object_is_unreadable(self) -> None:
+        """A ``user`` that is not an object is unparseable, and the log says so."""
+        found, line = by_hand({"user": "x", "body": "a"})
+        assert_that(world.why(found), equal_to((kinds.Source.COMMENTS, "user")))
+        assert_that(line, contains_string("not read for trust"))
+
+    def test_login_quoted_whole(self) -> None:
+        """A login is one path segment: brackets and a slash are quoted."""
+        paths: list[str] = []
+
+        def recording(args: Sequence[str]) -> str:
+            paths.append(args[-1])
+            return ADMIN
+
+        hub.permission(recording, "o/r", "x[bot]/y")
+        want = "repos/o/r/collaborators/x%5Bbot%5D%2Fy/permission"
+        assert_that(paths, equal_to([want]))
 
 
 class TestTrust(unittest.TestCase):
@@ -127,6 +202,12 @@ class TestTrust(unittest.TestCase):
     def test_unknown_permission(self) -> None:
         """A permission GitHub does not list is unreadable."""
         text = json.dumps([{"permission": "maintain"}])
-        log = vouching.trust_log(world.comments("a"), [("x", text)])
-        assert_that(len(log), equal_to(1))
+        rows = json.dumps([[{"author_association": "NONE", "user": {"login": "x"}}]])
+        log = vouching.trust_log(rows, [("x", text)])
+        assert_that(log[0], contains_string("permission not read ("))
+
+    def test_unreadable_comments(self) -> None:
+        """Comments that cannot be read are one line of the log."""
+        log = vouching.trust_log("x", [])
+        assert_that(log, equal_to([log[0]]))
         assert_that(log[0], contains_string("comments not read for trust"))

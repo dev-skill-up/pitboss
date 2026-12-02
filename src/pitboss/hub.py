@@ -128,7 +128,7 @@ def permission(run: Runner, repo: str, login: str) -> tuple[str, str]:
     Returns:
         The login and the answer.
     """
-    quoted = urllib.parse.quote(login)
+    quoted = urllib.parse.quote(login, safe="")
     return login, get(run, f"repos/{repo}/collaborators/{quoted}/permission")
 
 

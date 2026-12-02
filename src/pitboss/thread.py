@@ -296,12 +296,15 @@ def login_of(each: Fields) -> str:
         each: an issue comment.
 
     Returns:
-        Its author's login.
+        Its author's login, empty when it has no ``user``: such a comment is not
+        trusted by access, as before pitboss#592 (keyword: trust).
 
     Raises:
-        Bad: when it names no author.
+        Bad: when its ``user`` is not an object with a login.
     """
     user = each.get("user")
+    if user is None:
+        return ""
     if not isinstance(user, dict):
         raise Bad(Source.COMMENTS, "user", user)
     return text_of(Source.COMMENTS, user, "login")

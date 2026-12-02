@@ -3,9 +3,10 @@
 Each PR is a directory ``data/<owner>/<name>/<number>`` that holds the slurped
 answer of each call, as ``gh api --paginate --slurp`` gave it on 2026-12-01:
 ``pull``, ``comments``, ``files``, ``status`` (of the head), ``rules`` (of the
-base) and ``issues/<n>`` for each ticket the body fixes, and ``permissions/<login>`` for
-a commenter's permission on the repository (keyword: trust). A test names its own
-check runs, which are not kept.
+base), ``issues/<n>`` for each ticket the body fixes, and ``permissions/<login>``
+for a commenter's permission on the repository (keyword: trust): ``.json`` for
+an answer, ``.txt`` for what ``hub.get`` gives when gh fails (its error line).
+A test names its own check runs, which are not kept.
 """
 
 import dataclasses
@@ -46,7 +47,7 @@ def saved(root: pathlib.Path, kind: str) -> Mapping[str, str]:
     Returns:
         Each answer's text, by the name of its file.
     """
-    return {p.stem: p.read_text() for p in root.glob(f"{kind}/*.json")}
+    return {p.stem: p.read_text() for p in root.glob(f"{kind}/*.*")}
 
 
 def read_answers(repo: str, number: int) -> PullAnswers:
