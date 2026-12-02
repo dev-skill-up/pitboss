@@ -2,6 +2,7 @@
 
 import unittest
 
+from pitboss.trust import Commented
 from pitboss import actions, composed, waiting
 from pitboss import states as s
 from pitboss import handles
@@ -158,7 +159,7 @@ class TestBlockedComment(unittest.TestCase):
         """Each item written is read as a dependency."""
         on = [handles.Ref(repo="a/b", number=329), handles.Ref(repo="o/r", number=12)]
         said = world.comments(composed.blocked_text(on))
-        pat.same(waiting.wanted(world.pull(), said, [], "o/r"), on)
+        pat.same(waiting.wanted(world.pull(), Commented(comments=said), [], "o/r"), on)
 
 
 class TestDraftPlanEdited(unittest.TestCase):

@@ -25,6 +25,7 @@ class Source(enum.Enum):
         REPOS: the repositories of an owner.
         BRANCHES: the remote branches of a repository.
         RUNNERS: the workflow runs of a repository, which say its runner pressure.
+        PERMISSIONS: a commenter's permission on a repository (keyword: trust).
     """
 
     LIST = enum.auto()
@@ -43,6 +44,7 @@ class Source(enum.Enum):
     REPOS = enum.auto()
     BRANCHES = enum.auto()
     RUNNERS = enum.auto()
+    PERMISSIONS = enum.auto()
 
 
 class Action(enum.Enum):

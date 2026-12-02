@@ -8,6 +8,7 @@ from hamcrest import assert_that, equal_to, is_
 from pitboss import bad, digests, parse, pulls, reading, tickets
 import pitboss.handles as handles
 from pitboss.kinds import Tag
+from pitboss.trust import Commented
 import pitboss.ticket_states as ticket_states
 import pitboss.kinds as kinds
 from pitboss import ticketed
@@ -234,6 +235,10 @@ class TestOne(unittest.TestCase):
     def test_empty_pull(self) -> None:
         """Empty pull."""
         found = parse.pull(
-            parse.Texts(pull="[]", comments="[]", checks="[]", files="[]"), "o/r", 3
+            parse.Texts(
+                pull="[]", commented=Commented(comments="[]"), checks="[]", files="[]"
+            ),
+            "o/r",
+            3,
         )
         assert_that(world.why(found), equal_to((kinds.Source.PULL, "object")))

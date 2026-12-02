@@ -5,8 +5,7 @@ from collections.abc import Sequence, Set
 
 from . import facet_types as fc
 from . import states as s
-from . import handles
-from . import kinds
+from . import handles, kinds
 from .handles import Input, Note, Reds
 from .bodies import Sectioned, sections_of
 from .digests import plan_digests, text_digest
@@ -26,6 +25,7 @@ from .lights import (
 )
 from .pulls import author_of, branch_of, head_side, queued_by, ready_of, refs
 from .thread import Event, ReviewNote, thread
+from .trust import Commented, vouched
 
 MERGEABLE = {
     "clean",
@@ -45,7 +45,7 @@ class Texts:
 
     Attributes:
         pull: the PR.
-        comments: its comments.
+        commented: its comments, and the access of their authors (keyword: trust).
         checks: the check runs of its head.
         files: the files it changes.
         statuses: the commit statuses of its head.
@@ -57,7 +57,7 @@ class Texts:
     """
 
     pull: str
-    comments: str
+    commented: Commented
     checks: str
     files: str
     statuses: str = "[]"
@@ -355,6 +355,21 @@ def written_forms(texts: Texts, pull: Fields) -> Sequence[kinds.Form]:
     return forms[:1] if is_draft(pull) else forms
 
 
+def threaded(
+    commented: Commented,
+) -> tuple[Sequence[Event], Sequence[str], Sequence[ReviewNote]]:
+    """Read the trusted comments of a PR, its authors' access known.
+
+    Args:
+        commented: its comments and the access of their authors.
+
+    Returns:
+        The events in order, what each says, and the reviews in order.
+    """
+    found = joined(kinds.Source.COMMENTS, commented.comments)
+    return thread(found, vouched(commented.permissions))
+
+
 def look(texts: Texts, repo: str, gates: Gates) -> Seen:
     """Read one PR's answers.
 
@@ -368,7 +383,7 @@ def look(texts: Texts, repo: str, gates: Gates) -> Seen:
     """
     pull = one(kinds.Source.PULL, texts.pull)
     body = text_or_empty(kinds.Source.PULL, pull, "body")
-    events, said, reviews = thread(joined(kinds.Source.COMMENTS, texts.comments))
+    events, said, reviews = threaded(texts.commented)
     digests = plan_digests(body)
     handle = handle_of(pull, body, repo)
     return Seen(
