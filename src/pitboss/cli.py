@@ -369,7 +369,7 @@ COMMANDS = {
     "census": census_command,
     "owner-count": owner_command,
     "stale-branches": branch_command.stale_branches_command,
-    **ready.commands(read_pull),
+    **ready.commands(parse.pull),
 }
 
 

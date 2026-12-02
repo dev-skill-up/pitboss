@@ -5,6 +5,7 @@ from collections.abc import Sequence
 
 from pitboss import digests, tickets
 from pitboss.seen import Texts
+from pitboss.trust import Commented
 from pitboss.actions import Write
 from pitboss.handles import Input
 import pitboss.ticket_states as ticket_states
@@ -38,6 +39,10 @@ def pull(**over: object) -> str:
     return json.dumps([{**data, **over}])
 
 
+# The login of the comments the tests write (keyword: trust).
+AUTHOR = "someone"
+
+
 def comments(*bodies: str, who: str = "OWNER") -> str:
     """Comments of one author association.
 
@@ -48,7 +53,11 @@ def comments(*bodies: str, who: str = "OWNER") -> str:
     Returns:
         The slurped text.
     """
-    return json.dumps([[{"author_association": who, "body": b} for b in bodies]])
+    rows = [
+        {"author_association": who, "user": {"login": AUTHOR}, "body": b}
+        for b in bodies
+    ]
+    return json.dumps([rows])
 
 
 def checks(*each: tuple[str, str, str | None]) -> str:
@@ -169,7 +178,7 @@ def pull_texts(**over: object) -> Texts:
     learned = inputs(over.pop("learned", ()))
     return Texts(
         pull=pull(**over),
-        comments=comments(*thread),
+        commented=Commented(comments=comments(*thread)),
         checks=extra.get("checks", checks(*run)),
         files=files(*changed),
         statuses=extra.get("statuses", "[]"),

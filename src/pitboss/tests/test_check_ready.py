@@ -5,7 +5,9 @@ answered them on 2026-12-01, ``real.py``); each case changes one thing of one of
 them, the way GitHub would answer it, and runs the command against those answers.
 """
 
+import contextlib
 import dataclasses
+import io
 import json
 import unittest
 from collections.abc import Callable, Mapping
@@ -67,7 +69,8 @@ def ready(case: Case, pr: str = "") -> tuple[int, str]:
         The exit status and the state it printed.
     """
     argv = ("check-ready", case.pr.repo, pr or str(case.pr.number))
-    code, out = run(cli.main, *argv, call=answers(case))
+    with contextlib.redirect_stderr(io.StringIO()):
+        code, out = run(cli.main, *argv, call=answers(case))
     return code, out.split(": ")[1].split(" ->")[0]
 
 
@@ -178,7 +181,13 @@ class TestCheckReadyStates(unittest.TestCase):
 
     def test_plan_ok_by_an_untrusted_author(self) -> None:
         """A passing check by an author who is not trusted is not ready."""
-        case = dataclasses.replace(CHECKED, association="CONTRIBUTOR")
+        # Its author reads ``read``, as GitHub answers for ghost (keyword: trust).
+        reader = {
+            "someone": read_answers("dev-skill-up/pitboss", 589).permissions["ghost"]
+        }
+        case = dataclasses.replace(
+            CHECKED, association="CONTRIBUTOR", permissions=reader
+        )
         assert_that(ready(case), equal_to((1, "PLAN_UNCHECKED")))
 
     def test_plan_edited_after_the_check(self) -> None:

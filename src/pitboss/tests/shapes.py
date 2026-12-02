@@ -14,6 +14,7 @@ from pitboss import states as s
 from pitboss import handles
 from pitboss import kinds
 from pitboss.kinds import Tag
+from pitboss.trust import Commented
 
 from . import world
 
@@ -48,7 +49,9 @@ class Answers(TypedDict, total=False):
     tickets: Sequence[tuple[handles.Ref, str]]
 
 
-BLANK = parse.Texts(pull=world.pull(), comments="[]", checks="[]", files="[]")
+BLANK = parse.Texts(
+    pull=world.pull(), commented=Commented(comments="[]"), checks="[]", files="[]"
+)
 
 
 def parse_texts(texts: parse.Texts) -> s.PullState | kinds.Unparseable:
@@ -72,7 +75,17 @@ def read(**over: Unpack[Answers]) -> s.PullState | kinds.Unparseable:
     Returns:
         The state.
     """
-    return parse_texts(dataclasses.replace(BLANK, **over))
+    texts = dataclasses.replace(
+        BLANK,
+        pull=over.get("pull", BLANK.pull),
+        commented=Commented(comments=over.get("comments", "[]")),
+        checks=over.get("checks", BLANK.checks),
+        files=over.get("files", BLANK.files),
+        statuses=over.get("statuses", BLANK.statuses),
+        rules=over.get("rules", BLANK.rules),
+        tickets=over.get("tickets", BLANK.tickets),
+    )
+    return parse_texts(texts)
 
 
 def built(**kw: object) -> s.PullState | kinds.Unparseable:

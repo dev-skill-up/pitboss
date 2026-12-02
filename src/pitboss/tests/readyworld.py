@@ -43,6 +43,10 @@ class Case:
         pull: fields of the PR to replace.
         comments: the texts of comments to add after its own.
         association: the author association of the added comments.
+        author: the login of the added comments.
+        associated: the association its own comments are read with, as they are
+            when empty (keyword: trust).
+        permissions: each login's permission answer, as ``hub.fetch`` asks it.
         own: whether its own comments are kept.
         checks: its check runs: name, status, conclusion.
         queue: whether its base's rules keep the merge queue.
@@ -52,6 +56,9 @@ class Case:
     pull: Mapping[str, object] = dataclasses.field(default_factory=dict)
     comments: Sequence[str] = ()
     association: str = "MEMBER"
+    author: str = "someone"
+    associated: str = ""
+    permissions: Mapping[str, str] = dataclasses.field(default_factory=dict)
     own: bool = True
     checks: Runs = GREEN_RUNS
     queue: bool = True
@@ -70,6 +77,31 @@ def plan_check(word: str, digest: str) -> str:
     return f"Plan check\nPlan check: {word}\nPlan-digest: {digest}\n\ngrounds"
 
 
+def thread_of(case: Case) -> str:
+    """The comments of a case: its PR's own, read with its association, then its own.
+
+    Args:
+        case: the PR and its changes.
+
+    Returns:
+        The slurped answer.
+    """
+    own = first_page(case.pr, "comments") if case.own else []
+    kept = [
+        {**c, "author_association": case.associated or c["author_association"]}
+        for c in own
+    ]
+    added = [
+        {
+            "author_association": case.association,
+            "user": {"login": case.author},
+            "body": b,
+        }
+        for b in case.comments
+    ]
+    return json.dumps([[*kept, *added]])
+
+
 def answers(case: Case) -> hub.Runner:
     """A ``gh`` that answers as GitHub did for the PR, with the case's changes.
 
@@ -81,19 +113,18 @@ def answers(case: Case) -> hub.Runner:
     """
     pr = case.pr
     n = pr.number
-    kept = list(first_page(pr, "comments")) if case.own else []
-    added = [{"author_association": case.association, "body": b} for b in case.comments]
     rules = [
         x for x in first_page(pr, "rules") if case.queue or x["type"] != "merge_queue"
     ]
     pull = json.loads(pr.answers["pull"])[0]
     table = {
         f"pulls/{n}/files": pr.answers["files"],
-        f"issues/{n}/comments": json.dumps([[*kept, *added]]),
+        f"issues/{n}/comments": thread_of(case),
         "check-runs": world.checks(*case.checks),
         "/status": pr.answers["status"],
         "rules/branches": json.dumps([rules]),
         **{f"issues/{k}": v for k, v in pr.tickets.items()},
+        **{f"collaborators/{k}/permission": v for k, v in case.permissions.items()},
         f"pulls/{n}": json.dumps([{**pull, **case.pull}]),
     }
     return Answering(inner=Table(answers=table))

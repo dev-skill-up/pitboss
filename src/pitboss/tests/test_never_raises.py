@@ -12,6 +12,7 @@ from pitboss import states as s
 from pitboss import handles
 from pitboss import kinds
 from pitboss.handles import Input
+from pitboss.trust import Commented
 
 from .doubles import fail
 from . import world
@@ -142,7 +143,7 @@ def answers(texts: parse.Texts) -> Mapping[str, str]:
     """
     return {
         "pull": texts.pull,
-        "comments": texts.comments,
+        "comments": texts.commented.comments,
         "checks": texts.checks,
         "files": texts.files,
         "statuses": texts.statuses,
@@ -165,7 +166,7 @@ def swapped(texts: parse.Texts, name: str, value: str) -> parse.Texts:
     return dataclasses.replace(
         texts,
         pull=now["pull"],
-        comments=now["comments"],
+        commented=dataclasses.replace(texts.commented, comments=now["comments"]),
         checks=now["checks"],
         files=now["files"],
         statuses=now["statuses"],
@@ -195,7 +196,7 @@ def damaged() -> Iterator[tuple[str, parse.Texts]]:
     for name in ("pull", "comments", "checks", "files", "statuses", "rules"):
         for raw in RAW:
             yield f"{name} {raw!r}", swapped(start, name, raw)
-        value = json.loads(getattr(start, name))
+        value = json.loads(answers(start)[name])
         for path in places(value):
             for junk in JUNK:
                 text = json.dumps(put(value, path, junk))
@@ -222,6 +223,8 @@ def damaged_inputs() -> Iterator[tuple[str, parse.Texts]]:
         }
         for name, texts in both.items():
             yield f"{name} {raw!r}", texts
+        asked = Commented(comments=start.commented.comments, permissions=[("x", raw)])
+        yield f"permissions {raw!r}", dataclasses.replace(start, commented=asked)
 
 
 class TestParserNeverRaises(unittest.TestCase):
