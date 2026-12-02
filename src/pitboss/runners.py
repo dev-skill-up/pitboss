@@ -3,6 +3,9 @@
 GitHub says what waits for a runner in the workflow runs of the repository: a run
 of a merge queue (``merge_group``) with a queued job is a queue, and queued runs of
 other events with none in progress are a backlog. Both are read here into one state.
+
+A queued run that GitHub never started is no item of a backlog (keyword:
+never-started): ``unstarted`` reads each queued run into its state.
 """
 
 import dataclasses
@@ -10,8 +13,9 @@ import datetime
 from collections.abc import Callable, Mapping, Sequence
 
 from . import pressure_states as ps
+from . import unstarted
 from .bad import Bad, Fields
-from .fields import moment, text_of, whole
+from .fields import text_of, whole
 from .kinds import Source
 from .reading import joined
 from .refusal import unparseable
@@ -30,11 +34,15 @@ class Texts:
         queued: the runs that wait for a runner.
         running: the runs in progress.
         jobs: the jobs of each merge queue run, one answer for each.
+        finished: the completed runs of each head of an old queued run, by head.
+        started: the jobs of each queued run that may never have started, by id.
     """
 
     queued: str
     running: str
     jobs: Sequence[str] = ()
+    finished: Mapping[str, str] = dataclasses.field(default_factory=dict)
+    started: Mapping[int, str] = dataclasses.field(default_factory=dict)
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
@@ -43,15 +51,28 @@ class Counts:
 
     Attributes:
         jobs: the queued jobs of merge queue runs.
-        runs: the queued runs of other events.
+        runs: the queued runs of other events that wait for a runner.
         running: the runs in progress.
-        oldest_age: how long the oldest queued run of another event has waited.
+        oldest_age: how long the oldest of those has waited.
     """
 
     jobs: int
     runs: int
     running: int
     oldest_age: datetime.timedelta
+
+
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
+class Reading:
+    """The state of the runners, and the queued runs GitHub never started.
+
+    Attributes:
+        pressure: the state of the runners.
+        never_started: the runs, each its own state.
+    """
+
+    pressure: ps.Pressure
+    never_started: Sequence[unstarted.NeverStarted] = ()
 
 
 def merge_group_ids(texts: Sequence[str]) -> Sequence[int]:
@@ -97,23 +118,21 @@ def others_of(text: str) -> Sequence[Fields]:
     ]
 
 
-def counted(texts: Texts, now: datetime.datetime) -> Counts:
+def counted(waiting: Sequence[unstarted.Waiting], texts: Texts) -> Counts:
     """Add the runs up.
 
     Args:
+        waiting: the queued runs of other events that wait for a runner.
         texts: what was read.
-        now: the time.
 
     Returns:
         The counts.
     """
-    others = others_of(texts.queued)
-    ages = [now - moment(SOURCE, r, "created_at") for r in others]
     return Counts(
         jobs=sum(waiting_jobs(t) for t in texts.jobs),
-        runs=len(others),
+        runs=len(waiting),
         running=len(joined(SOURCE, texts.running)),
-        oldest_age=max(ages, default=datetime.timedelta(0)),
+        oldest_age=max((w.age for w in waiting), default=datetime.timedelta(0)),
     )
 
 
@@ -161,27 +180,35 @@ NAMED: Mapping[tuple[bool, bool], Callable[[Counts], ps.Pressure]] = {
 }
 
 
-def named(texts: Texts, now: datetime.datetime) -> ps.Pressure:
+def named(texts: Texts, now: datetime.datetime) -> Reading:
     """Name the state of the runners of a repository from what was read.
 
     A merge queue with a queued job is ``Queue`` whatever else waits; queued runs of
-    other events with none in progress are ``Backlog``; anything else is ``Clear``.
+    other events that wait for a runner, with none in progress, are ``Backlog``;
+    anything else is ``Clear``. A run GitHub never started is none of them.
 
     Args:
         texts: what was read.
         now: the time.
 
     Returns:
-        The state, or ``Unparseable`` when an answer is not runs.
+        The state and the runs never started, or ``Unparseable`` when an answer is
+        not runs.
     """
     try:
-        c = counted(texts, now)
+        others = others_of(texts.queued)
+        asked = frozenset(unstarted.candidates(others, texts.finished, now))
+        states = [unstarted.run_state(r, asked, texts.started, now) for r in others]
+        waiting = [x for x in states if isinstance(x, unstarted.Waiting)]
+        c = counted(waiting, texts)
     except Bad as bad:
-        return unparseable(bad, 0)
-    return NAMED[(c.jobs > 0, c.runs > 0 and c.running == 0)](c)
+        return Reading(pressure=unparseable(bad, 0))
+    pressure = NAMED[(c.jobs > 0, c.runs > 0 and c.running == 0)](c)
+    never = tuple(x for x in states if isinstance(x, unstarted.NeverStarted))
+    return Reading(pressure=pressure, never_started=never)
 
 
-def read(run: Runner, repo: str, now: datetime.datetime) -> ps.Pressure:
+def read(run: Runner, repo: str, now: datetime.datetime) -> Reading:
     """Read the runners of a repository into their state.
 
     Args:
@@ -190,14 +217,41 @@ def read(run: Runner, repo: str, now: datetime.datetime) -> ps.Pressure:
         now: the time.
 
     Returns:
-        The state.
+        The state, and the runs never started.
     """
     base = f"repos/{repo}/actions/runs"
     queued = get(run, f"{base}?status=queued&{PAGE}")
     running = get(run, f"{base}?status=in_progress&{PAGE}")
     try:
         ids = merge_group_ids([queued, running])
+        finished, started = unstarted_texts(run, base, others_of(queued), now)
     except Bad as bad:
-        return unparseable(bad, 0)
+        return Reading(pressure=unparseable(bad, 0))
     jobs = [get(run, f"{base}/{i}/jobs?{PAGE}") for i in ids]
-    return named(Texts(queued=queued, running=running, jobs=jobs), now)
+    texts = Texts(
+        queued=queued, running=running, jobs=jobs, finished=finished, started=started
+    )
+    return named(texts, now)
+
+
+def unstarted_texts(
+    run: Runner, base: str, others: Sequence[Fields], now: datetime.datetime
+) -> tuple[Mapping[str, str], Mapping[int, str]]:
+    """Read what says whether a queued run was never started (keyword: never-started).
+
+    Args:
+        run: runs ``gh``.
+        base: the path of the runs of the repository.
+        others: the queued runs that are not of a merge queue.
+        now: the time.
+
+    Returns:
+        The completed runs of each head of an old run, and the jobs of each run
+        that may never have started.
+    """
+    finished = {
+        h: get(run, f"{base}?head_sha={h}&status=completed&{PAGE}")
+        for h in unstarted.old_heads(others, now)
+    }
+    asked = unstarted.candidates(others, finished, now)
+    return finished, {i: get(run, f"{base}/{i}/jobs?{PAGE}") for i in asked}
