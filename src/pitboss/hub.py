@@ -5,7 +5,7 @@ import subprocess
 import urllib.parse
 from collections.abc import Mapping, Sequence
 
-from . import learn, outcomes, pulls, seen, waiting, writes
+from . import learn, outcomes, pulls, seen, trust, vouching, waiting, writes
 from .runner import Runner as Runner, get as get
 from . import handles
 from .kinds import Action as Verb
@@ -117,6 +117,36 @@ def on_base(run: Runner, root: str, base: str) -> str:
     return get(run, f"{root}/rules/branches/{base}") if base else "[]"
 
 
+def permission(run: Runner, repo: str, login: str) -> tuple[str, str]:
+    """Read a commenter's permission on the repository (keyword: trust).
+
+    Args:
+        run: runs ``gh``.
+        repo: ``owner/name``.
+        login: the commenter.
+
+    Returns:
+        The login and the answer.
+    """
+    quoted = urllib.parse.quote(login, safe="")
+    return login, get(run, f"repos/{repo}/collaborators/{quoted}/permission")
+
+
+def asked(run: Runner, repo: str, comments: str) -> trust.Commented:
+    """Read the permission of each author the comments' association does not trust.
+
+    Args:
+        run: runs ``gh``.
+        repo: ``owner/name``.
+        comments: the comments answer.
+
+    Returns:
+        The comments, with each such login and its answer (keyword: trust).
+    """
+    found = [permission(run, repo, x) for x in vouching.unvouched(comments)]
+    return trust.Commented(comments=comments, permissions=found)
+
+
 def fetch(run: Runner, repo: str, number: int) -> seen.Texts:
     """Read one PR.
 
@@ -130,16 +160,16 @@ def fetch(run: Runner, repo: str, number: int) -> seen.Texts:
     """
     pull = get(run, f"repos/{repo}/pulls/{number}")
     head = pulls.head_of(pull)
-    comments = get(run, f"repos/{repo}/issues/{number}/comments")
+    commented = asked(run, repo, get(run, f"repos/{repo}/issues/{number}/comments"))
     tickets = items(run, pulls.refs_of(pull, repo))
     checks, statuses, learned, notes = learn.checked(run, repo, head)
     return seen.Texts(
         tickets=tickets,
         learned=learned,
         notes=notes,
-        blockers=items(run, waiting.wanted(pull, comments, tickets, repo)),
+        blockers=items(run, waiting.wanted(pull, commented, tickets, repo)),
         pull=pull,
-        comments=comments,
+        commented=commented,
         checks=checks,
         files=get(run, f"repos/{repo}/pulls/{number}/files"),
         statuses=statuses,

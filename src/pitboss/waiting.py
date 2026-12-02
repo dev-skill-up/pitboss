@@ -9,16 +9,17 @@ from .fields import text_or_empty
 from .kinds import Source
 from .reading import joined, one
 from .thread import trusted_bodies
+from .trust import Commented, vouched
 
 
 def texts_of(
-    pull: str, comments: str, tickets: Sequence[tuple[handles.Ref, str]]
+    pull: str, commented: Commented, tickets: Sequence[tuple[handles.Ref, str]]
 ) -> Sequence[tuple[str, str]]:
     """Read the body of the PR, of each trusted comment and of each ticket.
 
     Args:
         pull: the PR answer.
-        comments: its comments answer.
+        commented: its comments and their authors' access (keyword: trust).
         tickets: each ticket it fixes and that ticket's answer.
 
     Returns:
@@ -29,7 +30,8 @@ def texts_of(
         (t.repo, text_or_empty(Source.ISSUE, one(Source.ISSUE, x), "body"))
         for t, x in tickets
     ]
-    said = trusted_bodies(joined(Source.COMMENTS, comments))
+    writers = vouched(commented.permissions)
+    said = trusted_bodies(joined(Source.COMMENTS, commented.comments), writers)
     return [
         ("", text_or_empty(Source.PULL, repo, "body")),
         *[("", x) for x in said],
@@ -38,13 +40,16 @@ def texts_of(
 
 
 def wanted(
-    pull: str, comments: str, tickets: Sequence[tuple[handles.Ref, str]], repo: str
+    pull: str,
+    commented: Commented,
+    tickets: Sequence[tuple[handles.Ref, str]],
+    repo: str,
 ) -> Sequence[handles.Ref]:
     """Read the items a PR, its trusted comments or its tickets wait for.
 
     Args:
         pull: the PR answer.
-        comments: its comments answer.
+        commented: its comments and their authors' access (keyword: trust).
         tickets: each ticket it fixes and that ticket's answer.
         repo: ``owner/name`` of the PR.
 
@@ -52,7 +57,7 @@ def wanted(
         The items, none when an answer cannot be read (``pull`` then says why).
     """
     try:
-        found = texts_of(pull, comments, tickets)
+        found = texts_of(pull, commented, tickets)
     except Bad:
         return []
     return blocking.ordered(

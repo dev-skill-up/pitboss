@@ -1,0 +1,47 @@
+# check-ready (pitboss#587, the command of pitboss#585): red until the PR is
+# plan-checked, reviewed and approved, read from its comments by the pitboss of
+# this very commit, so pitboss can require the context `check-ready` and merge when
+# ready. The parser never reads this check's own run (sights.py).
+#
+# Limit (not covered): the job runs the PR's own pitboss (`pip install .` on
+# pull_request), so a PR that changes this file or pitboss's parser can make its
+# own check-ready green; only the review of such a PR guards it. Running main's
+# pitboss under pull_request_target would close this, but that event runs the
+# base branch's copy of this file, which main does not have until this file
+# merges, so the first PR could never report check-ready; and merge_group runs
+# the queued commit's own code either way.
+name: check-ready
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited, ready_for_review]
+  merge_group:
+
+permissions:
+  contents: read
+  pull-requests: read
+  issues: read
+  checks: read
+  statuses: read
+
+jobs:
+  check-ready:
+    name: check-ready
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@8e5e7e5ab8b370d6c329ec480221332ada57f0ab # v3.5.2
+
+      - name: Set up Python
+        uses: actions/setup-python@57ded4d7d5e986d7296eab16560982c6dd7c923b
+        with:
+          python-version: "3.14"
+
+      - name: Install pitboss from this commit
+        run: pip install .
+
+      - name: Check the PR is ready
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number || github.event.merge_group.head_ref }}
+        run: pitboss check-ready "$GITHUB_REPOSITORY" "$PR"

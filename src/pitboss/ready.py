@@ -11,16 +11,28 @@ a check again only on a push or by hand.
 
 import argparse
 import functools
+import sys
 from collections.abc import Callable, Mapping
 
-from . import any_state, census, hub, learn, machine, outcomes, pulls, rechecks, writes
+from . import (
+    any_state,
+    census,
+    hub,
+    learn,
+    machine,
+    outcomes,
+    pulls,
+    rechecks,
+    vouching,
+)
+from . import writes
 from . import facet_types as fc
 from . import recheck_states as rs
 from .kinds import Action as Verb
 from .kinds import Unparseable, described
-from .seen import Gates
+from .seen import Gates, Texts
 
-Read = Callable[[hub.Runner, str, int, Gates], any_state.State]
+Read = Callable[[Texts, str, int, Gates], any_state.State]
 
 
 def check_ready_command(
@@ -28,8 +40,12 @@ def check_ready_command(
 ) -> int:
     """Print a PR's state as its CI reads it, and whether it may merge.
 
+    The association and the access each comment's trust is read from go to
+    standard error first, so the job's log says why a form counted or not
+    (keyword: trust).
+
     Args:
-        read: reads a PR into its state (the parser).
+        read: reads what was fetched of a PR into its state (the parser).
         options: the command line; ``pr`` is the PR's number, read from a merge
             queue's branch when the check runs for one.
         call: runs ``gh``.
@@ -38,7 +54,12 @@ def check_ready_command(
     Returns:
         0 when the state may merge, else 1.
     """
-    state = read(call, options.repo, options.pr, Gates(sight=fc.Sight.WITHOUT_CI))
+    texts = hub.fetch(call, options.repo, options.pr)
+    for line in vouching.trust_log(
+        texts.commented.comments, texts.commented.permissions
+    ):
+        print(line, file=sys.stderr)
+    state = read(texts, options.repo, options.pr, Gates(sight=fc.Sight.WITHOUT_CI))
     print(census.line(options.repo, state))
     return int(not machine.merge_ready(state))
 

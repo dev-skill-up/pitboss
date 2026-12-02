@@ -3,11 +3,12 @@
 import dataclasses
 import enum
 import re
-from collections.abc import Sequence
+from collections.abc import Sequence, Set
 
 from .kinds import Source
 from .bad import Bad, Fields
-from .fields import COMMENT_TEXT, COMMENT_TEXT_OR_EMPTY, one_of
+from .marks import checked_plan
+from .fields import COMMENT_TEXT, COMMENT_TEXT_OR_EMPTY, one_of, text_of
 
 GRADE = re.compile(r"(approved|changes needed)(?:\s*(?:\(.*\)|[,;:.].*))?")
 
@@ -28,12 +29,6 @@ HEADER = re.compile(r"^Independent review .* of head ([0-9a-f]{7,40}): (.+?)\s*$
 
 
 OLD_HEADER = re.compile(r"^Verdict: (.+?)\.? Reviewed head ([0-9a-f]{7,40})\.?\s*$")
-
-
-PLAN_DIGEST = re.compile(r"^Plan[ -]digest: (.*?)\s*$", re.M)
-
-
-GATE_REVIEWED = re.compile(r"^Reviewed: ([0-9a-f]{40})$", re.M)
 
 
 HEX = re.compile(r"[0-9a-f]+")
@@ -264,19 +259,6 @@ def plan_check(text: str) -> Event:
     return {"ok": Event.PLAN_OK, "refused": Event.PLAN_REFUSED}[word.group(1)]
 
 
-def checked_plan(text: str) -> str:
-    """Read the digest of the Plan a plan check was made of.
-
-    Args:
-        text: the comment.
-
-    Returns:
-        The digest, empty when the check records none.
-    """
-    found = PLAN_DIGEST.search(text)
-    return found.group(1) if found else ""
-
-
 def gate_review(text: str) -> Event:
     """Read a review in the form of a gate.
 
@@ -288,19 +270,6 @@ def gate_review(text: str) -> Event:
     """
     lines = text.split("\n")
     return Event.GATE_APPROVED if "Verdict: approved" in lines else Event.GATE_OTHER
-
-
-def gate_head(text: str) -> str:
-    """Read the head a review in the form of a gate names.
-
-    Args:
-        text: the comment.
-
-    Returns:
-        The head, empty when no line names it.
-    """
-    found = GATE_REVIEWED.search(text)
-    return found.group(1) if found else ""
 
 
 def association_of(each: Fields) -> str:
@@ -320,11 +289,46 @@ def association_of(each: Fields) -> str:
     )
 
 
-def trusted_bodies(comments: Sequence[Fields]) -> Sequence[str]:
+def login_of(each: Fields) -> str:
+    """Read who wrote a comment.
+
+    Args:
+        each: an issue comment.
+
+    Returns:
+        Its author's login, empty when it has no ``user``: such a comment is not
+        trusted by access, as before pitboss#592 (keyword: trust).
+
+    Raises:
+        Bad: when its ``user`` is not an object with a login.
+    """
+    user = each.get("user")
+    if user is None:
+        return ""
+    if not isinstance(user, dict):
+        raise Bad(Source.COMMENTS, "user", user)
+    return text_of(Source.COMMENTS, user, "login")
+
+
+def trusted(each: Fields, writers: Set[str]) -> bool:
+    """Say whether a comment's author is trusted.
+
+    Args:
+        each: an issue comment.
+        writers: the authors with write access.
+
+    Returns:
+        Whether its association or its author's access trusts it.
+    """
+    return association_of(each) in TRUSTED or login_of(each) in writers
+
+
+def trusted_bodies(comments: Sequence[Fields], writers: Set[str]) -> Sequence[str]:
     """Read the text of every comment by a trusted author.
 
     Args:
         comments: the issue comments.
+        writers: the authors with write access (keyword: trust).
 
     Returns:
         Their texts, in order.
@@ -332,23 +336,23 @@ def trusted_bodies(comments: Sequence[Fields]) -> Sequence[str]:
     return [
         COMMENT_TEXT_OR_EMPTY(each, "body")
         for each in comments
-        if association_of(each) in TRUSTED
+        if trusted(each, writers)
     ]
 
 
-def comment_form(each: Fields) -> tuple[str, str] | None:
+def comment_form(each: Fields, writers: Set[str]) -> tuple[str, str] | None:
     """Pick the trusted comments that are one of the forms.
 
     Args:
         each: an issue comment.
+        writers: the authors with write access (keyword: trust).
 
     Returns:
         The form's name and the comment text, None for any other comment.
     """
-    trust = association_of(each)
     body = COMMENT_TEXT_OR_EMPTY(each, "body")
     names = [n for n in FORMS if body.startswith(n)]
-    return (names[0], body) if trust in TRUSTED and names else None
+    return (names[0], body) if trusted(each, writers) and names else None
 
 
 def review_event(text: str) -> Event:
@@ -374,17 +378,18 @@ FORMS = {
 
 
 def thread(
-    comments: Sequence[Fields],
+    comments: Sequence[Fields], writers: Set[str]
 ) -> tuple[Sequence[Event], Sequence[str], Sequence[ReviewNote]]:
     """Read the trusted comments of a PR.
 
     Args:
         comments: its issue comments.
+        writers: the authors with write access (keyword: trust).
 
     Returns:
         The events in order, what each says, and the reviews in order.
     """
-    found = [f for f in map(comment_form, comments) if f is not None]
+    found = [f for f in (comment_form(c, writers) for c in comments) if f is not None]
     reviews = [read_review(b) for n, b in found if FORMS[n] is review_event]
     events = [FORMS[n](b) for n, b in found]
     return events, [b for _, b in found], reviews

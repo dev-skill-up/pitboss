@@ -13,11 +13,10 @@ from . import kinds
 from .handles import explained
 from .lights import Light
 from .seen import Seen
+from .marks import checked_plan, gate_head
 from .thread import (
     Event,
     ReviewNote,
-    checked_plan,
-    gate_head,
     ruling_marks,
 )
 
