@@ -23,6 +23,7 @@ from . import (
     repos,
     taking,
     tickets,
+    worktrees,
 )
 from . import states as s
 from . import any_state, outcomes
@@ -370,6 +371,7 @@ COMMANDS = {
     "census": census_command,
     "owner-count": owner_command,
     "stale-branches": branch_command.stale_branches_command,
+    "clean-worktrees": worktrees.clean_worktrees_command,
     **ready.commands(parse.pull),
 }
 
