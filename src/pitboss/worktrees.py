@@ -5,18 +5,27 @@ directory, and shares no state with the rest of pitboss.
 """
 
 import argparse
+import collections.abc
 import dataclasses
 import enum
 import json
 import pathlib
-from collections.abc import Set
 
-from . import hub, outcomes
-from .runner import Runner, get
+from . import hub, outcomes, runner
 
 
 class Kept(enum.Enum):
-    """Why a directory is kept."""
+    """Why a directory is kept.
+
+    Attributes:
+        NOT_A_WORKTREE: it is a clone, a plain directory or a file.
+        DEVICE: it is under /dev.
+        DETACHED: no branch is checked out in it.
+        OPEN_PULL: its branch has an open PR.
+        DIRTY: its tree is not clean.
+        UNPUSHED: a local commit is on no remote.
+        UNREADABLE: git could not read it.
+    """
 
     NOT_A_WORKTREE = "not a linked worktree"
     DEVICE = "under /dev"
@@ -27,7 +36,7 @@ class Kept(enum.Enum):
     UNREADABLE = "git could not read it"
 
 
-@dataclasses.dataclass(frozen=True, slots=True)
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
 class Said:
     """What is done with one directory.
 
@@ -40,7 +49,7 @@ class Said:
     failed: bool
 
 
-def open_branches(text: str, repo: str) -> Set[str]:
+def open_branches(text: str, repo: str) -> collections.abc.Set[str]:
     """Read the branches of ``repo`` that an open PR comes from.
 
     Args:
@@ -49,9 +58,6 @@ def open_branches(text: str, repo: str) -> Set[str]:
 
     Returns:
         The branch names.
-
-    Raises:
-        ValueError: when the text is not a list of pages of PRs.
     """
     pages = json.loads(text)
     rows = [row for page in pages for row in page]
@@ -74,7 +80,7 @@ def in_dev(path: pathlib.Path) -> bool:
     return here == pathlib.Path("/dev") or pathlib.Path("/dev") in here.parents
 
 
-def ask(git: Runner, path: pathlib.Path, *args: str) -> str | None:
+def ask(git: runner.Runner, path: pathlib.Path, *args: str) -> str | None:
     """Ask git about a directory.
 
     Args:
@@ -91,7 +97,9 @@ def ask(git: Runner, path: pathlib.Path, *args: str) -> str | None:
         return None
 
 
-def why_kept(git: Runner, path: pathlib.Path, open_now: Set[str]) -> Kept | None:
+def why_kept(
+    git: runner.Runner, path: pathlib.Path, open_now: collections.abc.Set[str]
+) -> Kept | None:
     """Find what keeps a directory, in the order that costs least.
 
     Args:
@@ -120,7 +128,7 @@ def why_kept(git: Runner, path: pathlib.Path, open_now: Set[str]) -> Kept | None
     )
 
 
-def remove(git: Runner, path: pathlib.Path) -> Said:
+def remove(git: runner.Runner, path: pathlib.Path) -> Said:
     """Remove a worktree through the repository it belongs to.
 
     ``git worktree remove`` refuses a tree that is not clean, so a change made since
@@ -139,8 +147,8 @@ def remove(git: Runner, path: pathlib.Path) -> Said:
         ).strip()
         git([f"--git-dir={common}", "worktree", "remove", str(path)])
     except outcomes.Failure as failure:
-        return Said(f"failed: {failure.message}", failed=True)
-    return Said("removed", failed=False)
+        return Said(text=f"failed: {failure.message}", failed=True)
+    return Said(text="removed", failed=False)
 
 
 def clean_worktrees_command(
@@ -162,33 +170,75 @@ def clean_worktrees_command(
     """
     try:
         open_now = open_branches(
-            get(call, f"repos/{options.repo}/pulls?state=open"), options.repo
+            runner.get(call, f"repos/{options.repo}/pulls?state=open"), options.repo
         )
     except (ValueError, KeyError, TypeError) as bad:
         print(f"{options.repo}: cannot read the open PRs ({bad!r})")
         return 1
+    finish = remove if options.no_dry_run else would_remove
+    return report(git, pathlib.Path(options.directory), open_now, finish)
+
+
+Finish = collections.abc.Callable[[runner.Runner, pathlib.Path], Said]
+
+
+def report(
+    git: runner.Runner,
+    directory: pathlib.Path,
+    open_now: collections.abc.Set[str],
+    finish: Finish,
+) -> int:
+    """Deal with each directory of a directory and print what was done.
+
+    Args:
+        git: runs ``git``.
+        directory: what holds the worktrees.
+        open_now: the branches with an open PR.
+        finish: what is done with a finished worktree.
+
+    Returns:
+        1 when a removal failed, else 0.
+    """
     done = [
-        (path, said(git, path, open_now, options.no_dry_run))
-        for path in sorted(pathlib.Path(options.directory).iterdir())
+        (path, dispose(git, path, open_now, finish))
+        for path in sorted(directory.iterdir())
         if path.is_dir()
     ]
     print("\n".join(f"{path}: {what.text}" for path, what in done))
     return int(any(what.failed for _, what in done))
 
 
-def said(git: Runner, path: pathlib.Path, open_now: Set[str], delete: bool) -> Said:
-    """Say what is done with one directory, and do it when asked.
+def would_remove(git: runner.Runner, path: pathlib.Path) -> Said:
+    """Say that a finished worktree would go, and leave it.
+
+    Args:
+        git: runs ``git``; not used.
+        path: the worktree; not used.
+
+    Returns:
+        The line for a dry run.
+    """
+    return Said(text="would remove", failed=False)
+
+
+def dispose(
+    git: runner.Runner,
+    path: pathlib.Path,
+    open_now: collections.abc.Set[str],
+    finish: Finish,
+) -> Said:
+    """Keep a directory that something keeps, and finish the others.
 
     Args:
         git: runs ``git``.
         path: the directory.
         open_now: the branches with an open PR.
-        delete: whether a finished worktree is removed, else only listed.
+        finish: what is done with a finished worktree: remove it, or say so.
 
     Returns:
         What was done.
     """
     kept = why_kept(git, path, open_now)
     if kept:
-        return Said(f"kept: {kept.value}", failed=False)
-    return remove(git, path) if delete else Said("would remove", failed=False)
+        return Said(text=f"kept: {kept.value}", failed=False)
+    return finish(git, path)

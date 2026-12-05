@@ -23,11 +23,9 @@ from . import (
     repos,
     taking,
     tickets,
-    worktrees,
 )
 from . import states as s
-from . import any_state, outcomes
-from . import handles
+from . import any_state, handles, outcomes, worktrees
 from . import kinds
 from .bad import Bad
 from .pressing import read as pressure_read
