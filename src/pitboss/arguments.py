@@ -24,6 +24,17 @@ Delete:   {UVX} stale-branches OWNER/NAME --no-dry-run
 """
 
 
+CLEAN_EPILOG = f"""A worktree is removed only when its branch has no open PR, its tree
+is clean and every commit of its local branches is on a remote. A clone, a directory
+that is not a worktree, a detached worktree and anything under /dev are kept and said
+so.
+Without --no-dry-run nothing is removed.
+
+Dry run:  {UVX} clean-worktrees OWNER/NAME DIRECTORY
+Remove:   {UVX} clean-worktrees OWNER/NAME DIRECTORY --no-dry-run
+"""
+
+
 def add_filing(sub: "argparse._SubParsersAction[argparse.ArgumentParser]") -> None:
     """Add ``file-ticket``, whose arguments are the parts of a ticket.
 
@@ -82,6 +93,25 @@ def add_stale_branches(
     one.add_argument("--no-dry-run", action="store_true")
 
 
+def add_clean_worktrees(
+    sub: "argparse._SubParsersAction[argparse.ArgumentParser]",
+) -> None:
+    """Add ``clean-worktrees``: a dry run unless ``--no-dry-run`` is given.
+
+    Args:
+        sub: the commands.
+    """
+    one = sub.add_parser(
+        "clean-worktrees",
+        help="list or remove the worktrees of a directory whose work is finished",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=CLEAN_EPILOG,
+    )
+    one.add_argument("repo")
+    one.add_argument("directory")
+    one.add_argument("--no-dry-run", action="store_true")
+
+
 # A merge queue's branch names the PR it tests (keyword: check-ready).
 QUEUE_BRANCH = re.compile(
     r"(?:refs/heads/)?gh-readonly-queue/.+/pr-(?P<queued>[0-9]+)-[0-9a-f]{40}"
@@ -136,6 +166,7 @@ def command_line(repo_words: Iterable[str]) -> argparse.ArgumentParser:
     sub.add_parser("expand").add_argument("template")
     add_filing(sub)
     add_stale_branches(sub)
+    add_clean_worktrees(sub)
     add_ready(sub)
     for every in (sub.add_parser("census"), sub.add_parser("owner-count")):
         every.add_argument("owner")
