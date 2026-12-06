@@ -11,17 +11,15 @@ import argparse
 import dataclasses
 import datetime
 import functools
-import pathlib
 from collections.abc import Callable, Mapping, Sequence
 
 from . import briefs, census, hub, kinds, machine, tickets
 from . import ticket_states as t
 from .any_state import State
-from .bad import Bad
+from .bad import Bad, Fields
 from .fields import moment, whole
 from .handles import Ref
 from .reading import joined
-from .refusal import unparseable
 from .runner import Command
 from .seen import Gates
 from .ticketed import LABELS, Priority
@@ -90,25 +88,48 @@ class Ranked:
     order: Order
 
 
-def orders(text: str, repo: str) -> Mapping[Ref, Order] | kinds.Unparseable:
-    """Read the priority label and the age of each open issue and PR.
+def order_of(row: Fields, repo: str) -> Mapping[Ref, Order]:
+    """Read the priority label and the age of one open issue or PR.
+
+    A PR's own labels are not read, as ``next`` reads none: it takes the
+    priority of the tickets it fixes.
+
+    Args:
+        row: the issue or PR, a row of the open issues answer.
+        repo: ``owner/name``.
+
+    Returns:
+        Its order; nothing for a row that cannot be read, which then ranks alone
+        as unread (the ticket parse already reports a ticket's bad row).
+    """
+    try:
+        found = None if "pull_request" in row else tickets.priority_of(row)
+        created = moment(ISSUE, row, "created_at")
+        return {
+            Ref(repo=repo, number=whole(ISSUE, row, "number")): Order(
+                priority=found, created=created
+            )
+        }
+    except Bad:
+        return {}
+
+
+def orders(text: str, repo: str) -> Mapping[Ref, Order]:
+    """Read the priority label and the age of each open issue and PR, row by row.
 
     Args:
         text: the open issues answer, whose rows hold the PRs too.
         repo: ``owner/name``.
 
     Returns:
-        Each item's order, or ``Unparseable``.
+        Each readable item's order; nothing when the answer cannot be read, which
+        the ticket parse already reports.
     """
     try:
-        return {
-            Ref(repo=repo, number=whole(ISSUE, x, "number")): Order(
-                priority=tickets.priority_of(x), created=moment(ISSUE, x, "created_at")
-            )
-            for x in joined(ISSUE, text)
-        }
-    except Bad as bad:
-        return unparseable(bad, 0)
+        rows = joined(ISSUE, text)
+    except Bad:
+        return {}
+    return {k: v for x in rows for k, v in order_of(x, repo).items()}
 
 
 def fixed(state: State) -> Sequence[Ref]:
@@ -180,21 +201,10 @@ def rank(found: Sequence[Holding]) -> Sequence[Ranked]:
         found: what each repository holds.
 
     Returns:
-        The items, the next one to work first; an issues answer that cannot be
-        read adds its ``Unparseable``.
+        The items, the next one to work first.
     """
-    read = [(x.repo, orders(x.issues, x.repo)) for x in found]
-    known = {
-        k: v
-        for _, m in read
-        if not isinstance(m, kinds.Unparseable)
-        for k, v in m.items()
-    }
-    items: list[tuple[str, State]] = [
-        *((x.repo, s) for x in found for s in x.states),
-        *((r, m) for r, m in read if isinstance(m, kinds.Unparseable)),
-    ]
-    placed = [position(r, s, known) for r, s in items]
+    known = {k: v for x in found for k, v in orders(x.issues, x.repo).items()}
+    placed = [position(x.repo, s, known) for x in found for s in x.states]
     return sorted([x for x in placed if x.order.priority is not Priority.LOW], key=key)
 
 
@@ -268,16 +278,15 @@ def rank_command(
 
     Args:
         listing: reads one repository's states.
-        options: the command line; ``project`` is a file naming the project's
-            repositories, ``owner/name`` each.
+        options: the command line; ``repo`` names the project's repositories,
+            ``owner/name`` each, as ``census --repo`` does.
         call: runs ``gh``.
         git: unused.
 
     Returns:
         The exit status.
     """
-    names = pathlib.Path(options.project).read_text().split()
-    found = rank([read_repository(call, n, listing) for n in names])
+    found = rank([read_repository(call, n, listing) for n in options.repo])
     print("\n".join(map(line, found)))
     return 0
 

@@ -2,8 +2,6 @@
 
 import dataclasses
 import json
-import pathlib
-import tempfile
 import unittest
 from collections.abc import Mapping, Sequence
 
@@ -39,7 +37,7 @@ def row(number: int, day: int, *labels: str) -> Mapping[str, object]:
     }
 
 
-def pull_row(number: int, day: int) -> object:
+def pull_row(number: int, day: int) -> Mapping[str, object]:
     """One PR's row of an open issues answer.
 
     Args:
@@ -116,7 +114,7 @@ class Project:
 
 
 def rank(**repos: hub.Runner) -> Sequence[str]:
-    """Run ``rank`` over a project file that names the repositories.
+    """Run ``rank`` over the repositories, each named by ``--repo``.
 
     Args:
         **repos: the runner of each repository, by its name under owner ``o``.
@@ -124,10 +122,8 @@ def rank(**repos: hub.Runner) -> Sequence[str]:
     Returns:
         The lines it printed.
     """
-    with tempfile.TemporaryDirectory() as there:
-        project = pathlib.Path(there) / "project"
-        project.write_text("".join(f"o/{n}\n" for n in repos))
-        code, out = run_with(cli.main, "rank", str(project), call=Project(repos=repos))
+    named = [w for n in repos for w in ("--repo", f"o/{n}")]
+    code, out = run_with(cli.main, "rank", *named, call=Project(repos=repos))
     assert_that(code, equal_to(0))
     return out.splitlines()
 
@@ -192,4 +188,28 @@ class TestRank(unittest.TestCase):
         lines = rank(bad=broken(), r=repository([row(8, 1, "p2")]))
         assert_that(lines[0], contains_string("p2 o/r PR_CREATE: ticket #8"))
         assert_that(lines[1], contains_string("none o/bad REPORT: #0: fix the parsing"))
-        assert_that(lines[2], contains_string("none o/bad REPORT: #0: fix the parsing"))
+        assert_that(len(lines), equal_to(2))
+
+    def test_a_bad_row_ranks_alone(self) -> None:
+        """A ticket with two priority labels leaves its neighbour's p0 in place."""
+        lines = rank(
+            a=repository([row(8, 1, "p0"), row(9, 2, "p0", "p1")]),
+            b=repository([row(5, 1, "p2")]),
+        )
+        assert_that(
+            lines,
+            equal_to(
+                [
+                    "p0 o/a PR_CREATE: ticket #8: open a PR for T8",
+                    "p2 o/b PR_CREATE: ticket #5: open a PR for T5",
+                    "none o/a REPORT: #9: fix the parsing issue: "
+                    "ISSUE field labels held 'p0,p1'",
+                ]
+            ),
+        )
+
+    def test_a_pull_labels_are_not_read(self) -> None:
+        """A PR with two priority labels ranks by the ticket it fixes, as ``next``."""
+        labelled = {**pull_row(3, 1), "labels": [{"name": "p0"}, {"name": "p1"}]}
+        lines = rank(r=repository([labelled, row(7, 1, "p2")], REVIEWED))
+        assert_that(lines[0], equal_to("p2 o/r MERGE: PR #3: merge it"))
