@@ -84,6 +84,18 @@ def recheck(
     return code, out, call.written
 
 
+def reported(checks: str, state: str) -> None:
+    """Assert that ``recheck-ready`` runs nothing again and only reports a state.
+
+    Args:
+        checks: the check runs of the head.
+        state: the state it must print.
+    """
+    code, out, wrote = recheck(checks)
+    assert_that((code, wrote), equal_to((0, [])))
+    assert_that(said(out), equal_to(f"{state} -> REPORT"))
+
+
 class TestRecheckReady(unittest.TestCase):
     """Recheck ready."""
 
@@ -106,9 +118,7 @@ class TestRecheckReady(unittest.TestCase):
     def test_newer_run_queued(self) -> None:
         """The newest run of the job decides: a queued one is not done."""
         queued = (9, "check-ready", "queued", 2)
-        code, out, wrote = recheck(check_runs(OWN_DONE, OTHER_DONE, queued))
-        assert_that((code, wrote), equal_to((0, [])))
-        assert_that(said(out), equal_to("RECHECK_RUNNING -> REPORT"))
+        reported(check_runs(OWN_DONE, OTHER_DONE, queued), "RECHECK_RUNNING")
 
     def test_other_runs_do_not_hold_it(self) -> None:
         """A job not done in another run does not hold the job's own run."""
@@ -141,6 +151,14 @@ class TestRecheckReady(unittest.TestCase):
         code, out, wrote = recheck(check_runs(skipped, busy))
         assert_that((code, wrote), equal_to((0, [])))
         assert_that(said(out), equal_to("RECHECK_RUNNING -> REPORT"))
+
+    def test_newer_run_without_the_job_yet(self) -> None:
+        """A newer run of the workflow that has not made the job hides the old one.
+
+        The old run's job is not run again (keyword: superseded-runs).
+        """
+        newer = (9, "check", "in_progress", 2)
+        reported(check_runs(OWN_DONE, OTHER_DONE, newer), "RECHECK_MISSING")
 
     def test_skipped_sibling(self) -> None:
         """Only the job's own newest run's conclusion decides, not a sibling's."""

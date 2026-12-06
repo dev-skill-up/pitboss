@@ -9,7 +9,7 @@ from collections.abc import Sequence
 from . import kinds
 from . import recheck_states as rs
 from .bad import Bad, Fields
-from .fields import CHECK_TEXT, newest_by_id, one_of, suite_of, whole
+from .fields import CHECK_TEXT, current, newest_by_id, one_of, suite_of, whole
 from .lights import PENDING
 from .reading import joined
 from .refusal import unparseable
@@ -56,7 +56,7 @@ def found(runs: Sequence[Fields], job: str) -> rs.Recheck:
     """
     mine = [
         c
-        for c in newest_by_id(kinds.Source.CHECKS, runs, "name")
+        for c in newest_by_id(kinds.Source.CHECKS, current(runs), "name")
         if CHECK_TEXT(c, "name") == job
     ]
     if not mine:
