@@ -19,6 +19,14 @@ E2E_FAILED = [("e2e (perf)", "completed", "failure")]
 WHY_HOLD = {"why": "hold"}
 PRESSURE = {"gates": {"pressure": True}}
 CHANGES = {"execution": "changes needed"}
+# Two refusals, a ruling and its steps done (pitboss#617, keyword: steps-done).
+ANSWERED = [
+    world.PLAN_OK,
+    CHANGES,
+    CHANGES,
+    f"Opus ruling at head {world.HEAD}.\nRuling: do these steps",
+    f"Ruling steps done at head {world.HEAD}.",
+]
 
 
 class TestHeld(unittest.TestCase):
@@ -181,6 +189,21 @@ class TestGraded(unittest.TestCase):
                     {"reasons": ["because"]},
                 ),
                 (Tag.REJECTED_AGAIN, {"thread": bad}, {"reasons": has_length(2)}),
+            ],
+        )
+
+    def test_the_steps_of_a_ruling_are_done(self) -> None:
+        """The steps done answer the refusals before them (pitboss#617).
+
+        The Plan is checked again, and a review after it counts afresh.
+        """
+        shapes.sweep_kinds(
+            self,
+            [
+                (Tag.PLAN_UNCHECKED, {"thread": ANSWERED}, {}),
+                (Tag.PLAN_REFUSED, {"thread": [*ANSWERED, world.PLAN_NO]}, {}),
+                (Tag.UNREVIEWED, {"thread": [*ANSWERED, world.PLAN_OK]}, {}),
+                (Tag.REJECTED, {"thread": [*ANSWERED, world.PLAN_OK, CHANGES]}, {}),
             ],
         )
 
