@@ -102,6 +102,31 @@ def thread_of(case: Case) -> str:
     return json.dumps([[*kept, *added]])
 
 
+def with_statuses(pr: PullAnswers, *added: tuple[str, str]) -> PullAnswers:
+    """A real PR whose head has more commit statuses, as a gate sets its own.
+
+    Args:
+        pr: the PR.
+        *added: each status to add: its context and its state (keyword: gate).
+
+    Returns:
+        The PR, its statuses answer with them after its own.
+    """
+    answer = pr.answers["status"]
+    page, *rest = json.loads(answer)
+    rows = [
+        {
+            "id": number,
+            "context": context,
+            "state": state,
+            "updated_at": page["statuses"][-1]["updated_at"],
+        }
+        for number, (context, state) in enumerate(added, 1)
+    ]
+    status = json.dumps([{**page, "statuses": [*page["statuses"], *rows]}, *rest])
+    return dataclasses.replace(pr, answers={**pr.answers, "status": status})
+
+
 def answers(case: Case) -> hub.Runner:
     """A ``gh`` that answers as GitHub did for the PR, with the case's changes.
 

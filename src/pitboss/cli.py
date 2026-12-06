@@ -370,7 +370,7 @@ COMMANDS = {
     "owner-count": owner_command,
     "stale-branches": branch_command.stale_branches_command,
     "clean-worktrees": worktrees.clean_worktrees_command,
-    **ready.commands(parse.pull),
+    **ready.commands(parse.pull, asked, dispatch.run),
 }
 
 

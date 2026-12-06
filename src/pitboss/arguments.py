@@ -142,7 +142,9 @@ def pull_number(text: str) -> int:
 
 
 def add_ready(sub: "argparse._SubParsersAction[argparse.ArgumentParser]") -> None:
-    """Add ``check-ready`` and ``recheck-ready`` (keyword: check-ready).
+    """Add ``check-ready``, ``recheck-ready`` and ``review-form``.
+
+    The area is the check a repository requires (keyword: check-ready).
 
     Args:
         sub: the commands.
@@ -154,6 +156,10 @@ def add_ready(sub: "argparse._SubParsersAction[argparse.ArgumentParser]") -> Non
     again.add_argument("repo")
     again.add_argument("number", type=int)
     again.add_argument("--job", default="check-ready")
+    form = sub.add_parser("review-form")
+    form.add_argument("repo")
+    form.add_argument("number", type=int)
+    add_options(form)
 
 
 def command_line(repo_words: Iterable[str]) -> argparse.ArgumentParser:
