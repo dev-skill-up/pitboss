@@ -266,8 +266,26 @@ PLANNED: Final[Mapping[fc.PlanCheck, Stage]] = {
     fc.PlanCheck.REFUSED: refused_plan,
     fc.PlanCheck.PASSED: table(REVIEWED, lambda f: f.grading.review),
 }
+planned: Stage = table(PLANNED, lambda f: f.grading.plan)
+
+
+def cleared(c: rd.Dossier) -> s.PullState:
+    """Name the state of a PR that is clean, current and has no failed check.
+
+    The relock's body meets the tree, base and failure stages first (pitboss#605).
+
+    Args:
+        c: the case.
+
+    Returns:
+        ``Relock`` for the relock's body, else the plan check's stage.
+    """
+    rows = {fc.Sections.RELOCK: lambda d: s.Relock(pr=pr_of(d))}
+    return rows.get(c.facets.standing.sections, planned)(c)
+
+
 FAILED: Final[Mapping[fc.Failure, Stage]] = {
-    fc.Failure.NONE: table(PLANNED, lambda f: f.grading.plan),
+    fc.Failure.NONE: cleared,
     fc.Failure.CROSS_REPO: lambda c: s.CrossRepo(
         pr=pr_of(c), causes=c.seen.flags.reds.causes
     ),
@@ -286,10 +304,11 @@ TREED: Final[Mapping[fc.Tree, Stage]] = {
     fc.Tree.CONFLICT: lambda c: s.Conflict(pr=pr_of(c)),
     fc.Tree.CLEAN: table(BASED, lambda f: f.standing.base),
 }
+treed: Stage = table(TREED, lambda f: f.standing.tree)
 SECTIONED: Final[Mapping[fc.Sections, Stage]] = {
     fc.Sections.MISSING: lacking,
-    fc.Sections.RELOCK: lambda c: s.Relock(pr=pr_of(c)),
-    fc.Sections.COMPLETE: table(TREED, lambda f: f.standing.tree),
+    fc.Sections.RELOCK: treed,
+    fc.Sections.COMPLETE: treed,
 }
 AFTER_STEPS: Final[Mapping[fc.PlanCheck, Stage]] = {
     **PLANNED,

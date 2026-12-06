@@ -1,4 +1,8 @@
-"""A relock PR is a state of its own: pitboss asks it for no Plan or Execution."""
+"""A relock PR is a state of its own: pitboss asks it for no Plan or Execution.
+
+It is that state only when it is clean, current and has no failed check
+(pitboss#605): a conflict, a base it is behind and a failure are read as for any PR.
+"""
 
 import unittest
 
@@ -6,9 +10,10 @@ from hamcrest import assert_that, equal_to
 
 from pitboss import briefs, kinds, parse
 from pitboss import states as s
-from pitboss.kinds import Action as Verb
+from pitboss.kinds import Action as Verb, Tag
 from pitboss import machine
 
+from . import patterns as pat
 from . import world
 
 # bats-lang/xml-tree#77 as GitHub answered it on 2026-12-01 (pitboss#583).
@@ -64,6 +69,9 @@ BODY = (
 )
 BRANCH = "relock/2026-11-30"
 HEAD = "4aaf27c3b1462688026c68db45e10de9eb7a6e7b"
+# A red lint status older than the newest check run is outdated (test_stale).
+OLDER = "2026-11-25T15:58:22Z"
+NEWER = "2026-11-29T17:11:20Z"
 
 
 def xml_tree_77(**over: object) -> s.PullState | kinds.Unparseable:
@@ -96,3 +104,28 @@ class TestRelock(unittest.TestCase):
         for over in ({"branch": "worker/77"}, {"body": "The relock, by hand."}):
             with self.subTest(over=over):
                 assert_that(briefs.brief(xml_tree_77(**over)), equal_to(said))
+
+    def test_a_relock_meets_the_tree_base_and_failure_stages(self) -> None:
+        """A relock PR in conflict, behind, red or outdated is that state (#605).
+
+        bats-lang/bats#700 was in conflict and bats-lang/quire#1354 red and behind,
+        and both were read as a relock PR.
+        """
+        red = [("canonical-files", "completed", "failure")]
+        done = {"status": "completed", "conclusion": "success"}
+        ran = {"id": 1, "name": "ci", "check_suite": {"id": 1}, **done}
+        lint = pat.status_row("guidelines-lint", "failure", updated_at=OLDER)
+        stale: dict[str, object] = {
+            "checks": pat.slurp_rows("check_runs", ran | {"completed_at": NEWER}),
+            "statuses": pat.slurp_statuses(lint),
+        }
+        cases: list[tuple[dict[str, object], Tag]] = [
+            ({"mergeable_state": "dirty"}, Tag.CONFLICT),
+            ({"mergeable_state": "behind"}, Tag.BEHIND),
+            ({"run": red}, Tag.CHECK_RED),
+            (stale, Tag.OUTDATED),
+            ({}, Tag.RELOCK),
+        ]
+        for over, tag in cases:
+            with self.subTest(tag=tag):
+                assert_that(xml_tree_77(**over).tag, equal_to(tag))
