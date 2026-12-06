@@ -15,21 +15,27 @@ from .doubles import Answering, Table
 CheckRow = tuple[int, str, str, int]
 OWN_DONE: CheckRow = (5, "check-ready", "completed", 1)
 OTHER_DONE: CheckRow = (6, "check", "completed", 1)
+RERUN_5 = "repos/o/r/actions/jobs/5/rerun"
 
 
 def check_runs(*each: CheckRow) -> str:
     """The check runs of a head, each with its check suite.
 
     Args:
-        *each: id, name, status, suite.
+        *each: id, name, status, suite; the statuses ``skipped`` and
+            ``cancelled`` are a completed run of that conclusion.
 
     Returns:
         The slurped answer.
     """
-    ended = {"completed": "failure"}
+    ended = {
+        "completed": ("completed", "failure"),
+        "skipped": ("completed", "skipped"),
+        "cancelled": ("completed", "cancelled"),
+    }
     rows = [
-        {"id": i, "name": n, "status": s, "conclusion": ended.get(s)}
-        | {"check_suite": {"id": suite}}
+        dict(zip(("status", "conclusion"), ended.get(s, (s, None))))
+        | {"id": i, "name": n, "check_suite": {"id": suite}}
         for i, n, s, suite in each
     ]
     return json.dumps([{"check_runs": rows}])
@@ -116,6 +122,48 @@ class TestRecheckReady(unittest.TestCase):
         code, out, wrote = recheck(check_runs(OTHER_DONE))
         assert_that((code, wrote), equal_to((0, [])))
         assert_that(said(out), equal_to("RECHECK_MISSING -> REPORT"))
+
+    def test_skipped(self) -> None:
+        """A job its done run skipped is not run again: a rerun keeps the run's event.
+
+        pitboss#614: on bats-lang/quire#1349, a draft when its run started, each
+        rerun of ``check-ready`` was skipped again, and ``recheck-ready`` said Done.
+        """
+        skipped = (5, "check-ready", "skipped", 1)
+        code, out, wrote = recheck(check_runs(skipped, OTHER_DONE))
+        assert_that((code, wrote), equal_to((0, [])))
+        assert_that(said(out), equal_to("RECHECK_SKIPPED -> REPORT"))
+
+    def test_skipped_run_not_done(self) -> None:
+        """A skipped job whose run is not done is running: the run is read first."""
+        skipped = (5, "check-ready", "skipped", 1)
+        busy = (6, "check", "in_progress", 1)
+        code, out, wrote = recheck(check_runs(skipped, busy))
+        assert_that((code, wrote), equal_to((0, [])))
+        assert_that(said(out), equal_to("RECHECK_RUNNING -> REPORT"))
+
+    def test_skipped_sibling(self) -> None:
+        """Only the job's own newest run's conclusion decides, not a sibling's."""
+        sibling = (6, "check", "skipped", 1)
+        code, out, wrote = recheck(check_runs(OWN_DONE, sibling))
+        assert_that(said(out), equal_to("RECHECK_FINISHED -> RERUN_JOB"))
+        assert_that((code, reran(wrote)), equal_to((0, [RERUN_5])))
+
+    def test_cancelled(self) -> None:
+        """A cancelled job in a done run is run again (pitboss#614's own case)."""
+        cancelled = (5, "check-ready", "cancelled", 1)
+        code, out, wrote = recheck(check_runs(cancelled, OTHER_DONE))
+        assert_that(said(out), equal_to("RECHECK_FINISHED -> RERUN_JOB"))
+        assert_that((code, reran(wrote)), equal_to((0, [RERUN_5])))
+
+    def test_completed_without_conclusion(self) -> None:
+        """A completed run with no conclusion cannot be read."""
+        bare = {"id": 5, "name": "check-ready", "status": "completed"}
+        ended = [bare | {"conclusion": None, "check_suite": {"id": 1}}]
+        code, out, wrote = recheck(json.dumps([{"check_runs": ended}]))
+        assert_that((code, wrote), equal_to((1, [])))
+        assert_that(out.startswith("o/r#3: "), equal_to(True))
+        assert_that("conclusion" in out, equal_to(True))
 
     def test_job_named(self) -> None:
         """``--job`` names the job."""
