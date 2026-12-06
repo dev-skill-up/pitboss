@@ -249,7 +249,7 @@ def plan_check(text: str) -> Event:
         ``PLAN_OK`` or ``PLAN_REFUSED``.
 
     Raises:
-        Bad: when it has no ``Plan check:`` line or says neither.
+        Bad: when its ``Plan check:`` line has no value or says neither.
     """
     found = PLAN_CHECK.search(text)
     said = found.group(1) if found else ""
@@ -372,7 +372,7 @@ FORMS = {
     "Verdict:": review_event,
     "Opus ruling": ruling,
     "Ruling steps done": steps_done,
-    "Plan check": plan_check,
+    "Plan check\nPlan check:": plan_check,
     "## Adversarial review": gate_review,
 }
 

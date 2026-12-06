@@ -85,7 +85,7 @@ class TestRefusals(unittest.TestCase):
             [
                 ("Ruling", ["Opus ruling"]),
                 ("Ruling", ["Opus ruling\nRuling: shrug"]),
-                ("Plan check", ["Plan check"]),
+                ("Plan check", ["Plan check\nPlan check:"]),
                 ("Plan check", ["Plan check\nPlan check: maybe"]),
             ],
         )
