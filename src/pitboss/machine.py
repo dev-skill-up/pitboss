@@ -109,6 +109,8 @@ RULES: Mapping[Tag, Rule] = {
     Tag.RECHECK_FINISHED: then_do(Verb.RERUN_JOB, Tag.RECHECK_RUNNING),
     Tag.RECHECK_RUNNING: then_do(Verb.REPORT, Tag.RECHECK_RUNNING),
     Tag.RECHECK_MISSING: then_do(Verb.REPORT, Tag.RECHECK_MISSING),
+    # pitboss#614, keyword: check-ready
+    Tag.RECHECK_SKIPPED: then_do(Verb.REPORT, Tag.RECHECK_SKIPPED),
     Tag.UNPARSEABLE: then_do(Verb.REPORT, Tag.UNPARSEABLE),
 }
 

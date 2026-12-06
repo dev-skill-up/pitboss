@@ -24,6 +24,21 @@ Delete:   {UVX} stale-branches OWNER/NAME --no-dry-run
 """
 
 
+CLEAN_EPILOG = f"""A worktree is removed only when its branch tracks a branch of
+OWNER/NAME, neither its branch nor that branch has an open PR, its tree is clean and
+every commit of its branch is on a remote. A branch that tracks the default branch
+and was never pushed under its own name is kept. A clone, a directory that is not a
+worktree, a symbolic link, a detached worktree, a branch that tracks no remote
+branch or one whose remote is not OWNER/NAME on github.com are kept and said so.
+The removal is git worktree remove: the files git ignores in a removed worktree go
+with it.
+Without --no-dry-run nothing is removed.
+
+Dry run:  {UVX} clean-worktrees OWNER/NAME DIRECTORY
+Remove:   {UVX} clean-worktrees OWNER/NAME DIRECTORY --no-dry-run
+"""
+
+
 def add_filing(sub: "argparse._SubParsersAction[argparse.ArgumentParser]") -> None:
     """Add ``file-ticket``, whose arguments are the parts of a ticket.
 
@@ -79,6 +94,25 @@ def add_stale_branches(
         epilog=STALE_EPILOG,
     )
     one.add_argument("repo")
+    one.add_argument("--no-dry-run", action="store_true")
+
+
+def add_clean_worktrees(
+    sub: "argparse._SubParsersAction[argparse.ArgumentParser]",
+) -> None:
+    """Add ``clean-worktrees``: a dry run unless ``--no-dry-run`` is given.
+
+    Args:
+        sub: the commands.
+    """
+    one = sub.add_parser(
+        "clean-worktrees",
+        help="list or remove the worktrees of a directory whose work is finished",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=CLEAN_EPILOG,
+    )
+    one.add_argument("repo")
+    one.add_argument("directory")
     one.add_argument("--no-dry-run", action="store_true")
 
 
@@ -142,6 +176,7 @@ def command_line(repo_words: Iterable[str]) -> argparse.ArgumentParser:
     sub.add_parser("expand").add_argument("template")
     add_filing(sub)
     add_stale_branches(sub)
+    add_clean_worktrees(sub)
     add_ready(sub)
     for every in (sub.add_parser("census"), sub.add_parser("owner-count")):
         every.add_argument("owner")

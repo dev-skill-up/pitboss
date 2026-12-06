@@ -77,11 +77,11 @@ def found(runs: Sequence[Fields], job: str) -> rs.Recheck:
     number = number_of(newest)
     suite = suite_of(newest)
     busy = [c for c in runs if suite_of(c) == suite and not done(c)]
-    return (
-        rs.RecheckRunning(job=job, id=number)
-        if busy
-        else rs.RecheckFinished(job=job, id=number)
-    )
+    if busy:
+        return rs.RecheckRunning(job=job, id=number)
+    if CHECK_TEXT(newest, "conclusion") == "skipped":
+        return rs.RecheckSkipped(job=job, id=number)
+    return rs.RecheckFinished(job=job, id=number)
 
 
 def recheck(checks: str, job: str, wanted: int) -> rs.Recheck | kinds.Unparseable:
