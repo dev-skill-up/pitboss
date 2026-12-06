@@ -3,8 +3,10 @@
 Each PR is a directory ``data/<owner>/<name>/<number>`` that holds the slurped
 answer of each call, as ``gh api --paginate --slurp`` gave it on 2026-12-01:
 ``pull``, ``comments``, ``files``, ``status`` (of the head), ``rules`` (of the
-base) and ``issues/<n>`` for each ticket the body fixes. A test names its own
-check runs, which are not kept.
+base), ``issues/<n>`` for each ticket the body fixes, and ``permissions/<login>``
+for a commenter's permission on the repository (keyword: trust): ``.json`` for
+an answer, ``.txt`` for what ``hub.get`` gives when gh fails (its error line).
+A test names its own check runs, which are not kept.
 """
 
 import dataclasses
@@ -25,12 +27,27 @@ class PullAnswers:
         number: the PR.
         answers: the text of each answer, by the name of its file.
         tickets: the text of each ticket's answer, by its number.
+        permissions: the text of each commenter's permission answer, by login.
     """
 
     repo: str
     number: int
     answers: Mapping[str, str]
     tickets: Mapping[int, str]
+    permissions: Mapping[str, str]
+
+
+def saved(root: pathlib.Path, kind: str) -> Mapping[str, str]:
+    """Read the answers kept in one directory of a real PR.
+
+    Args:
+        root: the PR's directory.
+        kind: ``issues`` or ``permissions``.
+
+    Returns:
+        Each answer's text, by the name of its file.
+    """
+    return {p.stem: p.read_text() for p in root.glob(f"{kind}/*.*")}
 
 
 def read_answers(repo: str, number: int) -> PullAnswers:
@@ -48,7 +65,8 @@ def read_answers(repo: str, number: int) -> PullAnswers:
         repo=repo,
         number=number,
         answers={p.stem: p.read_text() for p in root.glob("*.json")},
-        tickets={int(p.stem): p.read_text() for p in root.glob("issues/*.json")},
+        tickets={int(k): v for k, v in saved(root, "issues").items()},
+        permissions=saved(root, "permissions"),
     )
 
 

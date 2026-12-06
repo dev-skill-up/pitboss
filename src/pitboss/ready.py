@@ -22,15 +22,26 @@ import sys
 from collections.abc import Callable, Mapping
 from typing import TextIO
 
-from . import any_state, asks, census, hub, learn, machine, outcomes, pulls, rechecks
+from . import (
+    any_state,
+    asks,
+    census,
+    hub,
+    learn,
+    machine,
+    outcomes,
+    pulls,
+    rechecks,
+    vouching,
+)
 from . import writes
 from . import facet_types as fc
 from . import recheck_states as rs
 from .kinds import Action as Verb
 from .kinds import Unparseable, described
-from .seen import Gates
+from .seen import Gates, Texts
 
-Read = Callable[[hub.Runner, str, int, Gates], any_state.State]
+Read = Callable[[Texts, str, int, Gates], any_state.State]
 Asked = Callable[[argparse.Namespace], asks.Ask]
 Run = Callable[[Verb, any_state.State, asks.Ask, writes.Hub], outcomes.Outcome]
 END = "---- end of comment ----"
@@ -41,8 +52,12 @@ def without_ci(
 ) -> any_state.State:
     """Read a PR as its CI reads it: its own checks and base not looked at.
 
+    The association and the access each comment's trust is read from go to
+    standard error first, so the job's log says why a form counted or not
+    (keyword: trust).
+
     Args:
-        read: reads a PR into its state (the parser).
+        read: reads what was fetched of a PR into its state (the parser).
         options: the command line.
         call: runs ``gh``.
         number: the PR.
@@ -50,7 +65,12 @@ def without_ci(
     Returns:
         Its state.
     """
-    return read(call, options.repo, number, Gates(sight=fc.Sight.WITHOUT_CI))
+    texts = hub.fetch(call, options.repo, number)
+    for line in vouching.trust_log(
+        texts.commented.comments, texts.commented.permissions
+    ):
+        print(line, file=sys.stderr)
+    return read(texts, options.repo, number, Gates(sight=fc.Sight.WITHOUT_CI))
 
 
 def check_ready_command(
@@ -58,8 +78,12 @@ def check_ready_command(
 ) -> int:
     """Print a PR's state as its CI reads it, and whether it may merge.
 
+    The association and the access each comment's trust is read from go to
+    standard error first, so the job's log says why a form counted or not
+    (keyword: trust).
+
     Args:
-        read: reads a PR into its state (the parser).
+        read: reads what was fetched of a PR into its state (the parser).
         options: the command line; ``pr`` is the PR's number, read from a merge
             queue's branch when the check runs for one.
         call: runs ``gh``.

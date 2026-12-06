@@ -25,6 +25,7 @@ class Source(enum.Enum):
         REPOS: the repositories of an owner.
         BRANCHES: the remote branches of a repository.
         RUNNERS: the workflow runs of a repository, which say its runner pressure.
+        PERMISSIONS: a commenter's permission on a repository (keyword: trust).
     """
 
     LIST = enum.auto()
@@ -43,6 +44,7 @@ class Source(enum.Enum):
     REPOS = enum.auto()
     BRANCHES = enum.auto()
     RUNNERS = enum.auto()
+    PERMISSIONS = enum.auto()
 
 
 class Action(enum.Enum):
@@ -185,6 +187,8 @@ class Tag(enum.Enum):
         PRESSURE_CLEAR: no run waits for a runner that matters.
         PRESSURE_QUEUE: jobs of merge queue runs wait for a runner.
         PRESSURE_BACKLOG: runs of other events wait and none is running.
+        RUN_WAITING: a queued run that waits for a runner.
+        RUN_NEVER_STARTED: a queued run GitHub never started (no job, its head ran).
         RECHECK_FINISHED: the newest run of a job of a head is in a finished run.
         RECHECK_RUNNING: the newest run of a job of a head is in a run not done.
         RECHECK_MISSING: no run of a job of a head.
@@ -233,6 +237,8 @@ class Tag(enum.Enum):
     PRESSURE_CLEAR = enum.auto()
     PRESSURE_QUEUE = enum.auto()
     PRESSURE_BACKLOG = enum.auto()
+    RUN_WAITING = enum.auto()
+    RUN_NEVER_STARTED = enum.auto()
     RECHECK_FINISHED = enum.auto()
     RECHECK_RUNNING = enum.auto()
     RECHECK_MISSING = enum.auto()

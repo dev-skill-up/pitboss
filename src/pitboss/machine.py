@@ -6,7 +6,7 @@ Pure. It reads only the tag of the state it is given, never a field.
 import dataclasses
 from collections.abc import Mapping, Sequence
 
-from . import any_state, branch_states, pressure_states, recheck_states
+from . import any_state, branch_states, pressure_states, recheck_states, unstarted
 from .kinds import Action as Verb, Tag
 
 
@@ -102,6 +102,10 @@ RULES: Mapping[Tag, Rule] = {
     Tag.PRESSURE_CLEAR: then_do(Verb.REPORT, Tag.PRESSURE_CLEAR),
     Tag.PRESSURE_QUEUE: then_do(Verb.REPORT, Tag.PRESSURE_QUEUE),
     Tag.PRESSURE_BACKLOG: then_do(Verb.REPORT, Tag.PRESSURE_BACKLOG),
+    # A run GitHub never started (keyword: never-started) leaves by a new head or a
+    # cancel; it is reported, and nothing of PRESSURE_HOLDS waits for it.
+    Tag.RUN_WAITING: then_do(Verb.REPORT, Tag.RUN_WAITING, Tag.RUN_NEVER_STARTED),
+    Tag.RUN_NEVER_STARTED: then_do(Verb.REPORT, Tag.RUN_NEVER_STARTED),
     Tag.RECHECK_FINISHED: then_do(Verb.RERUN_JOB, Tag.RECHECK_RUNNING),
     Tag.RECHECK_RUNNING: then_do(Verb.REPORT, Tag.RECHECK_RUNNING),
     Tag.RECHECK_MISSING: then_do(Verb.REPORT, Tag.RECHECK_MISSING),
@@ -196,6 +200,7 @@ def next_rule(
         any_state.State
         | branch_states.Branch
         | pressure_states.Pressure
+        | unstarted.Run
         | recheck_states.Recheck
     ),
 ) -> Rule:

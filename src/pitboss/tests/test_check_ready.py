@@ -1,11 +1,13 @@
 """``check-ready``: a PR's state with its CI not looked at, past the plan check or not.
 
-The PRs are real (quire#1157, quire#1147, xml-tree#77, as GitHub answered them on
-2026-12-01, ``real.py``); each case changes one thing of one of them, the way
-GitHub would answer it, and runs the command against those answers.
+The PRs are real (quire#1157, quire#1147, xml-tree#77 and pitboss#584, as GitHub
+answered them on 2026-12-01, ``real.py``); each case changes one thing of one of
+them, the way GitHub would answer it, and runs the command against those answers.
 """
 
+import contextlib
 import dataclasses
+import io
 import json
 import unittest
 from collections.abc import Callable, Mapping
@@ -31,12 +33,18 @@ from .real import PullAnswers, pull_field, read_answers
 UNCHECKED_PULL = read_answers("bats-lang/quire", 1157)
 REVIEWED_PULL = read_answers("bats-lang/quire", 1147)
 RELOCK_PULL = read_answers("bats-lang/xml-tree", 77)
+# pitboss#584 at its head, as pitboss's own check-ready job (pitboss#587) reads it.
+PITBOSS_PULL = read_answers("dev-skill-up/pitboss", 584)
+HEAD: str = json.loads(PITBOSS_PULL.answers["pull"])[0]["head"]["sha"]
+PLAN = digests.plan_digests(str(pull_field(PITBOSS_PULL, "body")))[0]
+PLAN_OK = plan_check("ok", PLAN)
+APPROVED = world.review(head=HEAD, digest=PLAN)
 # The states of what is not a PR: tickets, branches, runners and reruns.
 NOT_PULLS = {
     Tag[name] for name in """TICKET_CLOSED UNPRIORITIZED TICKET_NEEDS_PR TICKET_HAS_PR
     TICKET_BLOCKED TICKET_CONDITIONAL TICKET_SPLIT TICKET_PRESSED BRANCH_STALE
     BRANCH_KEPT PRESSURE_CLEAR PRESSURE_QUEUE PRESSURE_BACKLOG RECHECK_FINISHED
-    RECHECK_RUNNING RECHECK_MISSING""".split()
+    RECHECK_RUNNING RECHECK_MISSING RUN_WAITING RUN_NEVER_STARTED""".split()
 }
 QUEUE_BRANCH = "gh-readonly-queue/main/pr-{}-" + "c" * 40
 
@@ -61,7 +69,8 @@ def ready(case: Case, pr: str = "") -> tuple[int, str]:
         The exit status and the state it printed.
     """
     argv = ("check-ready", case.pr.repo, pr or str(case.pr.number))
-    code, out = run(cli.main, *argv, call=answers(case))
+    with contextlib.redirect_stderr(io.StringIO()):
+        code, out = run(cli.main, *argv, call=answers(case))
     return code, out.split(": ")[1].split(" ->")[0]
 
 
@@ -172,7 +181,13 @@ class TestCheckReadyStates(unittest.TestCase):
 
     def test_plan_ok_by_an_untrusted_author(self) -> None:
         """A passing check by an author who is not trusted is not ready."""
-        case = dataclasses.replace(CHECKED, association="CONTRIBUTOR")
+        # Its author reads ``read``, as GitHub answers for ghost (keyword: trust).
+        reader = {
+            "someone": read_answers("dev-skill-up/pitboss", 589).permissions["ghost"]
+        }
+        case = dataclasses.replace(
+            CHECKED, association="CONTRIBUTOR", permissions=reader
+        )
         assert_that(ready(case), equal_to((1, "PLAN_UNCHECKED")))
 
     def test_plan_edited_after_the_check(self) -> None:
@@ -312,3 +327,30 @@ class TestCheckReadyRule(unittest.TestCase):
         """A PR that cannot be read is not ready."""
         code, _ = run(cli.main, "check-ready", "o/r", "3", call=fake(broken=True))
         assert_that(code, equal_to(1))
+
+
+class TestPitbossCheckReady(unittest.TestCase):
+    """The answer of pitboss's job for each step of a pitboss PR."""
+
+    def test_no_plan_check(self) -> None:
+        """pitboss#584 as it is has no plan check: the job is red."""
+        assert_that(ready(Case(pr=PITBOSS_PULL)), equal_to((1, "PLAN_UNCHECKED")))
+
+    def test_plan_check_no_review(self) -> None:
+        """A passing plan check and no review: the job is red."""
+        case = Case(pr=PITBOSS_PULL, comments=(PLAN_OK,))
+        assert_that(ready(case), equal_to((1, "UNREVIEWED")))
+
+    def test_plan_check_and_approval(self) -> None:
+        """A passing plan check and an approving review of the head: green."""
+        case = Case(pr=PITBOSS_PULL, comments=(PLAN_OK, APPROVED))
+        assert_that(ready(case), equal_to((0, "CHECKS_PENDING")))
+
+    def test_its_own_run_red(self) -> None:
+        """The job's own earlier red run does not keep a ready PR red."""
+        own = (
+            ("check-ready", "completed", "failure"),
+            ("lint", "completed", "success"),
+        )
+        case = Case(pr=PITBOSS_PULL, comments=(PLAN_OK, APPROVED), checks=own)
+        assert_that(ready(case), equal_to((0, "CHECKS_PENDING")))

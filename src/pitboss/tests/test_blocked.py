@@ -6,6 +6,7 @@ import unittest
 from collections.abc import Sequence
 
 
+from pitboss.trust import Commented
 from pitboss import actions, blocking, briefs, parse, waiting
 from pitboss import states as s
 import pitboss.handles as handles
@@ -87,7 +88,7 @@ class TestStated(unittest.TestCase):
                 json.dumps([{"body": "cannot be worked on until #3"}]),
             )
         ]
-        found = waiting.wanted(pull, WAIT, tickets, "o/r")
+        found = waiting.wanted(pull, Commented(comments=WAIT), tickets, "o/r")
         pat.same(
             found,
             [
@@ -100,12 +101,12 @@ class TestStated(unittest.TestCase):
 
     def test_wanted_of_unreadable_pull_is_none(self) -> None:
         """An unreadable answer names no items."""
-        pat.same(waiting.wanted("x", "[]", [], "o/r"), [])
+        pat.same(waiting.wanted("x", Commented(comments="[]"), [], "o/r"), [])
 
     def test_untrusted_comment_does_not_block(self) -> None:
         """Only trusted comments state a dependency."""
         text = world.comments("cannot be worked on until #5", who="CONTRIBUTOR")
-        pat.same(waiting.wanted(world.pull(), text, [], "o/r"), [])
+        pat.same(waiting.wanted(world.pull(), Commented(comments=text), [], "o/r"), [])
 
 
 class TestDraft(unittest.TestCase):
