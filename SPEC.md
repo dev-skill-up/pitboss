@@ -37,8 +37,9 @@ runner injected; `push` is never forced.
 
 ## 4. Commands (`cli.py`)
 
-`next` prints each state's action and brief, `act` and `act-ticket` run the next action of one PR or ticket,
-`file-ticket` files a ticket.
+`next` prints each state's action and brief, `rank` prints those of every repository named by `--repo` as
+one list (work before reports, then p0, p1, p2 and no label, never p3, then a PR's step before a new PR, then
+oldest first), `act` and `act-ticket` run the next action of one PR or ticket, `file-ticket` files a ticket.
 
 ## 5. Tests
 

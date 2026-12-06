@@ -178,6 +178,7 @@ def command_line(repo_words: Iterable[str]) -> argparse.ArgumentParser:
     add_stale_branches(sub)
     add_clean_worktrees(sub)
     add_ready(sub)
+    sub.add_parser("rank").add_argument("--repo", action="append", required=True)
     for every in (sub.add_parser("census"), sub.add_parser("owner-count")):
         every.add_argument("owner")
         every.add_argument("--repo", action="append", default=[])
