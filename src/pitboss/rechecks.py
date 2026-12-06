@@ -9,9 +9,9 @@ from collections.abc import Sequence
 from . import kinds
 from . import recheck_states as rs
 from .bad import Bad, Fields
-from .fields import CHECK_TEXT, newest_by_id, one_of, whole
+from .fields import CHECK_TEXT, newest_by_id, one_of, suite_of, whole
 from .lights import PENDING
-from .reading import joined, object_of
+from .reading import joined
 from .refusal import unparseable
 
 CHECKS = kinds.Source.CHECKS
@@ -27,18 +27,6 @@ def number_of(row: Fields) -> int:
         Its ``id``.
     """
     return whole(CHECKS, row, "id")
-
-
-def suite_of(check: Fields) -> int:
-    """Read the check suite a check run is of.
-
-    Args:
-        check: the check run.
-
-    Returns:
-        The suite's number.
-    """
-    return number_of(object_of(CHECKS, "check_suite", check.get("check_suite")))
 
 
 def done(check: Fields) -> bool:

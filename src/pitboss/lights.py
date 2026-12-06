@@ -8,16 +8,18 @@ from . import kinds
 from .bad import Fields
 from .fields import (
     CHECK_TEXT,
-    CHECK_TEXT_OR_EMPTY,
     STATUS_TEXT,
-    STATUS_TEXT_OR_EMPTY,
+    current,
     moment,
     newest_by_id,
     one_of,
+    text_or_empty,
 )
 from .kinds import Form
 from .reading import joined
 
+CHECKS = kinds.Source.CHECKS
+STATUSES = kinds.Source.STATUSES
 STATUS_LIGHTS = {
     "success": "GREEN",
     "pending": "PENDING",
@@ -81,7 +83,7 @@ def check_light(check: Mapping[str, object]) -> Light:
 
 
 def newest_checks(checks: str) -> Sequence[Fields]:
-    """Read the newest run of each check.
+    """Read the newest run of each check, of the newest workflow run holding it.
 
     Args:
         checks: the check runs.
@@ -90,7 +92,7 @@ def newest_checks(checks: str) -> Sequence[Fields]:
         One run for each name.
     """
     return newest_by_id(
-        kinds.Source.CHECKS, joined(kinds.Source.CHECKS, checks), "name"
+        kinds.Source.CHECKS, current(joined(kinds.Source.CHECKS, checks)), "name"
     )
 
 
@@ -138,7 +140,7 @@ def finished(runs: Sequence[Fields]) -> datetime.datetime | None:
     done = [
         moment(kinds.Source.CHECKS, c, "completed_at")
         for c in runs
-        if CHECK_TEXT_OR_EMPTY(c, "completed_at")
+        if text_or_empty(CHECKS, c, "completed_at")
     ]
     return max(done, default=None)
 
@@ -176,7 +178,7 @@ def refusal_of(row: Fields) -> str:
     Returns:
         The description, empty when it is not about the review.
     """
-    said = STATUS_TEXT_OR_EMPTY(row, "description")
+    said = text_or_empty(STATUSES, row, "description")
     return said if said.startswith(REVIEW_REFUSED) else ""
 
 
@@ -267,7 +269,7 @@ def gates_of(statuses: str) -> str:
     """
     return "; ".join(
         f"{STATUS_TEXT(c, 'context')} {STATUS_TEXT(c, 'state')}"
-        f": {STATUS_TEXT_OR_EMPTY(c, 'description')}"
+        f": {text_or_empty(STATUSES, c, 'description')}"
         for c in newest_statuses(statuses)
         if STATUS_TEXT(c, "context") in GATES
     )
@@ -284,7 +286,7 @@ def e2e_succeeded(checks: str) -> bool:
     """
     return any(
         CHECK_TEXT(c, "name").startswith(E2E_PREFIX)
-        and CHECK_TEXT_OR_EMPTY(c, "conclusion") == "success"
+        and text_or_empty(CHECKS, c, "conclusion") == "success"
         for c in newest_checks(checks)
     )
 

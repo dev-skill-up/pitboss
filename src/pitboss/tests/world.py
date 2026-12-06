@@ -70,7 +70,7 @@ def checks(*each: tuple[str, str, str | None]) -> str:
         The slurped text.
     """
     runs = [
-        {"id": i, "name": n, "status": s, "conclusion": c}
+        {"id": i, "name": n, "status": s, "conclusion": c, "check_suite": {"id": 1}}
         for i, (n, s, c) in enumerate(each, 1)
     ]
     return json.dumps([{"check_runs": runs}])
@@ -287,7 +287,7 @@ def failed(url: str | None = URL, started: str = "2026-11-29T20:10:00Z") -> str:
         The slurped answer.
     """
     row = {"id": 1, "name": "canonical-files", "status": "completed"}
-    row |= {"conclusion": "failure", "started_at": started}
+    row |= {"conclusion": "failure", "started_at": started, "check_suite": {"id": 1}}
     return json.dumps(
         [{"check_runs": [{**row, **({"details_url": url} if url else {})}]}]
     )
