@@ -8,7 +8,7 @@ from .kinds import Tag
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
 class RecheckFinished:
-    """The newest run of the job is in a workflow run that is done.
+    """The newest run of the job is in a workflow run that is done, and not skipped.
 
     Attributes:
         job: the job's name.
@@ -56,7 +56,8 @@ class RecheckSkipped:
     """The newest run of the job is skipped, in a workflow run that is done.
 
     A rerun keeps the run's event and the results of the job's needs, so its ``if``
-    skips it again: a PR that was a draft when its run started stays one to it.
+    skips it again: a PR that was a draft when its run started stays one to it
+    (pitboss#614, keyword: check-ready).
 
     Attributes:
         job: the job's name.
