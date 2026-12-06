@@ -380,7 +380,9 @@ FORMS = {
 def thread(
     comments: Sequence[Fields], writers: Set[str]
 ) -> tuple[Sequence[Event], Sequence[str], Sequence[ReviewNote]]:
-    """Read the trusted comments of a PR.
+    """Read the trusted comments of a PR from its newest ruling steps done on.
+
+    Done steps answer the checks before them (pitboss#617, keyword: steps-done).
 
     Args:
         comments: its issue comments.
@@ -389,7 +391,10 @@ def thread(
     Returns:
         The events in order, what each says, and the reviews in order.
     """
-    found = [f for f in (comment_form(c, writers) for c in comments) if f is not None]
+    every = [f for f in (comment_form(c, writers) for c in comments) if f is not None]
+    done = [i for i, (n, _) in enumerate(every) if FORMS[n] is steps_done]
+    start = max(done, default=0)
+    found = every[start:]
     reviews = [read_review(b) for n, b in found if FORMS[n] is review_event]
     events = [FORMS[n](b) for n, b in found]
     return events, [b for _, b in found], reviews
