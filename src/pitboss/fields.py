@@ -159,3 +159,50 @@ def newest_by_id(
         ):
             best[each] = row
     return list(best.values())
+
+
+def suite_of(check: Fields) -> int:
+    """Read the check suite a check run is of.
+
+    Args:
+        check: the check run.
+
+    Returns:
+        The suite's number.
+
+    Raises:
+        Bad: when it names no suite.
+    """
+    suite = check.get("check_suite")
+    if not isinstance(suite, dict):
+        raise Bad(Source.CHECKS, "check_suite", suite)
+    return whole(Source.CHECKS, suite, "id")
+
+
+def current(found: Sequence[Fields]) -> Sequence[Fields]:
+    """Drop the check runs of each workflow run that a newer one replaced.
+
+    The jobs of one workflow run share a check suite (keyword: superseded-runs),
+    so a failed or cancelled job of a replaced run says nothing of the head. A
+    check run does not name its workflow. A name is one check (as
+    ``newest_by_id`` reads it), so a newer suite that holds a check of the same
+    name is taken as a newer run of the same workflow, and every row of the older
+    suite is dropped: a job the newer run has not reached yet is absent, not
+    failed.
+
+    Args:
+        found: the check runs of a head.
+
+    Returns:
+        The check runs of the suites no newer suite replaced.
+    """
+    names: dict[int, set[str]] = {}
+    for row in found:
+        names.setdefault(suite_of(row), set()).add(CHECK_TEXT(row, "name"))
+    replaced = {
+        older
+        for older, held in names.items()
+        for newer, holds in names.items()
+        if newer > older and held & holds
+    }
+    return [row for row in found if suite_of(row) not in replaced]

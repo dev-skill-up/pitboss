@@ -25,6 +25,7 @@ def checks_done(at: str | None) -> str:
         The slurped answer.
     """
     run = {"id": 1, "name": "ci", "status": "completed", "conclusion": "success"}
+    run |= {"check_suite": {"id": 1}}
     return json.dumps([{"check_runs": [{**run, "completed_at": at}]}])
 
 
