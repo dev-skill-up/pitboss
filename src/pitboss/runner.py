@@ -1,6 +1,7 @@
 """What the edge runs ``gh`` with, and the one read of a REST path."""
 
-from collections.abc import Sequence
+import argparse
+from collections.abc import Callable, Sequence
 from typing import Protocol
 
 from . import outcomes
@@ -18,6 +19,10 @@ class Runner(Protocol):
         Returns:
             Standard output.
         """
+
+
+# A command of the command line: its options, and what runs ``gh`` and ``git``.
+Command = Callable[[argparse.Namespace, Runner, Runner], int]
 
 
 def get(run: Runner, path: str) -> str:

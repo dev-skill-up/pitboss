@@ -1,7 +1,6 @@
-"""Commands: ``next``, ``act`` (a PR), ``act-ticket`` and ``file-ticket``."""
+"""Commands: ``next``, ``rank``, ``act`` (a PR), ``act-ticket`` and ``file-ticket``."""
 
 import argparse
-import pathlib
 from collections.abc import Callable, Mapping, Sequence
 
 from . import (
@@ -12,13 +11,14 @@ from . import (
     blocking,
     census,
     dispatch,
-    expansion,
+    expand_command,
     filing,
     hub,
     machine,
     parse,
     pressing,
     pressure,
+    ranking,
     ready,
     repos,
     taking,
@@ -29,6 +29,7 @@ from . import any_state, handles, outcomes, worktrees
 from . import kinds
 from .bad import Bad
 from .pressing import read as pressure_read
+from .ranking import open_issues
 from .refusal import unparseable
 
 
@@ -83,7 +84,7 @@ def answers_of(run: hub.Runner, text: str, repo: str) -> Mapping[handles.Ref, st
 
 
 def listing(
-    run: hub.Runner, repo: str, gates: parse.Gates
+    run: hub.Runner, repo: str, gates: parse.Gates, text: str
 ) -> Sequence[any_state.State]:
     """Read every open PR and ticket into its state.
 
@@ -91,12 +92,12 @@ def listing(
         run: runs ``gh``.
         repo: ``owner/name``.
         gates: holds and pressure.
+        text: the open issues answer.
 
     Returns:
         Their states.
     """
     pulls = read_open(run, repo, gates)
-    text = hub.at(run, "repos", repo, "issues?state=open")
     answers = answers_of(run, text, repo)
     pressed = pressure.GATE[gates.pressure]
     return [*pulls, *map(pressed, tickets.ticket_states(text, repo, pulls, answers))]
@@ -156,7 +157,7 @@ def next_command(options: argparse.Namespace, call: hub.Runner, git: hub.Runner)
     if not options.number:
         print(census.pressure_line(pressed.state))
         print(census.never_started_lines(pressed.never_started), end="")
-    found = listing(call, options.repo, pressed.gates)
+    found = listing(call, options.repo, pressed.gates, open_issues(call, options.repo))
     print(census.rendered(found, options.number))
     return 0
 
@@ -199,7 +200,9 @@ def counted(
     names = options.repo or repos.live_names(call, options.owner)
     if isinstance(names, kinds.Unparseable):
         return names
-    return census.of_repos(names, lambda n: listing(call, n, gates))
+    return census.of_repos(
+        names, lambda n: listing(call, n, gates, open_issues(call, n))
+    )
 
 
 def owner_command(
@@ -290,25 +293,6 @@ def block_ticket_command(
     return 0
 
 
-def expand_command(
-    options: argparse.Namespace, call: hub.Runner, git: hub.Runner
-) -> int:
-    """Run the commands of a template and print it with each one's block.
-
-    Args:
-        options: the command line; ``template`` is a path.
-        call: unused.
-        git: runs ``git``, for the commit the commands ran at.
-
-    Returns:
-        The exit status.
-    """
-    text = pathlib.Path(options.template).read_text()
-    head = git(["rev-parse", "HEAD"]).strip()
-    print(expansion.expand(text, options.shell, head), end="")
-    return 0
-
-
 def act_command(options: argparse.Namespace, call: hub.Runner, git: hub.Runner) -> int:
     """Run the next action of a PR or a ticket.
 
@@ -365,12 +349,13 @@ REPO_COMMANDS = {
 }
 COMMANDS = {
     **REPO_COMMANDS,
-    "expand": expand_command,
+    "expand": expand_command.expand_command,
     "census": census_command,
     "owner-count": owner_command,
     "stale-branches": branch_command.stale_branches_command,
     "clean-worktrees": worktrees.clean_worktrees_command,
     **ready.commands(parse.pull, asked, dispatch.run),
+    **ranking.commands(listing),
 }
 
 

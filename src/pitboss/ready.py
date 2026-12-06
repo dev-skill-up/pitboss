@@ -38,6 +38,7 @@ from . import writes
 from . import facet_types as fc
 from . import recheck_states as rs
 from .kinds import Action as Verb
+from .runner import Command
 from .kinds import Unparseable, described
 from .seen import Gates, Texts
 
@@ -98,7 +99,6 @@ def check_ready_command(
 
 
 Act = Callable[[rs.Recheck, int, writes.Hub], outcomes.Outcome]
-Command = Callable[[argparse.Namespace, hub.Runner, hub.Runner], int]
 
 
 def rerun(state: rs.Recheck, number: int, hub: writes.Hub) -> outcomes.Outcome:
