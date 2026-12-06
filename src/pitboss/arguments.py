@@ -28,9 +28,10 @@ CLEAN_EPILOG = f"""A worktree is removed only when its branch tracks a branch of
 OWNER/NAME, neither its branch nor that branch has an open PR, its tree is clean and
 every commit of its branch is on a remote. A branch that tracks the default branch
 and was never pushed under its own name is kept. A clone, a directory that is not a
-worktree, a detached worktree, a branch that tracks no remote branch or one of
-another repository are kept and said so. The removal is git worktree remove: the
-files git ignores in a removed worktree go with it.
+worktree, a symbolic link, a detached worktree, a branch that tracks no remote
+branch or one whose remote is not OWNER/NAME on github.com are kept and said so.
+The removal is git worktree remove: the files git ignores in a removed worktree go
+with it.
 Without --no-dry-run nothing is removed.
 
 Dry run:  {UVX} clean-worktrees OWNER/NAME DIRECTORY

@@ -20,10 +20,11 @@ class Kept(enum.Enum):
     """Why a directory is kept.
 
     Attributes:
+        LINK: it is a symbolic link; what it points to is not in the directory.
         NOT_A_WORKTREE: it is a clone, a plain directory or a file.
         DETACHED: no branch is checked out in it.
         NO_UPSTREAM: its branch tracks no remote branch.
-        OTHER_REPOSITORY: the remote its branch tracks is not the repository named.
+        OTHER_REPOSITORY: the remote its branch tracks is not OWNER/NAME on github.com.
         OPEN_PULL: its branch, or the remote branch it tracks, has an open PR.
         NEVER_PUSHED: its branch tracks the default branch and no remote branch has
             its name: work just started.
@@ -32,6 +33,7 @@ class Kept(enum.Enum):
         UNREADABLE: git could not read it.
     """
 
+    LINK = "a symbolic link"
     NOT_A_WORKTREE = "not a linked worktree"
     DETACHED = "no branch is checked out"
     NO_UPSTREAM = "its branch tracks no remote branch"
@@ -89,18 +91,27 @@ def open_branches(text: str, repo: str) -> collections.abc.Set[str]:
     )
 
 
-def repository_of(url: str) -> str:
-    """Read the ``owner/name`` a remote's address ends with.
+# A GitHub remote's address, in the three forms git takes, and its owner/name.
+GITHUB = re.compile(
+    r"(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)"
+    r"(?P<repo>[^/]+/[^/]+?)(?:\.git)?"
+)
+
+
+def on_github(url: str, repo: str) -> bool:
+    """Say whether a remote's address is the GitHub repository named.
 
     Args:
-        url: the address, as ``https://host/owner/name.git`` or
-            ``git@host:owner/name.git``.
+        url: the address, as ``https://github.com/owner/name``,
+            ``git@github.com:owner/name`` or ``ssh://git@github.com/owner/name``,
+            each with or without ``.git``.
+        repo: ``owner/name``; GitHub compares it without regard to case.
 
     Returns:
-        Its last two parts.
+        Whether it is that repository on github.com.
     """
-    parts = re.split("[/:]", url.removesuffix(".git"))
-    return "/".join(parts[-2:])
+    found = GITHUB.fullmatch(url)
+    return found is not None and found.group("repo").lower() == repo.lower()
 
 
 class Ask(typing.Protocol):
@@ -138,7 +149,7 @@ def judged(ask: Ask, pulls: Pulls) -> Kept | None:
     remote, _, ref = tracked.partition(" ")
     if not remote:
         return Kept.NO_UPSTREAM
-    if repository_of(ask("remote", "get-url", remote)) != pulls.repo:
+    if not on_github(ask("config", "--get", f"remote.{remote}.url"), pulls.repo):
         return Kept.OTHER_REPOSITORY
     return judged_branch(ask, pulls, Tracking(remote=remote, branch=branch, ref=ref))
 
@@ -175,7 +186,7 @@ def judged_branch(ask: Ask, pulls: Pulls, tracking: Tracking) -> Kept | None:
         return Kept.OPEN_PULL
     if upstream == pulls.default and not ask("for-each-ref", named):
         return Kept.NEVER_PUSHED
-    if ask("status", "--porcelain"):
+    if ask("status", "--porcelain", "--untracked-files=normal"):
         return Kept.DIRTY
     if ask("rev-list", "HEAD", "--not", "--remotes"):
         return Kept.UNPUSHED
@@ -193,6 +204,8 @@ def why_kept(git: runner.Runner, path: pathlib.Path, pulls: Pulls) -> Kept | Non
     Returns:
         The reason, or none when the directory may go.
     """
+    if path.is_symlink():
+        return Kept.LINK
     if not (path / ".git").is_file():
         return Kept.NOT_A_WORKTREE
     try:

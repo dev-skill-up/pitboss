@@ -9,12 +9,11 @@ import pathlib
 import tempfile
 import unittest
 from collections.abc import Callable, Mapping, Sequence
-from typing import Protocol
 
 from hamcrest import assert_that, contains_string, equal_to
 
 import pitboss
-from pitboss import arguments, cli
+from pitboss import arguments, cli, worktrees
 
 from .cliworld import run
 from .doubles import fail
@@ -45,26 +44,6 @@ class Tree:
     stuck: bool = False
 
 
-class Seen(Protocol):
-    """What a test reads back from the ``git`` it gave."""
-
-    @property
-    def removed(self) -> Sequence[str]:
-        """The directories ``worktree remove`` was given.
-
-        Returns:
-            Their names.
-        """
-
-    @property
-    def calls(self) -> Sequence[Sequence[str]]:
-        """Every call.
-
-        Returns:
-            The arguments of each.
-        """
-
-
 def tree_of(trees: Mapping[str, Tree], args: Sequence[str]) -> Tree:
     """Find the worktree a call is about.
 
@@ -83,7 +62,7 @@ ANSWERS: Mapping[str, Callable[[Tree], str]] = {
     "branch": lambda tree: tree.branch + "\n",
     "tracked": lambda tree: tree.tracked + "\n",
     "for-each-ref": lambda tree: tree.pushed,
-    "remote": lambda tree: tree.url + "\n",
+    "config": lambda tree: tree.url + "\n",
     "rev-parse": lambda tree: "/repo/.git\n",
     "status": lambda tree: (
         fail(128, "not a git repository") if tree.unreadable else tree.dirty
@@ -147,8 +126,8 @@ def pulls(*heads: tuple[str, str | None]) -> str:
         The slurped answer.
     """
     rows = [
-        {"number": n, "head": {"ref": ref, "repo": repo and {"full_name": repo}}}
-        for n, (ref, repo) in enumerate(heads)
+        {"number": number, "head": {"ref": ref, "repo": repo and {"full_name": repo}}}
+        for number, (ref, repo) in enumerate(heads)
     ]
     return json.dumps([rows])
 
@@ -203,7 +182,7 @@ def worktrees_in(root: pathlib.Path, letters: str) -> None:
 
 def clean(
     root: pathlib.Path, trees: Mapping[str, Tree], gh: str, *flags: str
-) -> tuple[int, str, Seen]:
+) -> tuple[int, str, "Git"]:
     """Run the command.
 
     Args:
@@ -231,6 +210,10 @@ KEPT = {
     "g": (Tree(tracked=" "), "its branch tracks no remote branch"),
     "h": (
         Tree(url="git@github.com:other/r.git"),
+        "its branch tracks another repository",
+    ),
+    "i": (
+        Tree(url="https://gitlab.com/o/r.git"),
         "its branch tracks another repository",
     ),
 }
@@ -282,6 +265,24 @@ class Listing(unittest.TestCase):
         assert_that(out, contains_string("a: would remove"))
         assert_that(out, contains_string("b: would remove"))
 
+    def test_a_link_is_kept_and_a_worktree_asked_exactly(self) -> None:
+        """A link is not judged; untracked files count whatever the user's setting."""
+        root = scratch(self)
+        worktrees_in(root, "a")
+        (root / "link").symlink_to(root / "a")
+        trees = {"a": Tree(url="ssh://git@github.com/O/R")}
+        _, out, git = clean(root, trees, pulls())
+        assert_that(out, contains_string("/a: would remove\n"))
+        assert_that(out, contains_string(f"{root}/link: kept: a symbolic link\n"))
+        asked = [
+            ["branch", "--show-current"],
+            ["for-each-ref", worktrees.TRACKED, "refs/heads/done"],
+            ["config", "--get", "remote.origin.url"],
+            ["status", "--porcelain", "--untracked-files=normal"],
+            ["rev-list", "HEAD", "--not", "--remotes"],
+        ]
+        assert_that(git.calls, equal_to([["-C", f"{root}/a", *a] for a in asked]))
+
     def test_the_local_name_alone_has_the_open_pr(self) -> None:
         """A branch made from main and pushed without -u is kept by its own PR."""
         root = scratch(self)
@@ -315,7 +316,8 @@ class Listing(unittest.TestCase):
         _, out, git = clean(root, {"a": tree}, pulls(("worker/1", "o/r")))
         assert_that(out, equal_to(f"{root}/a: kept: its branch has an open PR\n"))
         assert_that(
-            ["-C", f"{root}/a", "remote", "get-url", "up"] in git.calls, equal_to(True)
+            ["-C", f"{root}/a", "config", "--get", "remote.up.url"] in git.calls,
+            equal_to(True),
         )
 
 
