@@ -33,8 +33,18 @@ def ruling_at(head: str, body: str) -> str:
     return f"Opus ruling at head {head}.\nRuling: do these steps\nBody: {body}\n\ngo"
 
 
+FREE_FORM = f"Plan check of acme/widgets#7 at {world.HEAD}: ok"
+
+
 class TestOldForms(unittest.TestCase):
     """Old forms."""
+
+    def test_free_form_plan_check_is_ordinary(self) -> None:
+        """A comment that starts with the words but not the form is ordinary."""
+        shapes.sweep_kinds(
+            self,
+            [(Tag.PLAN_UNCHECKED, {"thread": [FREE_FORM]}, {})],
+        )
 
     def test_old_forms_are_read(self) -> None:
         """A grade with a note, an old verdict and an old plan check are read."""
