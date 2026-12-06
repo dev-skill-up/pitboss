@@ -10,6 +10,8 @@ import dataclasses
 import enum
 import json
 import pathlib
+import re
+import typing
 
 from . import hub, outcomes, runner
 
@@ -19,20 +21,22 @@ class Kept(enum.Enum):
 
     Attributes:
         NOT_A_WORKTREE: it is a clone, a plain directory or a file.
-        DEVICE: it is under /dev.
         DETACHED: no branch is checked out in it.
-        OPEN_PULL: its branch has an open PR.
+        NO_UPSTREAM: its branch tracks no remote branch.
+        OTHER_REPOSITORY: the remote its branch tracks is not the repository named.
+        OPEN_PULL: the remote branch its branch tracks has an open PR.
         DIRTY: its tree is not clean.
-        UNPUSHED: a local commit is on no remote.
+        UNPUSHED: a commit of its branch is on no remote.
         UNREADABLE: git could not read it.
     """
 
     NOT_A_WORKTREE = "not a linked worktree"
-    DEVICE = "under /dev"
     DETACHED = "no branch is checked out"
+    NO_UPSTREAM = "its branch tracks no remote branch"
+    OTHER_REPOSITORY = "its branch tracks another repository"
     OPEN_PULL = "its branch has an open PR"
     DIRTY = "its tree is not clean"
-    UNPUSHED = "it has commits no remote has"
+    UNPUSHED = "its branch has commits no remote has"
     UNREADABLE = "git could not read it"
 
 
@@ -47,6 +51,19 @@ class Said:
 
     text: str
     failed: bool
+
+
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
+class Pulls:
+    """The open PRs of the repository named.
+
+    Attributes:
+        repo: ``owner/name``.
+        branches: the branches of ``repo`` an open PR comes from.
+    """
+
+    repo: str
+    branches: collections.abc.Set[str]
 
 
 def open_branches(text: str, repo: str) -> collections.abc.Set[str]:
@@ -67,72 +84,90 @@ def open_branches(text: str, repo: str) -> collections.abc.Set[str]:
     )
 
 
-def in_dev(path: pathlib.Path) -> bool:
-    """Say whether a path is under ``/dev``.
+def repository_of(url: str) -> str:
+    """Read the ``owner/name`` a remote's address ends with.
 
     Args:
-        path: the directory.
+        url: the address, as ``https://host/owner/name.git`` or
+            ``git@host:owner/name.git``.
 
     Returns:
-        Whether its real path is ``/dev`` or inside it.
+        Its last two parts.
     """
-    here = path.resolve()
-    return here == pathlib.Path("/dev") or pathlib.Path("/dev") in here.parents
+    parts = re.split("[/:]", url.removesuffix(".git"))
+    return "/".join(parts[-2:])
 
 
-def ask(git: runner.Runner, path: pathlib.Path, *args: str) -> str | None:
-    """Ask git about a directory.
+class Ask(typing.Protocol):
+    """Runs a git command in one worktree."""
+
+    def __call__(self, *args: str) -> str:
+        """Run it.
+
+        Args:
+            *args: the git command and its arguments.
+
+        Returns:
+            What git printed, stripped.
+        """
+
+
+# The remote a branch tracks and the branch it tracks there, by ``for-each-ref``.
+TRACKED = "--format=%(upstream:remotename) %(upstream:remoteref)"
+
+
+def judged(ask: Ask, pulls: Pulls) -> Kept | None:
+    """Find what keeps a worktree, in the order that costs least.
+
+    Args:
+        ask: runs a git command in the worktree and gives what it printed, stripped.
+        pulls: the open PRs.
+
+    Returns:
+        The reason, or none when the worktree may go.
+    """
+    branch = ask("branch", "--show-current")
+    if not branch:
+        return Kept.DETACHED
+    tracked = ask("for-each-ref", TRACKED, f"refs/heads/{branch}")
+    remote, _, ref = tracked.partition(" ")
+    if not remote:
+        return Kept.NO_UPSTREAM
+    if repository_of(ask("remote", "get-url", remote)) != pulls.repo:
+        return Kept.OTHER_REPOSITORY
+    if ref.removeprefix("refs/heads/") in pulls.branches:
+        return Kept.OPEN_PULL
+    if ask("status", "--porcelain"):
+        return Kept.DIRTY
+    if ask("rev-list", "HEAD", "--not", "--remotes"):
+        return Kept.UNPUSHED
+    return None
+
+
+def why_kept(git: runner.Runner, path: pathlib.Path, pulls: Pulls) -> Kept | None:
+    """Find what keeps a directory.
 
     Args:
         git: runs ``git``.
         path: the directory.
-        *args: the git command and its arguments.
-
-    Returns:
-        What git printed, stripped, or none when git failed.
-    """
-    try:
-        return git(["-C", str(path), *args]).strip()
-    except outcomes.Failure:
-        return None
-
-
-def why_kept(
-    git: runner.Runner, path: pathlib.Path, open_now: collections.abc.Set[str]
-) -> Kept | None:
-    """Find what keeps a directory, in the order that costs least.
-
-    Args:
-        git: runs ``git``.
-        path: the directory.
-        open_now: the branches with an open PR.
+        pulls: the open PRs.
 
     Returns:
         The reason, or none when the directory may go.
     """
-    if in_dev(path):
-        return Kept.DEVICE
     if not (path / ".git").is_file():
         return Kept.NOT_A_WORKTREE
-    branch = ask(git, path, "symbolic-ref", "--short", "-q", "HEAD")
-    if branch is None:
-        return Kept.DETACHED
-    dirty = ask(git, path, "status", "--porcelain")
-    unpushed = ask(git, path, "rev-list", "--branches", "--not", "--remotes")
-    if dirty is None or unpushed is None:
+    try:
+        return judged(lambda *args: git(["-C", str(path), *args]).strip(), pulls)
+    except outcomes.Failure:
         return Kept.UNREADABLE
-    return (
-        Kept.OPEN_PULL
-        if branch in open_now
-        else Kept.DIRTY if dirty else Kept.UNPUSHED if unpushed else None
-    )
 
 
 def remove(git: runner.Runner, path: pathlib.Path) -> Said:
     """Remove a worktree through the repository it belongs to.
 
     ``git worktree remove`` refuses a tree that is not clean, so a change made since
-    it was read is kept.
+    it was read is kept; the files git ignores in it go with it.
 
     Args:
         git: runs ``git``.
@@ -156,8 +191,9 @@ def clean_worktrees_command(
 ) -> int:
     """List the worktrees of a directory that are finished, or remove them.
 
-    A worktree is finished when its branch has no open PR, its tree is clean and every
-    commit of every local branch is on a remote. Anything else is kept and said so.
+    A worktree is finished when its branch tracks a branch of the repository named,
+    that branch has no open PR, its tree is clean and every commit of its branch is
+    on a remote. Anything else is kept and said so.
 
     Args:
         options: the command line; ``repo`` names the PRs, ``directory`` holds the
@@ -169,43 +205,40 @@ def clean_worktrees_command(
         1 when the PRs cannot be read or a removal failed, else 0.
     """
     try:
-        open_now = open_branches(
+        branches = open_branches(
             runner.get(call, f"repos/{options.repo}/pulls?state=open"), options.repo
         )
     except (ValueError, KeyError, TypeError) as bad:
         print(f"{options.repo}: cannot read the open PRs ({bad!r})")
         return 1
     finish = remove if options.no_dry_run else would_remove
-    return report(git, pathlib.Path(options.directory), open_now, finish)
+    pulls = Pulls(repo=options.repo, branches=branches)
+    return report(git, pathlib.Path(options.directory), pulls, finish)
 
 
 Finish = collections.abc.Callable[[runner.Runner, pathlib.Path], Said]
 
 
 def report(
-    git: runner.Runner,
-    directory: pathlib.Path,
-    open_now: collections.abc.Set[str],
-    finish: Finish,
+    git: runner.Runner, directory: pathlib.Path, pulls: Pulls, finish: Finish
 ) -> int:
-    """Deal with each directory of a directory and print what was done.
+    """Deal with each directory of a directory, printing each outcome as it is known.
 
     Args:
         git: runs ``git``.
         directory: what holds the worktrees.
-        open_now: the branches with an open PR.
+        pulls: the open PRs.
         finish: what is done with a finished worktree.
 
     Returns:
         1 when a removal failed, else 0.
     """
-    done = [
-        (path, dispose(git, path, open_now, finish))
-        for path in sorted(directory.iterdir())
-        if path.is_dir()
-    ]
-    print("\n".join(f"{path}: {what.text}" for path, what in done))
-    return int(any(what.failed for _, what in done))
+    failed = False
+    for path in sorted(p for p in directory.iterdir() if p.is_dir()):
+        what = dispose(git, path, pulls, finish)
+        print(f"{path}: {what.text}", flush=True)
+        failed = failed or what.failed
+    return int(failed)
 
 
 def would_remove(git: runner.Runner, path: pathlib.Path) -> Said:
@@ -222,23 +255,20 @@ def would_remove(git: runner.Runner, path: pathlib.Path) -> Said:
 
 
 def dispose(
-    git: runner.Runner,
-    path: pathlib.Path,
-    open_now: collections.abc.Set[str],
-    finish: Finish,
+    git: runner.Runner, path: pathlib.Path, pulls: Pulls, finish: Finish
 ) -> Said:
     """Keep a directory that something keeps, and finish the others.
 
     Args:
         git: runs ``git``.
         path: the directory.
-        open_now: the branches with an open PR.
+        pulls: the open PRs.
         finish: what is done with a finished worktree: remove it, or say so.
 
     Returns:
         What was done.
     """
-    kept = why_kept(git, path, open_now)
+    kept = why_kept(git, path, pulls)
     if kept:
         return Said(text=f"kept: {kept.value}", failed=False)
     return finish(git, path)

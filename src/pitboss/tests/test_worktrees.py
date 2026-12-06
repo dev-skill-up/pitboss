@@ -1,7 +1,9 @@
 """clean-worktrees lists, or removes, the worktrees whose work is finished and kept."""
 
 import ast
+import contextlib
 import dataclasses
+import io
 import json
 import pathlib
 import tempfile
@@ -12,7 +14,7 @@ from typing import Protocol
 from hamcrest import assert_that, contains_string, equal_to
 
 import pitboss
-from pitboss import arguments, cli, worktrees
+from pitboss import arguments, cli
 
 from .cliworld import run
 from .doubles import fail
@@ -23,14 +25,18 @@ class Tree:
     """What git says of one worktree.
 
     Attributes:
-        branch: its branch, none when it is detached.
+        branch: its branch, empty when it is detached.
+        tracked: what ``for-each-ref`` prints of the branch it tracks.
+        url: the address of the remote.
         dirty: what ``status`` prints.
         unpushed: what ``rev-list`` prints.
         unreadable: whether ``status`` fails.
         stuck: whether ``worktree remove`` fails.
     """
 
-    branch: str | None = "done"
+    branch: str = "done"
+    tracked: str = "origin refs/heads/done"
+    url: str = "https://github.com/o/r.git"
     dirty: str = ""
     unpushed: str = ""
     unreadable: bool = False
@@ -70,59 +76,16 @@ def tree_of(trees: Mapping[str, Tree], args: Sequence[str]) -> Tree:
     return trees[pathlib.Path(args[1] if args[0] == "-C" else args[-1]).name]
 
 
-def read_branch(tree: Tree) -> str:
-    """Answer ``symbolic-ref``.
-
-    Args:
-        tree: the worktree.
-
-    Returns:
-        Its branch.
-    """
-    return tree.branch + "\n" if tree.branch else fail(1, "")
-
-
-def read_common(tree: Tree) -> str:
-    """Answer ``rev-parse``.
-
-    Args:
-        tree: the worktree.
-
-    Returns:
-        The repository's own directory.
-    """
-    return "/repo/.git\n"
-
-
-def read_dirty(tree: Tree) -> str:
-    """Answer ``status``.
-
-    Args:
-        tree: the worktree.
-
-    Returns:
-        What is changed in it.
-    """
-    return fail(128, "not a git repository") if tree.unreadable else tree.dirty
-
-
-def read_unpushed(tree: Tree) -> str:
-    """Answer ``rev-list``.
-
-    Args:
-        tree: the worktree.
-
-    Returns:
-        The commits no remote has.
-    """
-    return tree.unpushed
-
-
+# What git prints for each command a worktree is asked.
 ANSWERS: Mapping[str, Callable[[Tree], str]] = {
-    "symbolic-ref": read_branch,
-    "rev-parse": read_common,
-    "status": read_dirty,
-    "rev-list": read_unpushed,
+    "branch": lambda tree: tree.branch + "\n",
+    "for-each-ref": lambda tree: tree.tracked + "\n",
+    "remote": lambda tree: tree.url + "\n",
+    "rev-parse": lambda tree: "/repo/.git\n",
+    "status": lambda tree: (
+        fail(128, "not a git repository") if tree.unreadable else tree.dirty
+    ),
+    "rev-list": lambda tree: tree.unpushed,
 }
 
 
@@ -257,11 +220,16 @@ def clean(
 
 
 KEPT = {
-    "b": (Tree(branch="busy"), "its branch has an open PR"),
+    "b": (Tree(tracked="origin refs/heads/busy"), "its branch has an open PR"),
     "c": (Tree(dirty=" M x"), "its tree is not clean"),
-    "d": (Tree(unpushed="abc"), "it has commits no remote has"),
-    "e": (Tree(branch=None), "no branch is checked out"),
+    "d": (Tree(unpushed="abc"), "its branch has commits no remote has"),
+    "e": (Tree(branch=""), "no branch is checked out"),
     "f": (Tree(unreadable=True), "git could not read it"),
+    "g": (Tree(tracked=" "), "its branch tracks no remote branch"),
+    "h": (
+        Tree(url="git@github.com:other/r.git"),
+        "its branch tracks another repository",
+    ),
 }
 
 
@@ -302,25 +270,25 @@ class Listing(unittest.TestCase):
         """Only a PR from the repository's own branch keeps a worktree."""
         root = scratch(self)
         worktrees_in(root, "ab")
-        trees = {"a": Tree(branch="x"), "b": Tree(branch="y")}
+        trees = {
+            "a": Tree(tracked="origin refs/heads/x"),
+            "b": Tree(tracked="origin refs/heads/y"),
+        }
         heads = pulls(("x", "other/r"), ("y", None))
         _, out, _ = clean(root, trees, heads)
         assert_that(out, contains_string("a: would remove"))
         assert_that(out, contains_string("b: would remove"))
 
-    def test_a_link_into_dev_is_kept(self) -> None:
-        """A link to a path under /dev is kept without a git call."""
+    def test_the_tracked_branch_is_matched_not_the_local_name(self) -> None:
+        """A local branch named otherwise is kept by the open PR of what it tracks."""
         root = scratch(self)
-        (root / "link").symlink_to("/dev/shm")
-        _, out, git = clean(root, {}, pulls(), "--no-dry-run")
-        assert_that(out, contains_string("link: kept: under /dev"))
-        assert_that(git.calls, equal_to([]))
-
-    def test_only_a_path_under_dev_is_in_dev(self) -> None:
-        """/dev and what lies in it are in /dev; a scratch directory is not."""
-        for inside in ("/dev", "/dev/shm/x"):
-            assert_that(worktrees.in_dev(pathlib.Path(inside)), equal_to(True))
-        assert_that(worktrees.in_dev(scratch(self)), equal_to(False))
+        worktrees_in(root, "a")
+        tree = Tree(branch="fix", tracked="up refs/heads/worker/1")
+        _, out, git = clean(root, {"a": tree}, pulls(("worker/1", "o/r")))
+        assert_that(out, equal_to(f"{root}/a: kept: its branch has an open PR\n"))
+        assert_that(
+            ["-C", f"{root}/a", "remote", "get-url", "up"] in git.calls, equal_to(True)
+        )
 
 
 class Removing(unittest.TestCase):
@@ -339,6 +307,19 @@ class Removing(unittest.TestCase):
             [call for call in git.calls if "remove" in call][0][:3],
             equal_to(["--git-dir=/repo/.git", "worktree", "remove"]),
         )
+
+    def test_what_was_removed_is_said_before_a_later_error(self) -> None:
+        """Each line is printed when its directory is done, before the next one."""
+        root = scratch(self)
+        worktrees_in(root, "ab")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), self.assertRaises(KeyError):
+            cli.main(
+                ["clean-worktrees", "o/r", str(root), "--no-dry-run"],
+                Gh(text=pulls()),
+                Git(trees={"a": Tree()}),
+            )
+        assert_that(out.getvalue(), equal_to(f"{root}/a: removed\n"))
 
     def test_a_removal_git_refuses_is_said_and_fails_the_command(self) -> None:
         """A removal that fails is said with git's words and the status is 1."""
@@ -375,6 +356,7 @@ class Standing(unittest.TestCase):
             equal_to(("o/r", "d", False)),
         )
         assert_that("clean-worktrees" in cli.COMMANDS, equal_to(True))
+        assert_that(arguments.CLEAN_EPILOG, contains_string("files git ignores"))
 
     def test_it_reads_nothing_of_the_rest_of_pitboss(self) -> None:
         """The module imports only the edge: hub, outcomes and runner."""

@@ -24,10 +24,12 @@ Delete:   {UVX} stale-branches OWNER/NAME --no-dry-run
 """
 
 
-CLEAN_EPILOG = f"""A worktree is removed only when its branch has no open PR, its tree
-is clean and every commit of its local branches is on a remote. A clone, a directory
-that is not a worktree, a detached worktree and anything under /dev are kept and said
-so.
+CLEAN_EPILOG = f"""A worktree is removed only when its branch tracks a branch of
+OWNER/NAME, that branch has no open PR, its tree is clean and every commit of its
+branch is on a remote. A clone, a directory that is not a worktree, a detached
+worktree, a branch that tracks no remote branch or one of another repository are
+kept and said so. The removal is git worktree remove: the files git ignores in a
+removed worktree go with it.
 Without --no-dry-run nothing is removed.
 
 Dry run:  {UVX} clean-worktrees OWNER/NAME DIRECTORY
