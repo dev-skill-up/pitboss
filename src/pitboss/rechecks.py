@@ -1,8 +1,7 @@
 """The parser of ``recheck-ready``: the newest run of a job of a head, and its run.
 
 GitHub reruns a job only once its workflow run is done; a check run of Actions is
-the job of the same number, and the runs of one workflow run share a check suite. A
-rerun of a skipped job is skipped again (pitboss#614).
+the job of the same number, and the runs of one workflow run share a check suite.
 """
 
 from collections.abc import Sequence
@@ -10,7 +9,7 @@ from collections.abc import Sequence
 from . import kinds
 from . import recheck_states as rs
 from .bad import Bad, Fields
-from .fields import CHECK_TEXT, CHECK_TEXT_OR_EMPTY, newest_by_id, one_of, whole
+from .fields import CHECK_TEXT, newest_by_id, one_of, whole
 from .lights import PENDING
 from .reading import joined, object_of
 from .refusal import unparseable
@@ -80,7 +79,7 @@ def found(runs: Sequence[Fields], job: str) -> rs.Recheck:
     busy = [c for c in runs if suite_of(c) == suite and not done(c)]
     if busy:
         return rs.RecheckRunning(job=job, id=number)
-    if CHECK_TEXT_OR_EMPTY(newest, "conclusion") == "skipped":
+    if CHECK_TEXT(newest, "conclusion") == "skipped":
         return rs.RecheckSkipped(job=job, id=number)
     return rs.RecheckFinished(job=job, id=number)
 
