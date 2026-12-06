@@ -27,6 +27,7 @@ class Tree:
     Attributes:
         branch: its branch, empty when it is detached.
         tracked: what ``for-each-ref`` prints of the branch it tracks.
+        pushed: what ``for-each-ref`` prints of the remote branch of its name.
         url: the address of the remote.
         dirty: what ``status`` prints.
         unpushed: what ``rev-list`` prints.
@@ -36,6 +37,7 @@ class Tree:
 
     branch: str = "done"
     tracked: str = "origin refs/heads/done"
+    pushed: str = ""
     url: str = "https://github.com/o/r.git"
     dirty: str = ""
     unpushed: str = ""
@@ -79,7 +81,8 @@ def tree_of(trees: Mapping[str, Tree], args: Sequence[str]) -> Tree:
 # What git prints for each command a worktree is asked.
 ANSWERS: Mapping[str, Callable[[Tree], str]] = {
     "branch": lambda tree: tree.branch + "\n",
-    "for-each-ref": lambda tree: tree.tracked + "\n",
+    "tracked": lambda tree: tree.tracked + "\n",
+    "for-each-ref": lambda tree: tree.pushed,
     "remote": lambda tree: tree.url + "\n",
     "rev-parse": lambda tree: "/repo/.git\n",
     "status": lambda tree: (
@@ -113,7 +116,7 @@ class Git:
         tree = tree_of(self.trees, args)
         if args[0].startswith("--git-dir"):
             return fail(1, "contains modified or untracked files") if tree.stuck else ""
-        return ANSWERS[args[2]](tree)
+        return ANSWERS["tracked" if args[3].startswith("--format=") else args[2]](tree)
 
     @property
     def calls(self) -> Sequence[Sequence[str]]:
@@ -152,10 +155,10 @@ def pulls(*heads: tuple[str, str | None]) -> str:
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
 class Gh:
-    """A ``gh`` that answers the open PRs.
+    """A ``gh`` that answers the open PRs, and ``main`` as the default branch.
 
     Attributes:
-        text: what it prints.
+        text: what it prints of the open PRs.
     """
 
     text: str
@@ -167,9 +170,9 @@ class Gh:
             args: the arguments of ``gh``.
 
         Returns:
-            The answer, whatever was asked.
+            The open PRs, or the repository.
         """
-        return self.text
+        return self.text if "pulls" in args[-1] else '[{"default_branch": "main"}]'
 
 
 def scratch(case: unittest.TestCase) -> pathlib.Path:
@@ -278,6 +281,31 @@ class Listing(unittest.TestCase):
         _, out, _ = clean(root, trees, heads)
         assert_that(out, contains_string("a: would remove"))
         assert_that(out, contains_string("b: would remove"))
+
+    def test_the_local_name_alone_has_the_open_pr(self) -> None:
+        """A branch made from main and pushed without -u is kept by its own PR."""
+        root = scratch(self)
+        worktrees_in(root, "a")
+        tree = Tree(branch="worker/7", tracked="origin refs/heads/main", pushed="x")
+        _, out, _ = clean(root, {"a": tree}, pulls(("worker/7", "o/r")))
+        assert_that(out, equal_to(f"{root}/a: kept: its branch has an open PR\n"))
+
+    def test_a_branch_never_pushed_under_its_name_is_kept(self) -> None:
+        """A branch made from main is kept until a remote branch has its name."""
+        root = scratch(self)
+        worktrees_in(root, "ab")
+        started = Tree(branch="worker/7", tracked="origin refs/heads/main")
+        trees = {"a": started, "b": dataclasses.replace(started, pushed="x")}
+        _, out, git = clean(root, trees, pulls())
+        assert_that(
+            out,
+            equal_to(
+                f"{root}/a: kept: its branch was never pushed under its name\n"
+                f"{root}/b: would remove\n"
+            ),
+        )
+        asked = ["-C", f"{root}/a", "for-each-ref", "refs/remotes/origin/worker/7"]
+        assert_that(asked in git.calls, equal_to(True))
 
     def test_the_tracked_branch_is_matched_not_the_local_name(self) -> None:
         """A local branch named otherwise is kept by the open PR of what it tracks."""

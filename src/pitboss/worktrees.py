@@ -24,7 +24,9 @@ class Kept(enum.Enum):
         DETACHED: no branch is checked out in it.
         NO_UPSTREAM: its branch tracks no remote branch.
         OTHER_REPOSITORY: the remote its branch tracks is not the repository named.
-        OPEN_PULL: the remote branch its branch tracks has an open PR.
+        OPEN_PULL: its branch, or the remote branch it tracks, has an open PR.
+        NEVER_PUSHED: its branch tracks the default branch and no remote branch has
+            its name: work just started.
         DIRTY: its tree is not clean.
         UNPUSHED: a commit of its branch is on no remote.
         UNREADABLE: git could not read it.
@@ -35,6 +37,7 @@ class Kept(enum.Enum):
     NO_UPSTREAM = "its branch tracks no remote branch"
     OTHER_REPOSITORY = "its branch tracks another repository"
     OPEN_PULL = "its branch has an open PR"
+    NEVER_PUSHED = "its branch was never pushed under its name"
     DIRTY = "its tree is not clean"
     UNPUSHED = "its branch has commits no remote has"
     UNREADABLE = "git could not read it"
@@ -60,10 +63,12 @@ class Pulls:
     Attributes:
         repo: ``owner/name``.
         branches: the branches of ``repo`` an open PR comes from.
+        default: the default branch of ``repo``.
     """
 
     repo: str
     branches: collections.abc.Set[str]
+    default: str
 
 
 def open_branches(text: str, repo: str) -> collections.abc.Set[str]:
@@ -135,8 +140,41 @@ def judged(ask: Ask, pulls: Pulls) -> Kept | None:
         return Kept.NO_UPSTREAM
     if repository_of(ask("remote", "get-url", remote)) != pulls.repo:
         return Kept.OTHER_REPOSITORY
-    if ref.removeprefix("refs/heads/") in pulls.branches:
+    return judged_branch(ask, pulls, Tracking(remote=remote, branch=branch, ref=ref))
+
+
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
+class Tracking:
+    """A local branch and the remote branch it tracks.
+
+    Attributes:
+        remote: the remote's name.
+        branch: the local branch.
+        ref: the remote branch it tracks, as ``refs/heads/<name>``.
+    """
+
+    remote: str
+    branch: str
+    ref: str
+
+
+def judged_branch(ask: Ask, pulls: Pulls, tracking: Tracking) -> Kept | None:
+    """Find what keeps a worktree whose branch tracks a branch of the repository.
+
+    Args:
+        ask: runs a git command in the worktree and gives what it printed, stripped.
+        pulls: the open PRs.
+        tracking: its branch and what it tracks.
+
+    Returns:
+        The reason, or none when the worktree may go.
+    """
+    upstream = tracking.ref.removeprefix("refs/heads/")
+    named = f"refs/remotes/{tracking.remote}/{tracking.branch}"
+    if {tracking.branch, upstream} & pulls.branches:
         return Kept.OPEN_PULL
+    if upstream == pulls.default and not ask("for-each-ref", named):
+        return Kept.NEVER_PUSHED
     if ask("status", "--porcelain"):
         return Kept.DIRTY
     if ask("rev-list", "HEAD", "--not", "--remotes"):
@@ -192,8 +230,10 @@ def clean_worktrees_command(
     """List the worktrees of a directory that are finished, or remove them.
 
     A worktree is finished when its branch tracks a branch of the repository named,
-    that branch has no open PR, its tree is clean and every commit of its branch is
-    on a remote. Anything else is kept and said so.
+    neither its branch nor that branch has an open PR, it is not a branch just
+    started from the default branch and never pushed under its name, its tree is
+    clean and every commit of its branch is on a remote. Anything else is kept and
+    said so.
 
     Args:
         options: the command line; ``repo`` names the PRs, ``directory`` holds the
@@ -205,15 +245,33 @@ def clean_worktrees_command(
         1 when the PRs cannot be read or a removal failed, else 0.
     """
     try:
-        branches = open_branches(
-            runner.get(call, f"repos/{options.repo}/pulls?state=open"), options.repo
-        )
+        pulls = read_pulls(call, options.repo)
     except (ValueError, KeyError, TypeError) as bad:
-        print(f"{options.repo}: cannot read the open PRs ({bad!r})")
+        print(
+            f"{options.repo}: cannot read the open PRs or the default branch ({bad!r})"
+        )
         return 1
     finish = remove if options.no_dry_run else would_remove
-    pulls = Pulls(repo=options.repo, branches=branches)
     return report(git, pathlib.Path(options.directory), pulls, finish)
+
+
+def read_pulls(call: hub.Runner, repo: str) -> Pulls:
+    """Read the open PRs and the default branch of a repository.
+
+    Args:
+        call: runs ``gh``.
+        repo: ``owner/name``.
+
+    Returns:
+        What the command judges by.
+    """
+    pulls = runner.get(call, f"repos/{repo}/pulls?state=open")
+    about = json.loads(runner.get(call, f"repos/{repo}"))
+    return Pulls(
+        repo=repo,
+        branches=open_branches(pulls, repo),
+        default=about[0]["default_branch"],
+    )
 
 
 Finish = collections.abc.Callable[[runner.Runner, pathlib.Path], Said]
@@ -234,7 +292,7 @@ def report(
         1 when a removal failed, else 0.
     """
     failed = False
-    for path in sorted(p for p in directory.iterdir() if p.is_dir()):
+    for path in sorted(entry for entry in directory.iterdir() if entry.is_dir()):
         what = dispose(git, path, pulls, finish)
         print(f"{path}: {what.text}", flush=True)
         failed = failed or what.failed
