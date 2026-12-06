@@ -25,8 +25,7 @@ from . import (
     tickets,
 )
 from . import states as s
-from . import any_state, outcomes
-from . import handles
+from . import any_state, handles, outcomes, worktrees
 from . import kinds
 from .bad import Bad
 from .pressing import read as pressure_read
@@ -370,6 +369,7 @@ COMMANDS = {
     "census": census_command,
     "owner-count": owner_command,
     "stale-branches": branch_command.stale_branches_command,
+    "clean-worktrees": worktrees.clean_worktrees_command,
     **ready.commands(parse.pull),
 }
 
