@@ -108,7 +108,9 @@ def pull_number(text: str) -> int:
 
 
 def add_ready(sub: "argparse._SubParsersAction[argparse.ArgumentParser]") -> None:
-    """Add ``check-ready``, ``recheck-ready`` and ``review-form`` (check-ready).
+    """Add ``check-ready``, ``recheck-ready`` and ``review-form``.
+
+    The area is the check a repository requires (keyword: check-ready).
 
     Args:
         sub: the commands.

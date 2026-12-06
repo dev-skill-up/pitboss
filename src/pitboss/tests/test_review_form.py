@@ -6,15 +6,17 @@ is posted back as the PR's next comments, and ``check-ready`` reads them.
 """
 
 import dataclasses
+import json
+import re
 import unittest
 from collections.abc import Sequence
 
 from hamcrest import assert_that, empty, equal_to
 
-from pitboss import cli, digests, ready
+from pitboss import cli, composed, digests, ready
 
 from .cliworld import run
-from .readyworld import Case, answers, plan_check
+from .readyworld import Case, answers, plan_check, with_statuses
 from .real import pull_field, read_answers
 
 QUIRE_PULL = read_answers("bats-lang/quire", 1157)
@@ -33,6 +35,10 @@ CHECKS = (
     "grounds",
 )
 APPROVE = ("--execution", "approved", *CHECKS)
+GATED = dataclasses.replace(
+    OPEN, pr=with_statuses(QUIRE_PULL, ("adversarial-review", "pending"))
+)
+HEAD = str(json.loads(QUIRE_PULL.answers["pull"])[0]["head"]["sha"])
 
 
 def ready_of(case: Case) -> tuple[int, str]:
@@ -118,3 +124,61 @@ class TestReviewForm(unittest.TestCase):
         code, comments = printed(OPEN)
         assert_that(code, equal_to(1))
         assert_that(comments, empty())
+
+
+class TestGateForm(unittest.TestCase):
+    """A repository with a gate reads a second form (keyword: gate)."""
+
+    def test_queue_then_gate(self) -> None:
+        """A plan-checked open PR: the queue's form, then the gate's."""
+        code, comments = printed(GATED, *APPROVE)
+        assert_that((code, len(comments)), equal_to((0, 2)))
+        assert_that(comments[0].splitlines()[1].split(":")[0], equal_to("Plan"))
+        assert_that(comments[1], equal_to(printed(ungated(), *APPROVE)[1][0]))
+
+    def test_gate_lines(self) -> None:
+        """The gate's comment reviews the head once and gives one verdict."""
+        _, [_, gate] = printed(GATED, *APPROVE)
+        reviewed = lines_of(r"Reviewed: ([0-9a-f]{40})", gate)
+        assert_that(
+            (reviewed, len(lines_of("Verdict: .*", gate))), equal_to(([HEAD], 1))
+        )
+
+    def test_both_posted_is_ready(self) -> None:
+        """Both forms posted: check-ready is green."""
+        _, comments = printed(GATED, *APPROVE)
+        assert_that(ready_of(posted(GATED, comments)), equal_to((0, "CHECKS_PENDING")))
+
+    def test_queue_form_alone_is_ungated(self) -> None:
+        """Only the queue's form posted: the gate has no review of the head."""
+        _, comments = printed(GATED, *APPROVE)
+        assert_that(ready_of(posted(GATED, comments[:1])), equal_to((1, "UNGATED")))
+
+    def test_ungated_prints_the_gate_form_alone(self) -> None:
+        """An UNGATED PR: only the gate's form is printed."""
+        code, comments = printed(ungated(), *APPROVE)
+        assert_that((code, len(comments)), equal_to((0, 1)))
+        assert_that(comments[0].splitlines()[0], equal_to(composed.GATE_FIRST))
+
+
+def lines_of(pattern: str, comment: str) -> Sequence[str]:
+    """Find the whole lines of a comment that match a pattern.
+
+    Args:
+        pattern: the line, with at most one group.
+        comment: the comment.
+
+    Returns:
+        What each matching line's group holds, or the line.
+    """
+    return re.findall(f"^{pattern}$", comment, re.MULTILINE)
+
+
+def ungated() -> Case:
+    """The gated PR with only the queue's approval of its head posted.
+
+    Returns:
+        The case.
+    """
+    _, comments = printed(GATED, *APPROVE)
+    return posted(GATED, comments[:1])
