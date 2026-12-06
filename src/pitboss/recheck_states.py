@@ -51,4 +51,22 @@ class RecheckMissing:
     tag: ClassVar[Tag] = Tag.RECHECK_MISSING
 
 
-Recheck = RecheckFinished | RecheckRunning | RecheckMissing
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
+class RecheckSkipped:
+    """The newest run of the job is skipped, in a workflow run that is done.
+
+    A rerun keeps the run's event and the results of the job's needs, so its ``if``
+    skips it again: a PR that was a draft when its run started stays one to it.
+
+    Attributes:
+        job: the job's name.
+        id: the number of its newest run.
+        tag: its tag.
+    """
+
+    job: str
+    id: int
+    tag: ClassVar[Tag] = Tag.RECHECK_SKIPPED
+
+
+Recheck = RecheckFinished | RecheckRunning | RecheckMissing | RecheckSkipped

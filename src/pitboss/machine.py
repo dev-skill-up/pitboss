@@ -109,6 +109,9 @@ RULES: Mapping[Tag, Rule] = {
     Tag.RECHECK_FINISHED: then_do(Verb.RERUN_JOB, Tag.RECHECK_RUNNING),
     Tag.RECHECK_RUNNING: then_do(Verb.REPORT, Tag.RECHECK_RUNNING),
     Tag.RECHECK_MISSING: then_do(Verb.REPORT, Tag.RECHECK_MISSING),
+    # A rerun keeps its run's event and its needs' results, so the job's `if` skips
+    # it again (pitboss#614, keyword: check-ready); a new head's run reads it anew.
+    Tag.RECHECK_SKIPPED: then_do(Verb.REPORT, Tag.RECHECK_SKIPPED),
     Tag.UNPARSEABLE: then_do(Verb.REPORT, Tag.UNPARSEABLE),
 }
 

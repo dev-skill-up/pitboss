@@ -21,15 +21,16 @@ def check_runs(*each: CheckRow) -> str:
     """The check runs of a head, each with its check suite.
 
     Args:
-        *each: id, name, status, suite.
+        *each: id, name, status, suite; the status ``skipped`` is a completed run
+            GitHub skipped.
 
     Returns:
         The slurped answer.
     """
-    ended = {"completed": "failure"}
+    ended = {"completed": ("completed", "failure"), "skipped": ("completed", "skipped")}
     rows = [
-        {"id": i, "name": n, "status": s, "conclusion": ended.get(s)}
-        | {"check_suite": {"id": suite}}
+        dict(zip(("status", "conclusion"), ended.get(s, (s, None))))
+        | {"id": i, "name": n, "check_suite": {"id": suite}}
         for i, n, s, suite in each
     ]
     return json.dumps([{"check_runs": rows}])
@@ -116,6 +117,17 @@ class TestRecheckReady(unittest.TestCase):
         code, out, wrote = recheck(check_runs(OTHER_DONE))
         assert_that((code, wrote), equal_to((0, [])))
         assert_that(said(out), equal_to("RECHECK_MISSING -> REPORT"))
+
+    def test_skipped(self) -> None:
+        """A job its done run skipped is not run again: a rerun keeps the run's event.
+
+        pitboss#614: on bats-lang/quire#1349, a draft when its run started, each
+        rerun of ``check-ready`` was skipped again, and ``recheck-ready`` said Done.
+        """
+        skipped = (5, "check-ready", "skipped", 1)
+        code, out, wrote = recheck(check_runs(skipped, OTHER_DONE))
+        assert_that((code, wrote), equal_to((0, [])))
+        assert_that(said(out), equal_to("RECHECK_SKIPPED -> REPORT"))
 
     def test_job_named(self) -> None:
         """``--job`` names the job."""
