@@ -41,6 +41,8 @@ def pull(**over: object) -> str:
 
 # The login of the comments the tests write (keyword: trust).
 AUTHOR = "someone"
+WRITTEN = "2026-11-29T21:00:00Z"  # when the comments the tests write were written
+STARTED = "2026-11-29T19:00:00Z"  # when their check runs started, before that
 
 
 def comments(*bodies: str, who: str = "OWNER") -> str:
@@ -54,7 +56,12 @@ def comments(*bodies: str, who: str = "OWNER") -> str:
         The slurped text.
     """
     rows = [
-        {"author_association": who, "user": {"login": AUTHOR}, "body": b}
+        {
+            "author_association": who,
+            "user": {"login": AUTHOR},
+            "body": b,
+            "updated_at": WRITTEN,
+        }
         for b in bodies
     ]
     return json.dumps([rows])
@@ -70,7 +77,14 @@ def checks(*each: tuple[str, str, str | None]) -> str:
         The slurped text.
     """
     runs = [
-        {"id": i, "name": n, "status": s, "conclusion": c, "check_suite": {"id": 1}}
+        {
+            "id": i,
+            "name": n,
+            "status": s,
+            "conclusion": c,
+            "check_suite": {"id": 1},
+            "started_at": STARTED,
+        }
         for i, (n, s, c) in enumerate(each, 1)
     ]
     return json.dumps([{"check_runs": runs}])

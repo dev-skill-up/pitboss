@@ -295,12 +295,15 @@ class TestReadWhole(unittest.TestCase):
         assert_that(found, equal_to((Tag.CHECK_RED, Tag.CHECKS_PENDING)))
 
     def test_a_stale_check_ready_job_is_not_read(self) -> None:
-        """A check-ready job that started before an input changed is not outdated."""
+        """A check-ready job that started before an input changed is not outdated.
+
+        It failed before the PR was ready, so its job runs again (pitboss#599).
+        """
         found = tuple(
             parse.pull(stale_job(name), "o/r", 3).tag
             for name in ("check-ready", "canonical-files")
         )
-        assert_that(found, equal_to((Tag.CHECKS_PENDING, Tag.OUTDATED)))
+        assert_that(found, equal_to((Tag.RECHECK_READY, Tag.OUTDATED)))
 
 
 def stale_job(name: str) -> parse.Texts:

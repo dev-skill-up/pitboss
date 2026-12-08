@@ -34,6 +34,10 @@ RUNNING_RUNS: Runs = (
 OWN_RED_RUNS: Runs = (*GREEN_RUNS, ("check-ready", "completed", "failure"))
 
 
+# When the comments a case adds were written: after the real PRs' own.
+ADDED = "2026-12-01T12:00:00Z"
+
+
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
 class Case:
     """One real PR, with what is changed of it.
@@ -96,6 +100,7 @@ def thread_of(case: Case) -> str:
             "author_association": case.association,
             "user": {"login": case.author},
             "body": b,
+            "updated_at": ADDED,
         }
         for b in case.comments
     ]
@@ -136,13 +141,25 @@ def answers(case: Case) -> hub.Runner:
     Returns:
         The runner.
     """
+    return Answering(inner=Table(answers=table_of(case)))
+
+
+def table_of(case: Case) -> Mapping[str, str]:
+    """The answers GitHub gave for the PR, with the case's changes.
+
+    Args:
+        case: the PR and its changes.
+
+    Returns:
+        Each answer, by the part of the path it answers.
+    """
     pr = case.pr
     n = pr.number
     rules = [
         x for x in first_page(pr, "rules") if case.queue or x["type"] != "merge_queue"
     ]
     pull = json.loads(pr.answers["pull"])[0]
-    table = {
+    return {
         f"pulls/{n}/files": pr.answers["files"],
         f"issues/{n}/comments": thread_of(case),
         "check-runs": world.checks(*case.checks),
@@ -152,4 +169,3 @@ def answers(case: Case) -> hub.Runner:
         **{f"collaborators/{k}/permission": v for k, v in case.permissions.items()},
         f"pulls/{n}": json.dumps([{**pull, **case.pull}]),
     }
-    return Answering(inner=Table(answers=table))

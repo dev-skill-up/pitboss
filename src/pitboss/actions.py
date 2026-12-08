@@ -194,6 +194,22 @@ def rerun(state: s.Outdated, ask: Ask, hub: Hub) -> Outcome:
     return Done(do=Verb.RERUN)
 
 
+def rerun_job(state: s.RecheckReady, ask: Ask, hub: Hub) -> Outcome:
+    """Run the job of the failed ``check-ready`` again (keyword: check-ready).
+
+    Args:
+        state: the PR and the job.
+        ask: unused.
+        hub: the edge that writes.
+
+    Returns:
+        ``Done``.
+    """
+    return written(
+        hub, Write(do=Verb.RERUN_JOB, number=state.pr.number, job=state.job.id)
+    )
+
+
 def block(number: int, ask: Ask, hub: Hub) -> Outcome:
     """State what the PR cannot be worked on until.
 
