@@ -10,9 +10,10 @@ from collections.abc import Sequence
 
 from . import facet_types as ft
 from . import kinds
-from .handles import Job, explained
+from .handles import explained
 from .lights import Light
 from .seen import Seen
+from .states import RecheckReady
 from .marks import checked_plan, gate_head
 from .thread import (
     Event,
@@ -314,16 +315,19 @@ def pinned(c: Dossier) -> str:
     return [x.digest for x in c.seen.reviews if c.seen.pr.head.startswith(x.sha)][-1]
 
 
-def recheck_job(c: Dossier) -> Job:
-    """Say the job of the failed run of ``check-ready`` (keyword: check-ready).
+def rechecked(case: Dossier) -> RecheckReady:
+    """Name the state of an approved PR whose ``check-ready`` failed before it was.
+
+    It is read before the state the PR merges in, so a PR whose auto-merge is on
+    is rechecked too (keyword: check-ready).
 
     Args:
-        c: the case, whose checks are ``RECHECK``.
+        case: the case, whose checks are ``RECHECK``.
 
     Returns:
-        The job.
+        ``RecheckReady`` with the job of that run.
     """
-    return c.seen.flags.reds.recheck[0]
+    return RecheckReady(pr=case.seen.pr, job=case.seen.flags.reds.recheck[0])
 
 
 def dossier_of(r: Seen) -> Dossier:

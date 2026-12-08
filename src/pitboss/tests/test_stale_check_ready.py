@@ -6,12 +6,17 @@ plan-checked, reviewed and approved at its head, and its base keeps a merge queu
 each case gives it the check runs of one of the two PRs the ticket names:
 
 * quire#1243 at d025070: every check done, ``check-ready`` red from before the
-  review, in the same done workflow run (``ENQUEUE`` was chosen).
-* quire#1327 at 51f7f34: ``check-ready`` red (job 147676660127) and a check still
-  running in another workflow run (``REPORT`` was chosen).
+  review, in the same done workflow run (``ENQUEUE`` was chosen); auto-merge was
+  then enabled and the PR still sat.
+* quire#1327 at 51f7f34: ``check-ready`` red (job 147676660127) in the workflow
+  run of all its CI (suite 130088009290), which ran on until 18:34:45: first a
+  job of that run still going, then every job done (``REPORT`` was chosen).
+
+A check still going in another workflow run does not hold the rerun.
 """
 
 import contextlib
+import dataclasses
 import io
 import json
 import unittest
@@ -50,6 +55,8 @@ RUN_GOING: Sequence[Row] = (
     ("e2e (reader)", "in_progress", None, 1),
 )
 LINE = "bats-lang/quire#1147: {} -> {}"
+# What GitHub answers in a PR's ``auto_merge`` once it is enabled.
+AUTO_MERGE = {"enabled_by": {"login": "moshez"}, "merge_method": "merge"}
 
 
 def checks(rows: Sequence[Row]) -> str:
@@ -68,11 +75,12 @@ def checks(rows: Sequence[Row]) -> str:
     return json.dumps([page])
 
 
-def runner(rows: Sequence[Row]) -> Writing:
+def runner(rows: Sequence[Row], case: Case = REVIEWED) -> Writing:
     """A ``gh`` that answers quire#1147 with these check runs, open alone.
 
     Args:
         rows: the check runs of its head.
+        case: the PR and its changes.
 
     Returns:
         The runner.
@@ -80,7 +88,7 @@ def runner(rows: Sequence[Row]) -> Writing:
     listed = json.dumps([[{"number": REVIEWED.pr.number}]])
     table = {
         "pulls?state=open": listed,
-        **table_of(REVIEWED),
+        **table_of(case),
         "check-runs": checks(rows),
     }
     return Answering(inner=Table(answers=table))
@@ -103,17 +111,20 @@ def command(verb: str, rows: Sequence[Row]) -> tuple[str, Sequence[Sequence[str]
     return out, call.written
 
 
-def census_line(rows: Sequence[Row], sight: fc.Sight = fc.Sight.WHOLE) -> str:
+def census_line(
+    rows: Sequence[Row], sight: fc.Sight = fc.Sight.WHOLE, case: Case = REVIEWED
+) -> str:
     """Read quire#1147 with these check runs, and say it as ``census`` does.
 
     Args:
         rows: the check runs of its head.
         sight: what of it is looked at.
+        case: the PR and its changes.
 
     Returns:
         Its state and the action the machine takes.
     """
-    texts = hub.fetch(runner(rows), REVIEWED.pr.repo, REVIEWED.pr.number)
+    texts = hub.fetch(runner(rows, case), REVIEWED.pr.repo, REVIEWED.pr.number)
     gates = parse.Gates(sight=sight)
     state = parse.pull(texts, REVIEWED.pr.repo, REVIEWED.pr.number, gates)
     return census.line(REVIEWED.pr.repo, state)
@@ -123,10 +134,11 @@ class TestStaleCheckReady(unittest.TestCase):
     """A red check-ready from before the review is rechecked: not queued, not waited."""
 
     def test_states(self) -> None:
-        """quire#1243 is RECHECK_READY, not QUEUEABLE; a run still going waits.
+        """quire#1243 and quire#1327 once its run was done are RECHECK_READY.
 
-        A job of check-ready's own workflow run still going: GitHub cannot run it
-        again yet. Read as check-ready reads it, the failed run is not read.
+        Before, a job of check-ready's own workflow run still going (quire#1327
+        until 18:34:45): GitHub cannot run it again yet. Read as check-ready reads
+        it, the failed run is not read.
         """
         found = (
             census_line(DONE),
@@ -148,8 +160,14 @@ class TestStaleCheckReady(unittest.TestCase):
         )
         assert_that(out, equal_to(expected))
 
+    def test_auto_merge_on(self) -> None:
+        """quire#1243 after ENQUEUE: auto-merge on, check-ready red: RECHECK_READY."""
+        enabled = dataclasses.replace(REVIEWED, pull={"auto_merge": AUTO_MERGE})
+        found = census_line(DONE, case=enabled)
+        assert_that(found, equal_to(LINE.format("RECHECK_READY", "RERUN_JOB")))
+
     def test_another_run_going(self) -> None:
-        """quire#1327: a check of another workflow run still going is not REPORT."""
+        """A check of another workflow run still going does not make it REPORT."""
         out, _ = command("next", ELSEWHERE)
         assert_that(out, starts_with("RERUN_JOB: PR #1147: recheck check-ready"))
 

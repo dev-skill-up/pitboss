@@ -27,9 +27,7 @@ from .pulls import author_of, branch_of, head_side, ready_of, refs, standing
 from .thread import Event, ReviewNote, thread
 from .trust import Commented, vouched
 
-# The check a repository requires so that a PR not ready cannot merge
-# (keyword: check-ready).
-OWN = "check-ready"
+OWN = "check-ready"  # a PR that is not ready fails it (keyword: check-ready)
 CHECKS = kinds.Source.CHECKS
 
 
@@ -247,9 +245,8 @@ def is_draft(pull: Fields) -> bool:
 def own_red(checks: str) -> Sequence[handles.Job]:
     """Read the job of the newest run of ``check-ready`` when it failed in a done run.
 
-    A check run of Actions is the job of the same number, and GitHub runs a job
-    again only once its workflow run (its check suite) is done (keyword:
-    check-ready).
+    A check run of Actions is its job's number; GitHub reruns a job only once its
+    workflow run (its check suite) is done (keyword: check-ready).
 
     Args:
         checks: the check runs of the head.
@@ -258,11 +255,13 @@ def own_red(checks: str) -> Sequence[handles.Job]:
         The job, or nothing.
     """
     runs = joined(CHECKS, checks)
-    going = {suite_of(c) for c in runs if text_of(CHECKS, c, "status") != "completed"}
+    going = {
+        suite_of(run) for run in runs if text_of(CHECKS, run, "status") != "completed"
+    }
     return [
-        handles.Job(name=OWN, id=whole(CHECKS, c, "id"))
-        for c in red_runs(checks)
-        if text_of(CHECKS, c, "name") == OWN and suite_of(c) not in going
+        handles.Job(name=OWN, id=whole(CHECKS, run, "id"))
+        for run in red_runs(checks)
+        if text_of(CHECKS, run, "name") == OWN and suite_of(run) not in going
     ]
 
 
