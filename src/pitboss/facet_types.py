@@ -226,11 +226,15 @@ class Checks(enum.Enum):
         RECHECK: the newest run of ``check-ready`` failed, in a workflow run that is
             done: it ran before the PR was ready, and GitHub runs it again only on
             a push or by hand (keyword: check-ready).
+        READY_RED: the newest run of ``check-ready`` failed in a done workflow run
+            that started after the newest trusted comment in a form: it read the PR
+            as it is, so its failure stands.
     """
 
     PENDING = enum.auto()
     GREEN = enum.auto()
     RECHECK = enum.auto()
+    READY_RED = enum.auto()
 
 
 class Hold(enum.Enum):

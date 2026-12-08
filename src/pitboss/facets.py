@@ -13,7 +13,7 @@ from . import kinds
 from .handles import explained
 from .lights import Light
 from .seen import Seen
-from .states import RecheckReady
+from .states import CheckRed, ChecksPending, RecheckReady
 from .marks import checked_plan, gate_head
 from .thread import (
     Event,
@@ -283,10 +283,11 @@ def readiness_of(r: Seen) -> ft.Readiness:
     lights = [x for _, x in r.lights]
     green = bool(lights) and all(x is Light.GREEN for x in lights)
     lit = ft.Checks.GREEN if green else ft.Checks.PENDING
+    red = ft.Checks.READY_RED if r.flags.reds.failed_ready else lit
     return ft.Readiness(
         e2e=ft.E2E.WANTED if r.flags.e2e else ft.E2E.NOT_WANTED,
         gate=gate_of(r),
-        checks=ft.Checks.RECHECK if r.flags.reds.recheck else lit,
+        checks=ft.Checks.RECHECK if r.flags.reds.recheck else red,
         hold=hold_of(r),
     )
 
@@ -315,6 +316,19 @@ def pinned(c: Dossier) -> str:
     return [x.digest for x in c.seen.reviews if c.seen.pr.head.startswith(x.sha)][-1]
 
 
+def pending(case: Dossier) -> ChecksPending:
+    """Name the state of an approved PR whose checks are not all green.
+
+    Args:
+        case: the case.
+
+    Returns:
+        ``ChecksPending`` with the checks that are not green.
+    """
+    names = [n for n, x in case.seen.lights if x is not Light.GREEN]
+    return ChecksPending(pr=case.seen.pr, pending=names)
+
+
 def rechecked(case: Dossier) -> RecheckReady:
     """Name the state of an approved PR whose ``check-ready`` failed before it was.
 
@@ -328,6 +342,19 @@ def rechecked(case: Dossier) -> RecheckReady:
         ``RecheckReady`` with the job of that run.
     """
     return RecheckReady(pr=case.seen.pr, job=case.seen.flags.reds.recheck[0])
+
+
+def ready_red(case: Dossier) -> CheckRed:
+    """Name the state of an approved PR whose ``check-ready`` failed reading it.
+
+    Args:
+        case: the case, whose checks are ``READY_RED``.
+
+    Returns:
+        ``CheckRed`` with that check.
+    """
+    names = [job.name for job in case.seen.flags.reds.failed_ready]
+    return CheckRed(pr=case.seen.pr, failed=names)
 
 
 def dossier_of(r: Seen) -> Dossier:

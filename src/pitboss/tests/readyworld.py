@@ -34,6 +34,10 @@ RUNNING_RUNS: Runs = (
 OWN_RED_RUNS: Runs = (*GREEN_RUNS, ("check-ready", "completed", "failure"))
 
 
+# When the comments a case adds were written: after the real PRs' own.
+ADDED = "2026-12-01T12:00:00Z"
+
+
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
 class Case:
     """One real PR, with what is changed of it.
@@ -96,6 +100,7 @@ def thread_of(case: Case) -> str:
             "author_association": case.association,
             "user": {"login": case.author},
             "body": b,
+            "updated_at": ADDED,
         }
         for b in case.comments
     ]

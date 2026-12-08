@@ -19,7 +19,8 @@ from typing import Final
 
 from . import facet_types as fc
 from .handles import Reds
-from .seen import OWN, Seen
+from .ready_runs import OWN
+from .seen import Seen
 
 
 def unowned(r: Seen) -> Seen:

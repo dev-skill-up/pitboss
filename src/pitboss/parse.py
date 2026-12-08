@@ -103,19 +103,6 @@ def merging(c: rd.Dossier) -> s.PullState:
     return held_or(c, "merge", c.facets.readiness.hold, c.seen.ready)
 
 
-def pending(c: rd.Dossier) -> s.PullState:
-    """Name the state of an approved PR whose checks are not all green.
-
-    Args:
-        c: the case.
-
-    Returns:
-        ``ChecksPending`` with the checks that are not green.
-    """
-    names = [n for n, x in c.seen.lights if x is not Light.GREEN]
-    return s.ChecksPending(pr=c.seen.pr, pending=names)
-
-
 def undrafting(c: rd.Dossier) -> s.PullState:
     """Name the state of an approved draft that wants no e2e run.
 
@@ -238,9 +225,10 @@ DRAFTED: Final[Mapping[fc.E2E, Stage]] = {
     fc.E2E.NOT_WANTED: undrafting,
 }
 CHECKED: Final[Mapping[fc.Checks, Stage]] = {
-    fc.Checks.PENDING: pending,
+    fc.Checks.PENDING: rd.pending,
     fc.Checks.GREEN: merging,
     fc.Checks.RECHECK: rd.rechecked,
+    fc.Checks.READY_RED: rd.ready_red,
 }
 GATED: Final[Mapping[fc.Gate, Stage]] = {
     fc.Gate.MISSING: gated,

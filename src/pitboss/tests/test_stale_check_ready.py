@@ -54,6 +54,10 @@ RUN_GOING: Sequence[Row] = (
     ("plan", "completed", "success", 1),
     ("e2e (reader)", "in_progress", None, 1),
 )
+# A run of check-ready again after quire#1147's review (17:34:53Z), failed again.
+AGAIN: Sequence[Row] = (*DONE, ("check-ready", "completed", "failure", 1))
+# Each run of check-ready in order: its job and when it started.
+READY_RUNS = ((JOB, "2026-11-30T17:00:00Z"), (147800000000, "2026-12-08T19:00:00Z"))
 LINE = "bats-lang/quire#1147: {} -> {}"
 # What GitHub answers in a PR's ``auto_merge`` once it is enabled.
 AUTO_MERGE = {"enabled_by": {"login": "moshez"}, "merge_method": "merge"}
@@ -69,9 +73,12 @@ def checks(rows: Sequence[Row]) -> str:
         The slurped answer.
     """
     page = json.loads(world.checks(*[given[:3] for given in rows]))[0]
+    ready = iter(READY_RUNS)
     for each, given in zip(page["check_runs"], rows, strict=True):
         each["check_suite"] = {"id": given[3]}
-        each["id"] = JOB if given[0] == "check-ready" else each["id"]
+        number, started = next(ready) if given[0] == "check-ready" else (0, "")
+        each["id"] = number or each["id"]
+        each["started_at"] = started or READY_RUNS[0][1]
     return json.dumps([page])
 
 
@@ -159,6 +166,14 @@ class TestStaleCheckReady(unittest.TestCase):
             f"RERUN_JOB: PR #1147: recheck check-ready: run its job {JOB} again\n"
         )
         assert_that(out, equal_to(expected))
+
+    def test_failed_again_after_the_review(self) -> None:
+        """A check-ready run started after the newest review that failed is red.
+
+        It read the PR as it is, so it is not run again on every sweep.
+        """
+        found = census_line(AGAIN)
+        assert_that(found, equal_to(LINE.format("CHECK_RED", "PUSH")))
 
     def test_auto_merge_on(self) -> None:
         """quire#1243 after ENQUEUE: auto-merge on, check-ready red: RECHECK_READY."""

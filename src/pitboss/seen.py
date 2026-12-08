@@ -1,6 +1,7 @@
 """What the parser reads of a PR before it names the state."""
 
 import dataclasses
+import datetime
 from collections.abc import Sequence, Set
 
 from . import facet_types as fc
@@ -10,8 +11,8 @@ from .handles import Input, Note, Reds
 from .bodies import Sectioned, sections_of
 from .digests import plan_digests, text_digest
 from .bad import Fields
-from . import causes
-from .fields import PULL_TEXT, suite_of, text_of, text_or_empty, truth, whole
+from . import causes, ready_runs
+from .fields import PULL_TEXT, moment, text_of, text_or_empty, truth, whole
 from .reading import items, joined, one
 from .blocking import still_open
 from .lights import (
@@ -24,11 +25,8 @@ from .lights import (
     refused_by,
 )
 from .pulls import author_of, branch_of, head_side, ready_of, refs, standing
-from .thread import Event, ReviewNote, thread
+from .thread import Event, ReviewNote, comment_form, thread
 from .trust import Commented, vouched
-
-OWN = "check-ready"  # a PR that is not ready fails it (keyword: check-ready)
-CHECKS = kinds.Source.CHECKS
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
@@ -242,29 +240,6 @@ def is_draft(pull: Fields) -> bool:
     return truth(kinds.Source.PULL, pull, "draft")
 
 
-def own_red(checks: str) -> Sequence[handles.Job]:
-    """Read the job of the newest run of ``check-ready`` when it failed in a done run.
-
-    A check run of Actions is its job's number; GitHub reruns a job only once its
-    workflow run (its check suite) is done (keyword: check-ready).
-
-    Args:
-        checks: the check runs of the head.
-
-    Returns:
-        The job, or nothing.
-    """
-    runs = joined(CHECKS, checks)
-    going = {
-        suite_of(run) for run in runs if text_of(CHECKS, run, "status") != "completed"
-    }
-    return [
-        handles.Job(name=OWN, id=whole(CHECKS, run, "id"))
-        for run in red_runs(checks)
-        if text_of(CHECKS, run, "name") == OWN and suite_of(run) not in going
-    ]
-
-
 def reds_of(texts: Texts, pull: Fields) -> Reds:
     """Say why the failed checks failed, by what their workflows and runs say.
 
@@ -274,11 +249,37 @@ def reds_of(texts: Texts, pull: Fields) -> Reds:
 
     Returns:
         The stale jobs, the failures another repository's file or a secret causes,
-        and the failed run of ``check-ready``.
+        and the failed run of ``check-ready``, by whether it read the PR as it was.
     """
     runs = red_runs(texts.checks)
     found = causes.reds_of(runs, texts.learned, texts.notes, author_of(pull))
-    return dataclasses.replace(found, recheck=own_red(texts.checks))
+    own = ready_runs.failures(joined(kinds.Source.CHECKS, texts.checks), runs)
+    since = formed_at(texts.commented) if own else causes.EPOCH
+    return dataclasses.replace(
+        found,
+        recheck=ready_runs.started_before(own, since, True),
+        failed_ready=ready_runs.started_before(own, since, False),
+    )
+
+
+def formed_at(commented: Commented) -> datetime.datetime:
+    """Say when the newest trusted comment in a form was written or edited.
+
+    Args:
+        commented: the comments of a PR, and the access of their authors.
+
+    Returns:
+        Its time, the epoch with none.
+    """
+    writers = vouched(commented.permissions)
+    return max(
+        (
+            moment(kinds.Source.COMMENTS, each, "updated_at")
+            for each in joined(kinds.Source.COMMENTS, commented.comments)
+            if comment_form(each, writers)
+        ),
+        default=causes.EPOCH,
+    )
 
 
 def flags_of(texts: Texts, pull: Fields, body: str, gates: Gates) -> Flags:
