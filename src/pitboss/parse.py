@@ -227,7 +227,9 @@ DRAFTED: Final[Mapping[fc.E2E, Stage]] = {
 CHECKED: Final[Mapping[fc.Checks, Stage]] = {
     fc.Checks.PENDING: rd.pending,
     fc.Checks.GREEN: merging,
-    fc.Checks.RECHECK: rd.rechecked,
+    fc.Checks.RECHECK: lambda case: held_or(
+        case, "rerun", case.facets.readiness.hold, rd.rechecked(case)
+    ),
     fc.Checks.READY_RED: rd.ready_red,
 }
 GATED: Final[Mapping[fc.Gate, Stage]] = {

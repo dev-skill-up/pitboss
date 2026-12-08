@@ -181,6 +181,20 @@ class TestStaleCheckReady(unittest.TestCase):
         found = census_line(DONE, case=enabled)
         assert_that(found, equal_to(LINE.format("RECHECK_READY", "RERUN_JOB")))
 
+    def test_held(self) -> None:
+        """A hold label holds the rerun, with auto-merge off and on.
+
+        With auto-merge on, a rerun that turns check-ready green lets the queue
+        merge a PR its owner holds.
+        """
+        held = {"labels": [{"name": "hold"}]}
+        cases = (held, {**held, "auto_merge": AUTO_MERGE})
+        found = [
+            census_line(DONE, case=dataclasses.replace(REVIEWED, pull=pull))
+            for pull in cases
+        ]
+        assert_that(found, equal_to([LINE.format("HELD", "REPORT")] * 2))
+
     def test_another_run_going(self) -> None:
         """A check of another workflow run still going does not make it REPORT."""
         out, _ = command("next", ELSEWHERE)

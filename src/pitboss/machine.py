@@ -92,6 +92,8 @@ RULES: Mapping[Tag, Rule] = {
         Tag.CHECKS_PENDING,
         Tag.MERGEABLE,
         Tag.QUEUEABLE,
+        Tag.QUEUED,
+        Tag.CHECK_RED,
     ),
     Tag.MERGEABLE: then_do(Verb.MERGE),
     Tag.QUEUEABLE: then_do(Verb.ENQUEUE, Tag.QUEUED),
