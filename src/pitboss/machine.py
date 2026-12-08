@@ -85,6 +85,14 @@ RULES: Mapping[Tag, Rule] = {
     Tag.CHECKS_PENDING: then_do(
         Verb.REPORT, Tag.CHECKS_PENDING, Tag.CHECK_RED, Tag.MERGEABLE, Tag.QUEUEABLE
     ),
+    # keyword: check-ready
+    Tag.RECHECK_READY: then_do(
+        Verb.RERUN_JOB,
+        Tag.RECHECK_READY,
+        Tag.CHECKS_PENDING,
+        Tag.MERGEABLE,
+        Tag.QUEUEABLE,
+    ),
     Tag.MERGEABLE: then_do(Verb.MERGE),
     Tag.QUEUEABLE: then_do(Verb.ENQUEUE, Tag.QUEUED),
     Tag.QUEUED: then_do(Verb.REPORT, Tag.QUEUED),
@@ -145,6 +153,7 @@ MERGE_READY: Mapping[Tag, bool] = {
     Tag.HELD: False,
     Tag.RELOCK: True,
     Tag.CHECKS_PENDING: True,
+    Tag.RECHECK_READY: True,
     Tag.MERGEABLE: True,
     Tag.QUEUEABLE: True,
     Tag.QUEUED: True,

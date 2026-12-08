@@ -208,6 +208,24 @@ class ChecksPending:
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
+class RecheckReady:
+    """Approved and ready, and the newest run of ``check-ready`` at the head failed.
+
+    That run read the PR before it was ready; GitHub runs it again only on a push
+    or by hand, so its job is run again (keyword: check-ready).
+
+    Attributes:
+        pr: the PR.
+        job: the job of that run.
+        tag: its tag.
+    """
+
+    pr: Handle
+    job: Job
+    tag: ClassVar[Tag] = Tag.RECHECK_READY
+
+
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
 class Held:
     """Approved, and a hold or the runner pressure withholds the write.
 
@@ -366,6 +384,7 @@ PullState = (
     | Rejected
     | RejectedAgain
     | ChecksPending
+    | RecheckReady
     | Queueable
     | Held
 )

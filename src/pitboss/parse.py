@@ -240,6 +240,7 @@ DRAFTED: Final[Mapping[fc.E2E, Stage]] = {
 CHECKED: Final[Mapping[fc.Checks, Stage]] = {
     fc.Checks.PENDING: pending,
     fc.Checks.GREEN: merging,
+    fc.Checks.RECHECK: lambda c: s.RecheckReady(pr=pr_of(c), job=rd.recheck_job(c)),
 }
 GATED: Final[Mapping[fc.Gate, Stage]] = {
     fc.Gate.MISSING: gated,

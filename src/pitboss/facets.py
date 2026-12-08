@@ -10,7 +10,7 @@ from collections.abc import Sequence
 
 from . import facet_types as ft
 from . import kinds
-from .handles import explained
+from .handles import Job, explained
 from .lights import Light
 from .seen import Seen
 from .marks import checked_plan, gate_head
@@ -281,10 +281,11 @@ def readiness_of(r: Seen) -> ft.Readiness:
     """
     lights = [x for _, x in r.lights]
     green = bool(lights) and all(x is Light.GREEN for x in lights)
+    lit = ft.Checks.GREEN if green else ft.Checks.PENDING
     return ft.Readiness(
         e2e=ft.E2E.WANTED if r.flags.e2e else ft.E2E.NOT_WANTED,
         gate=gate_of(r),
-        checks=ft.Checks.GREEN if green else ft.Checks.PENDING,
+        checks=ft.Checks.RECHECK if r.flags.reds.recheck else lit,
         hold=hold_of(r),
     )
 
@@ -311,6 +312,18 @@ def pinned(c: Dossier) -> str:
         The digest.
     """
     return [x.digest for x in c.seen.reviews if c.seen.pr.head.startswith(x.sha)][-1]
+
+
+def recheck_job(c: Dossier) -> Job:
+    """Say the job of the failed run of ``check-ready`` (keyword: check-ready).
+
+    Args:
+        c: the case, whose checks are ``RECHECK``.
+
+    Returns:
+        The job.
+    """
+    return c.seen.flags.reds.recheck[0]
 
 
 def dossier_of(r: Seen) -> Dossier:

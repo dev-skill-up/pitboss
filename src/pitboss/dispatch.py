@@ -163,6 +163,18 @@ def outdated(state: any_state.State) -> TypeGuard[s.Outdated]:
     return state.tag is Tag.OUTDATED
 
 
+def recheck_ready(state: any_state.State) -> TypeGuard[s.RecheckReady]:
+    """Say whether the state is one of the kind the action takes.
+
+    Args:
+        state: the state.
+
+    Returns:
+        Whether it is.
+    """
+    return state.tag is Tag.RECHECK_READY
+
+
 def plan_open(state: any_state.State) -> TypeGuard[actions.PlanChecking]:
     """Say whether the state is one of the kind the action takes.
 
@@ -234,6 +246,7 @@ DO: Mapping[Verb, Act] = {
     Verb.REVIEW: only(reviewable, actions.review),
     Verb.REVIEW_PLAN: only(plannable, actions.review_plan),
     Verb.RERUN: only(outdated, actions.rerun),
+    Verb.RERUN_JOB: only(recheck_ready, actions.rerun_job),
     Verb.PLAN_CHECK: only(plan_open, actions.plan_check),
     Verb.STEPS_DONE: only(ruling_steps, actions.steps_done),
     Verb.RULING: only(rejected_again, actions.ruling),

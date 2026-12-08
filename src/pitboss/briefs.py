@@ -66,6 +66,8 @@ def brief_stale(state: s.PullState) -> str:
                 f"PR #{pr.number}: {', '.join(names)} "
                 "failed before what it reads changed; run it again"
             )
+        case s.RecheckReady(pr=pr, job=job):
+            return pr_line(pr, f"recheck {job.name}: run its job {job.id} again")
         case s.Behind(pr=pr, gate=gate):
             gate_says = gate or "no gate"
             return f"PR #{pr.number}: update {pr.branch} from its base; {gate_says}"
@@ -148,11 +150,8 @@ def brief_waiting(state: s.PullState) -> str:
         case s.Blocked(pr=pr, on=on):
             return pr_line(pr, f"cannot be worked on until {composed.waits_of(on)}")
         case s.Subjected(tag=Tag.DRAFT_UNREVIEWED, pr=pr):
-            return pr_line(
-                pr,
-                f"review the Plan of head {pr.head}; "
-                "the Execution waits until it leaves draft",
-            )
+            how = "the Execution waits until it leaves draft"
+            return pr_line(pr, f"review the Plan of head {pr.head}; {how}")
         case s.Subjected(tag=Tag.UNREVIEWED, pr=pr):
             return f"PR #{pr.number}: review head {pr.head}"
         case _:

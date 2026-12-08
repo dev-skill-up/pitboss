@@ -10,7 +10,7 @@ was read before its facets are made, so a PR still has one state.
   status (its own run is one of them, still running), no conflict with the base and
   not behind it, so the stages before the plan check that CI and the base decide
   are not reached and the state is the one the comments, the body and the review
-  give.
+  give, and a failed run of ``check-ready`` is not read either.
 """
 
 import dataclasses
@@ -19,9 +19,7 @@ from typing import Final
 
 from . import facet_types as fc
 from .handles import Reds
-from .seen import Seen
-
-OWN = "check-ready"
+from .seen import OWN, Seen
 
 
 def unowned(r: Seen) -> Seen:
@@ -50,8 +48,8 @@ def without_ci(r: Seen) -> Seen:
         r: what was read.
 
     Returns:
-        The same, with no check run or status, no failure explained, no conflict
-        and not behind.
+        The same, with no check run or status, no failure explained, no conflict,
+        not behind and no failed run of ``check-ready``.
     """
     flags = dataclasses.replace(
         r.flags,

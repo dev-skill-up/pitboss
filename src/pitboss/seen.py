@@ -11,7 +11,7 @@ from .bodies import Sectioned, sections_of
 from .digests import plan_digests, text_digest
 from .bad import Fields
 from . import causes
-from .fields import PULL_TEXT, one_of, text_of, text_or_empty, truth, whole
+from .fields import PULL_TEXT, suite_of, text_of, text_or_empty, truth, whole
 from .reading import items, joined, one
 from .blocking import still_open
 from .lights import (
@@ -23,20 +23,14 @@ from .lights import (
     red_runs,
     refused_by,
 )
-from .pulls import author_of, branch_of, head_side, queued_by, ready_of, refs
+from .pulls import author_of, branch_of, head_side, ready_of, refs, standing
 from .thread import Event, ReviewNote, thread
 from .trust import Commented, vouched
 
-MERGEABLE = {
-    "clean",
-    "dirty",
-    "blocked",
-    "behind",
-    "unstable",
-    "has_hooks",
-    "draft",
-    "unknown",
-}
+# The check a repository requires so that a PR not ready cannot merge
+# (keyword: check-ready).
+OWN = "check-ready"
+CHECKS = kinds.Source.CHECKS
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
@@ -250,23 +244,26 @@ def is_draft(pull: Fields) -> bool:
     return truth(kinds.Source.PULL, pull, "draft")
 
 
-def standing(pull: Fields, rules: str) -> tuple[bool, bool]:
-    """Say whether a PR conflicts with its base, or is behind it where that matters.
+def own_red(checks: str) -> Sequence[handles.Job]:
+    """Read the job of the newest run of ``check-ready`` when it failed in a done run.
 
-    A merge queue brings a branch up to date itself, so a PR under one is not
-    behind.
+    A check run of Actions is the job of the same number, and GitHub runs a job
+    again only once its workflow run (its check suite) is done (keyword:
+    check-ready).
 
     Args:
-        pull: the PR.
-        rules: the rules of its base branch.
+        checks: the check runs of the head.
 
     Returns:
-        Whether it conflicts, and whether it is behind.
+        The job, or nothing.
     """
-    state = PULL_TEXT(pull, "mergeable_state")
-    how = one_of(kinds.Source.PULL, "mergeable_state", state, MERGEABLE)
-    answers = {"dirty": (True, False), "behind": (False, not queued_by(rules))}
-    return answers.get(how, (False, False))
+    runs = joined(CHECKS, checks)
+    going = {suite_of(c) for c in runs if text_of(CHECKS, c, "status") != "completed"}
+    return [
+        handles.Job(name=OWN, id=whole(CHECKS, c, "id"))
+        for c in red_runs(checks)
+        if text_of(CHECKS, c, "name") == OWN and suite_of(c) not in going
+    ]
 
 
 def reds_of(texts: Texts, pull: Fields) -> Reds:
@@ -277,10 +274,12 @@ def reds_of(texts: Texts, pull: Fields) -> Reds:
         pull: the PR.
 
     Returns:
-        The stale jobs, the failures another repository's file or a secret causes.
+        The stale jobs, the failures another repository's file or a secret causes,
+        and the failed run of ``check-ready``.
     """
     runs = red_runs(texts.checks)
-    return causes.reds_of(runs, texts.learned, texts.notes, author_of(pull))
+    found = causes.reds_of(runs, texts.learned, texts.notes, author_of(pull))
+    return dataclasses.replace(found, recheck=own_red(texts.checks))
 
 
 def flags_of(texts: Texts, pull: Fields, body: str, gates: Gates) -> Flags:

@@ -7,8 +7,19 @@ from . import states as s
 from . import handles
 from . import kinds
 from .bad import Bad, Fields
-from .fields import PULL_TEXT, text_of, text_or_empty
+from .fields import PULL_TEXT, one_of, text_of, text_or_empty
 from .reading import joined, object_of, one, refs_at
+
+MERGEABLE = {
+    "clean",
+    "dirty",
+    "blocked",
+    "behind",
+    "unstable",
+    "has_hooks",
+    "draft",
+    "unknown",
+}
 
 
 def ref_field(text: str, ref: str, field: str) -> str:
@@ -159,3 +170,22 @@ def branch_of(pull: Fields) -> str:
         Its branch.
     """
     return PULL_TEXT(head_side(pull), "ref")
+
+
+def standing(pull: Fields, rules: str) -> tuple[bool, bool]:
+    """Say whether a PR conflicts with its base, or is behind it where that matters.
+
+    A merge queue brings a branch up to date itself, so a PR under one is not
+    behind.
+
+    Args:
+        pull: the PR.
+        rules: the rules of its base branch.
+
+    Returns:
+        Whether it conflicts, and whether it is behind.
+    """
+    state = PULL_TEXT(pull, "mergeable_state")
+    how = one_of(kinds.Source.PULL, "mergeable_state", state, MERGEABLE)
+    answers = {"dirty": (True, False), "behind": (False, not queued_by(rules))}
+    return answers.get(how, (False, False))

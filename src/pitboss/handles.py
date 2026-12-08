@@ -122,11 +122,14 @@ class Reds:
         jobs: the failed jobs that started before an input they read changed.
         causes: the failures a file of another repository causes.
         secrets: the failures of a Dependabot PR for a secret its run is not given.
+        recheck: the job of the newest run of ``check-ready`` when it failed in a
+            done run: it read the PR before it was ready (keyword: check-ready).
     """
 
     jobs: Sequence[Job]
     causes: Sequence[Cause]
     secrets: Sequence[Unsecreted]
+    recheck: Sequence[Job] = ()
 
 
 def explained(reds: Reds) -> Set[str]:
