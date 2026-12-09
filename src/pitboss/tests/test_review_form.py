@@ -174,13 +174,22 @@ class TestBodyFixed(unittest.TestCase):
         )
         assert_that(ready_of(edited), equal_to((1, "REJECTED_AGAIN")))
 
+    def test_body_edited_after_approval_stays_approved(self) -> None:
+        """An approval, then the body edited: still approved, no review is due.
+
+        The review grades ``APPROVED``; with green checks the state is
+        ``CHECKS_PENDING``, as for any approved head.
+        """
+        _, comments = printed(OPEN, *APPROVE)
+        body = "Fixed.\n\n" + str(pull_field(QUIRE_PULL, "body"))
+        edited = with_body(posted(OPEN, comments), body)
+        assert_that(ready_of(edited), equal_to((0, "CHECKS_PENDING")))
+
     def test_plan_edited_stales_the_plan_check(self) -> None:
         """A Plan edited after the rejection: its plan check is due first, as before."""
         _, comments = printed(OPEN, "--execution", "changes-needed", *CHECKS)
         body = str(pull_field(QUIRE_PULL, "body")).replace("## Plan\n", "## Plan\nx\n")
-        edited = dataclasses.replace(
-            posted(OPEN, comments), pull={"draft": False, "body": body}
-        )
+        edited = with_body(posted(OPEN, comments), body)
         assert_that(ready_of(edited), equal_to((1, "PLAN_UNCHECKED")))
 
 
@@ -230,6 +239,19 @@ def lines_of(pattern: str, comment: str) -> Sequence[str]:
         What each matching line's group holds, or the line.
     """
     return re.findall(f"^{pattern}$", comment, re.MULTILINE)
+
+
+def with_body(case: Case, body: str) -> Case:
+    """Take a case out of draft with its body edited.
+
+    Args:
+        case: the PR and its changes.
+        body: the new body.
+
+    Returns:
+        The case.
+    """
+    return dataclasses.replace(case, pull={"draft": False, "body": body})
 
 
 def ungated() -> Case:
