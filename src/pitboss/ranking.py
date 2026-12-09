@@ -14,7 +14,7 @@ import datetime
 import functools
 from collections.abc import Mapping, Sequence
 
-from . import briefs, census, hub, kinds, machine, numbered, ticket_states, tickets
+from . import briefs, census, hub, kinds, machine, numbered, tickets
 from .any_state import State
 from .bad import Bad, Fields
 from .readers import StatesReader
@@ -245,11 +245,12 @@ def ticket_of(state: State) -> bool:
         state: the state.
 
     Returns:
-        Whether it is; a PR's and an input's that could not be read are not.
+        Whether it is; an input that could not be read is a ticket's, whose row
+        then ranks as unread.
     """
     if isinstance(state, Overdue):
         return ticket_of(state.was)
-    return isinstance(state, ticket_states.NUMBERED)
+    return isinstance(state, numbered.NUMBERED)
 
 
 def ticket_key(item: Ranked) -> tuple[int, datetime.datetime]:

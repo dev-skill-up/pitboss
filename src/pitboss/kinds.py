@@ -337,10 +337,12 @@ class Owner:
 
     Attributes:
         ruling: the link to the ruling.
+        paused: whether it waits on the owner; a ruling already made does not.
         name: what the rule is called in a line.
     """
 
     ruling: str
+    paused: bool = True
     name: ClassVar[str] = "OWNER"
 
 

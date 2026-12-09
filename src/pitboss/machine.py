@@ -57,17 +57,19 @@ def waits(on: Awaited, hours: float, *then: Tag) -> Rule:
     return Rule(do=kinds.Wait(on=on, until=datetime.timedelta(hours=hours)), then=then)
 
 
-def owned(anchor: str, *then: Tag) -> Rule:
+def owned(anchor: str, *then: Tag, paused: bool = True) -> Rule:
     """Make the rule of a state only the owner can act on.
 
     Args:
         anchor: the lines of the sweep rules that hold the owner's ruling.
         *then: the tags that can follow.
+        paused: whether it waits on the owner; a ruling already made does not.
 
     Returns:
         The rule.
     """
-    return Rule(do=kinds.Owner(ruling=f"{RULES_OF_THE_SWEEP}#{anchor}"), then=then)
+    ruling = f"{RULES_OF_THE_SWEEP}#{anchor}"
+    return Rule(do=kinds.Owner(ruling=ruling, paused=paused), then=then)
 
 
 WORKED = (Tag.CONFLICT, Tag.CHECK_RED, Tag.PLAN_UNCHECKED, Tag.UNREVIEWED)
@@ -172,7 +174,7 @@ RULES: Mapping[Tag, Rule] = {
     Tag.QUEUED: waits(Awaited.MERGE_QUEUE, QUEUE_HOURS, Tag.QUEUED),
     Tag.HELD: waits(Awaited.HOLD, HOLD_HOURS, Tag.HELD),
     Tag.UNPRIORITIZED: owned(PRIORITY, Tag.UNPRIORITIZED),
-    Tag.TICKET_LOW_PRIORITY: owned(NOT_WORKED, Tag.TICKET_LOW_PRIORITY),
+    Tag.TICKET_LOW_PRIORITY: owned(NOT_WORKED, Tag.TICKET_LOW_PRIORITY, paused=False),
     Tag.TICKET_NEEDS_PR: then_do(Verb.PR_CREATE, Tag.TICKET_HAS_PR),
     Tag.TICKET_HAS_PR: waits(Awaited.PULL, PULL_HOURS, Tag.TICKET_HAS_PR),
     Tag.TICKET_CONDITIONAL: owned(BLOCKED_TICKET, Tag.TICKET_CONDITIONAL),

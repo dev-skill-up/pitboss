@@ -51,6 +51,18 @@ def line(repo: str, state: any_state.State) -> str:
     return f"{repo}#{number_of(state)}: {what} -> {machine.next_rule(state).do.name}"
 
 
+def paused(do: kinds.Do) -> bool:
+    """Say whether a rule waits on the owner (pitboss#616).
+
+    Args:
+        do: the rule.
+
+    Returns:
+        Whether it is the owner's and he has not ruled yet.
+    """
+    return isinstance(do, kinds.Owner) and do.paused
+
+
 def of_repos(
     names: Sequence[str], listing: Callable[[str], Sequence[any_state.State]]
 ) -> Counted:
@@ -69,7 +81,7 @@ def of_repos(
         unparseable=sum(isinstance(x, kinds.Unparseable) for _, x in found),
         blocked=sum(x.tag in BLOCKED for _, x in found),
         conditional=sum(x.tag is kinds.Tag.TICKET_CONDITIONAL for _, x in found),
-        owner=sum(isinstance(machine.next_rule(x).do, kinds.Owner) for _, x in found),
+        owner=sum(paused(machine.next_rule(x).do) for _, x in found),
     )
 
 

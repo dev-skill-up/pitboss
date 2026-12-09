@@ -1,6 +1,7 @@
 """The brief of each state, read from the state's fields only."""
 
 import datetime
+from collections.abc import Mapping
 
 from . import handles
 from . import kinds
@@ -238,6 +239,11 @@ def brief_merge(state: s.PullState) -> str:
             return f"PR #{state.pr.number}: merge it"
 
 
+# What a ticket that is not worked says, by its tag; only the owner sets a label.
+UNWORKED: Mapping[Tag, str] = {
+    Tag.UNPRIORITIZED: "no priority label; only the owner sets it, skip",
+    Tag.TICKET_LOW_PRIORITY: "p3, never worked; only the owner raises it, skip",
+}
 STOPPED = (
     ticket_states.TicketNeedsPr,
     ticket_states.TicketPressed,
@@ -259,13 +265,8 @@ def brief_ticket(state: s.PullState | ticket_states.TicketState) -> str:
         One line.
     """
     match state:
-        case ticket_states.Numbered(number=number, tag=Tag.UNPRIORITIZED):
-            return f"ticket #{number}: no priority label; only the owner sets it, skip"
-        case ticket_states.Numbered(number=number):
-            return (
-                f"ticket #{number}: p3 is filed, never worked; "
-                "only the owner raises it, skip"
-            )
+        case ticket_states.Numbered(number=number, tag=tag):
+            return f"ticket #{number}: {UNWORKED[tag]}"
         case _ if isinstance(state, STOPPED):
             return ticket_briefs.brief_stopped(state)
         case _:

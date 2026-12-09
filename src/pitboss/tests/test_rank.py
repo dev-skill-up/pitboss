@@ -242,9 +242,9 @@ class TestNext(unittest.TestCase):
             equal_to(
                 [
                     "PR_CREATE: ticket #265: open a PR for T265; priority p2",
-                    "OWNER: ticket #241: p3 is filed, never worked; "
+                    "OWNER: ticket #241: p3, never worked; "
                     "only the owner raises it, skip; priority p3",
-                    "OWNER: ticket #272: p3 is filed, never worked; "
+                    "OWNER: ticket #272: p3, never worked; "
                     "only the owner raises it, skip; priority p3",
                 ]
             ),
@@ -257,6 +257,15 @@ class TestNext(unittest.TestCase):
         assert_that(
             found, equal_to([" ticket #3", " ticket #1", " ticket #2", " ticket #4"])
         )
+
+    def test_an_unreadable_ticket_is_among_the_tickets(self) -> None:
+        """A ticket that cannot be read is a ticket's line, its row unread, so last."""
+        lines = next_lines([row(8, 1, "p0", "p1"), row(9, 2, "p2")])
+        assert_that(
+            lines[0], equal_to("PR_CREATE: ticket #9: open a PR for T9; priority p2")
+        )
+        assert_that(lines[1], contains_string("FILE_BUG: #8: fix the parsing issue"))
+        assert_that(lines[1], contains_string("; priority none"))
 
     def test_ticket_priority_printed_on_its_line(self) -> None:
         """A ticket's line ends with its priority label, none when it carries none."""
