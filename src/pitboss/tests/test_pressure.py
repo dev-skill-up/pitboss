@@ -1,6 +1,8 @@
 """Runner pressure is a state read from the runs of the repository, and a rule."""
 
+import contextlib
 import datetime
+import io
 import unittest
 from collections.abc import Mapping, Sequence
 
@@ -16,7 +18,7 @@ from pitboss.kinds import Action as Verb, Source, Tag, Unparseable
 from . import world
 from . import workflow_answers
 from .cliworld import fake, run
-from .doubles import Git, Recording
+from .doubles import Git, Recording, Writing
 from .patterns import same
 from .rulings import waits_on
 from .workflow_answers import HOURS, NOW, OLDEST, jobs, rows, runs_asked
@@ -31,6 +33,7 @@ OTHERS: Sequence[ticket_states.TicketState] = [
 WORDS = ("no worker", "start no", "hold a worker", "do not start")
 EMPTY = ps.Backlog(runs=1, running=0, oldest_age=datetime.timedelta(0))
 THE_STATES: Sequence[ps.Pressure] = [ps.Queue(jobs=1), EMPTY]
+USAGE = arguments.command_line(cli.REPO_COMMANDS.keys())
 BAD = Unparseable(number=0, source=Source.RUNNERS, field="x", value="")
 
 
@@ -77,6 +80,25 @@ def first_line(out: str) -> str:
     return out.splitlines()[0]
 
 
+def commanded(
+    answers: Mapping[str, str], *argv: str, now: datetime.datetime = NOW
+) -> tuple[int, str, Writing]:
+    """Run a command whose ``gh`` answers the runs from the answers.
+
+    Args:
+        answers: the answers for the runs, by path.
+        *argv: the command line.
+        now: the time, ``NOW`` unless given.
+
+    Returns:
+        The exit status, what it printed and the ``gh``.
+    """
+    at = ambients.Ambient(shell=lambda text: "", now=lambda: now)
+    call = fake(runs=answers)
+    code, out = run(lambda args, gh, git: cli.main(args, gh, git, at), *argv, call=call)
+    return code, out, call
+
+
 def next_of(
     answers: Mapping[str, str], *argv: str, now: datetime.datetime = NOW
 ) -> str:
@@ -90,14 +112,7 @@ def next_of(
     Returns:
         What it printed.
     """
-    at = ambients.Ambient(shell=lambda text: "", now=lambda: now)
-    return run(
-        lambda args, gh, git: cli.main(args, gh, git, at),
-        "next",
-        "o/r",
-        *argv,
-        call=fake(runs=answers),
-    )[1]
+    return commanded(answers, "next", "o/r", *argv, now=now)[1]
 
 
 def acted(
@@ -141,7 +156,7 @@ class TestPressure(unittest.TestCase):
 
     def test_no_text_of_the_command_line_says_to_start_no_worker(self) -> None:
         """The usage of every command holds none of the words."""
-        text = arguments.command_line(cli.REPO_COMMANDS.keys()).format_help().lower()
+        text = USAGE.format_help().lower()
         for words in WORDS:
             same(words in text, False)
 
@@ -279,3 +294,101 @@ class TestNeverStartedLine(unittest.TestCase):
         assert_that(lines[0], contains_string("push a new head or cancel it"))
         assert_that(out, contains_string("PR #3: merge"))
         same("held by" in out, False)
+
+
+# One queued run of another event, none in progress, no merge queue run
+# (bats-lang/quire#1353): a count of merge queue jobs finds none of it.
+ONE_PUSH = {
+    "status=queued": rows((5, "push", OLDEST)),
+    "status=in_progress": rows(),
+}
+
+
+def pressure_of(
+    answers: Mapping[str, str], *repos: str
+) -> tuple[int, str, Sequence[Sequence[str]]]:
+    """Run ``pressure`` on repositories whose runs are the answers.
+
+    Args:
+        answers: the answers for the runs, by path.
+        *repos: the repositories.
+
+    Returns:
+        The exit status, what it printed and what was written to GitHub.
+    """
+    code, out, call = commanded(answers, "pressure", *repos)
+    return code, out, call.written
+
+
+class TestPressureCommand(unittest.TestCase):
+    """``pressure`` says the state of the runners alone, with an exit status."""
+
+    def test_one_queued_push_run_is_a_backlog_where_queue_jobs_are_none(self) -> None:
+        """The run is Backlog(1, 0, 2h31m), exit 1; no merge queue run is there."""
+        code, out, written = pressure_of(ONE_PUSH, "o/r")
+        same(code, 1)
+        same(
+            out,
+            "o/r: WAIT: runner pressure: Backlog(1, 0, 2h31m): push, PR, merge and "
+            "re-run are held\n",
+        )
+        same(runners.merge_group_ids([ONE_PUSH["status=queued"], rows()]), [])
+        same(written, [])
+
+    def test_the_line_is_the_one_next_prints(self) -> None:
+        """Each state that holds is said in the words of the first line of ``next``."""
+        for answers in (ONE_PUSH, BACKLOG, QUEUE):
+            with self.subTest(first_line(next_of(answers))):
+                out = pressure_of(answers, "o/r")[1]
+                same(out, f"o/r: {first_line(next_of(answers))}\n")
+
+    def test_clear_is_said_and_exits_0(self) -> None:
+        """What nothing waits for is Clear, and nothing is held."""
+        for name, answers in CLEAR.items():
+            with self.subTest(name):
+                same(
+                    pressure_of(answers, "o/r")[:2],
+                    (0, "o/r: runner pressure: Clear: nothing waits for a runner\n"),
+                )
+
+    def test_what_cannot_be_read_is_said_and_holds_nothing(self) -> None:
+        """An answer that is no runs is Unparseable, which holds no push: exit 0."""
+        for name, answers in UNREADABLE.items():
+            with self.subTest(name):
+                code, out, _ = pressure_of(answers, "o/r")
+                same(code, 0)
+                assert_that(out, starts_with("o/r: FILE_BUG: #0: fix the parsing"))
+
+    def test_each_repository_is_a_line_and_one_that_holds_exits_1(self) -> None:
+        """A clear repository and one with a queue: two lines, in order, exit 1."""
+        queued = {
+            "b/q/actions/runs?status=queued": QUEUE["status=queued"],
+            "b/q/actions/runs?status=in_progress": QUEUE["status=in_progress"],
+            "b/q/actions/runs/11/jobs": QUEUE["runs/11/jobs"],
+            "b/q/actions/runs/12/jobs": QUEUE["runs/12/jobs"],
+        }
+        code, out, written = pressure_of(queued, "a/c", "b/q")
+        same(code, 1)
+        same(
+            out.splitlines(),
+            [
+                "a/c: runner pressure: Clear: nothing waits for a runner",
+                "b/q: WAIT: runner pressure: Queue(3): push, PR, merge and re-run "
+                "are held",
+            ],
+        )
+        same(written, [])
+
+    def test_only_the_runs_are_read(self) -> None:
+        """No PR, ticket or comment is asked for: the runners alone."""
+        call = commanded({}, "pressure", "o/r")[2]
+        same(runs_asked(call), call.calls)
+
+    def test_a_repository_is_needed(self) -> None:
+        """With no repository there is nothing to read: a usage error, exit 2."""
+        err = io.StringIO()
+        with contextlib.ExitStack() as stack:
+            stack.enter_context(contextlib.redirect_stderr(err))
+            ended = stack.enter_context(self.assertRaises(SystemExit))
+            USAGE.parse_args(["pressure"])
+        same((ended.exception.code, "REPO" in err.getvalue()), (2, True))

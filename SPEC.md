@@ -19,7 +19,7 @@ closed set in `states.py`, or `Unparseable`. No I/O.
 - Runner pressure is a state read from the repository's workflow runs (`runners.py`, `pressure_states.py`): `Clear`,
   `Queue(jobs)` (queued jobs of `merge_group` runs), `Backlog(runs, running, oldest_age)` (queued runs of other events,
   none in progress). The machine's one table
-  `PRESSING` says which hold; `next` names the state on its first line.
+  `PRESSING` says which hold; `next` names the state on its first line, `pressure REPO...` alone (exit 1 when it holds).
 - Holds, the `--hold` gate and runner pressure are decided here: they turn a draft or a mergeable state into
   `Held`. Only trusted comments (OWNER, MEMBER, COLLABORATOR) count.
 

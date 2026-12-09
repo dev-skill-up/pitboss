@@ -2,9 +2,10 @@
 
 import argparse
 import dataclasses
+import datetime
 from collections.abc import Callable, Sequence
 
-from . import actions, briefs, hub, machine, outcomes, runners, seen, unstarted
+from . import actions, briefs, census, hub, machine, outcomes, runners, seen, unstarted
 from . import any_state
 from . import pressure_states as ps
 from .kinds import Do
@@ -37,15 +38,51 @@ def read(options: argparse.Namespace, call: hub.Runner) -> Pressing:
     Returns:
         The state and the gates.
     """
-    reading = runners.read(call, options.repo, options.now())
-    gates = seen.Gates(
-        hold=options.hold,
-        pressure=machine.presses(reading.pressure),
-        now=options.now(),
-    )
+    return of_repo(call, options.repo, options.now(), options.hold)
+
+
+def of_repo(
+    call: hub.Runner, repo: str, now: datetime.datetime, hold: bool
+) -> Pressing:
+    """Read the state of the runners of one repository, and the gates it makes.
+
+    ``next``, ``act`` and ``pressure`` read the runners here, and only here.
+
+    Args:
+        call: runs ``gh``.
+        repo: ``owner/name``.
+        now: the time.
+        hold: the caller's hold.
+
+    Returns:
+        The state and the gates.
+    """
+    reading = runners.read(call, repo, now)
+    gates = seen.Gates(hold=hold, pressure=machine.presses(reading.pressure), now=now)
     return Pressing(
         state=reading.pressure, gates=gates, never_started=reading.never_started
     )
+
+
+def pressure_command(
+    options: argparse.Namespace, call: hub.Runner, git: hub.Runner
+) -> int:
+    """Print the state of the runners of each repository named, and nothing else.
+
+    It reads as ``next`` does and writes nothing.
+
+    Args:
+        options: the command line.
+        call: runs ``gh``.
+        git: unused.
+
+    Returns:
+        1 when the state of a repository holds a push, else 0.
+    """
+    found = [(r, of_repo(call, r, options.now(), False)) for r in options.repos]
+    for repo, pressed in found:
+        print(census.runners_line(repo, pressed.state))
+    return int(any(pressed.gates.pressure for _, pressed in found))
 
 
 def refusing(pressed: ps.Pressure) -> Step:
