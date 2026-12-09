@@ -1,0 +1,120 @@
+"""An approval of a PR that adds a line to a .md or .rst file is refused (pitboss#635).
+
+The owner's rule (pitboss#343): lines are only removed from the Markdown and
+reStructuredText files. ``act`` reads the PR's files and refuses a plan check that
+passes the Plan and a review that approves while the diff adds such a line; a diff
+that only removes lines is accepted, and so is a refusal or a review that asks for
+changes. The briefs of the worker and of the reviews say the rule.
+"""
+
+import json
+import unittest
+
+from pitboss import cli
+
+from . import world
+from .cliworld import fake
+from .cliworld import run as run_with
+from .patterns import has, same
+
+CHECKS = ("--overlap-check", "none", "--quarantine-check", "none")
+RACE = ("--race-check", "none")
+
+
+def changed(*rows: tuple[str, int, int]) -> str:
+    """The files of PR 3, each with its added and removed lines.
+
+    Args:
+        *rows: the path, the lines added and the lines removed.
+
+    Returns:
+        The slurped answer.
+    """
+    return json.dumps(
+        [[{"filename": f, "additions": a, "deletions": d} for f, a, d in rows]]
+    )
+
+
+ADDS = changed(("src/x.py", 4, 1), ("CLAUDE.md", 35, 0), ("doc/a.RST", 1, 1))
+REMOVES = changed(("src/x.py", 4, 1), ("CLAUDE.md", 0, 12))
+
+
+def run(files: str, *argv: str, **over: str) -> tuple[int, str, int]:
+    """Run ``act`` on PR 3 with these files.
+
+    Args:
+        files: the answer of its files.
+        *argv: the arguments after ``act o/r 3``.
+        **over: answers that replace the faked ones, by path.
+
+    Returns:
+        The exit status, what it printed and how many writes it made.
+    """
+    thread = over.pop("thread", "")
+    said = (world.PLAN_OK,) if thread else ()
+    call = fake(thread=said, runs={"pulls/3/files": files, **over})
+    code, out = run_with(cli.main, "act", "o/r", "3", *argv, call=call)
+    return code, out, len(call.written)
+
+
+class TestMarkupLines(unittest.TestCase):
+    """Each approval of a PR that adds a .md or .rst line is refused."""
+
+    def test_a_passed_plan_check_is_refused(self) -> None:
+        """``--verdict ok`` names each file and its added lines, and writes nothing."""
+        code, out, writes = run(ADDS, "--verdict", "ok")
+        same((code, writes), (1, 0))
+        has(out, "Refused")
+        has(out, "`CLAUDE.md` gets 35 added lines")
+        has(out, "`doc/a.RST` gets 1 added line;")
+
+    def test_a_refused_plan_check_is_written(self) -> None:
+        """``--verdict refused`` on the same diff is written."""
+        code, _, writes = run(ADDS, "--verdict", "refused")
+        same((code, writes), (0, 1))
+
+    def test_a_diff_that_only_removes_lines_passes(self) -> None:
+        """A diff that only removes .md lines is checked as any other."""
+        code, _, writes = run(REMOVES, "--verdict", "ok")
+        same((code, writes), (0, 1))
+
+    def test_an_approving_review_is_refused(self) -> None:
+        """``--plan approved --execution approved`` is refused, nothing written."""
+        grades = ("--plan", "approved", "--execution", "approved", "--text", "ok")
+        code, out, writes = run(ADDS, *grades, *CHECKS, *RACE, thread="y")
+        same((code, writes), (1, 0))
+        has(out, "`CLAUDE.md` gets 35 added lines")
+
+    def test_a_review_that_asks_for_changes_is_written(self) -> None:
+        """A review whose Execution asks for changes is written."""
+        grades = ("--execution", "changes-needed", "--text", "the CLAUDE.md lines")
+        code, _, writes = run(ADDS, *grades, *CHECKS, *RACE, thread="y")
+        same((code, writes), (0, 1))
+
+    def test_an_approved_plan_of_a_draft_is_refused(self) -> None:
+        """``--plan approved`` on a draft's Plan is refused."""
+        draft = world.pull(draft=True)
+        args = ("--plan", "approved", "--text", "ok", *CHECKS, *RACE)
+        code, out, writes = run(ADDS, *args, thread="y", **{"pulls/3": draft})
+        same((code, writes), (1, 0))
+        has(out, "REVIEW_PLAN")
+
+    def test_the_worker_and_review_briefs_say_the_rule(self) -> None:
+        """``next`` says the rule in a PR_CREATE, a plan check and a review line."""
+        lines = [*briefs(()), *briefs((world.PLAN_OK,))]
+        for verb in ("PR_CREATE", "PLAN_CHECK", "REVIEW"):
+            line = next(x for x in lines if f" {verb}: " in x)
+            has(line, "add no line to a .md or .rst file")
+
+
+def briefs(thread: tuple[str, ...]) -> list[str]:
+    """Print ``next`` for the repository of PR 3.
+
+    Args:
+        thread: the comments of PR 3.
+
+    Returns:
+        The lines it printed.
+    """
+    _, out = run_with(cli.main, "next", "--repo", "o/r", call=fake(thread=thread))
+    return out.splitlines()
