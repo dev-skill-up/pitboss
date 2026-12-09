@@ -13,6 +13,7 @@ from .kinds import Tag
 WAITED = {
     Tag.CHECKS_PENDING: "wait for the checks",
     Tag.RECHECK_MISSING: "no run at the head of the required checks",
+    Tag.DRAFT_CHECKS_PENDING: "wait for the checks of the draft before its plan check",
 }
 
 
