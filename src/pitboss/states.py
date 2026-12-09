@@ -194,18 +194,22 @@ class RejectedAgain:
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
 class ChecksPending:
-    """Approved and ready, a check is not green and none failed.
+    """A check is not green and none failed: the PR waits for its checks.
 
     Attributes:
         pr: the PR.
         pending: the names of the checks waited for.
-        tag: ``CHECKS_PENDING`` while a check runs; ``RECHECK_MISSING`` when none
-            runs and ``pending`` are the required checks with no run (pitboss#595).
+        tag: ``CHECKS_PENDING`` while a check of an approved PR runs;
+            ``RECHECK_MISSING`` when none runs and ``pending`` are the required
+            checks with no run (pitboss#595); ``DRAFT_CHECKS_PENDING`` while a
+            check of a draft whose plan check is next runs (pitboss#604).
     """
 
     pr: Handle
     pending: Sequence[str]
-    tag: Literal[Tag.CHECKS_PENDING, Tag.RECHECK_MISSING] = Tag.CHECKS_PENDING
+    tag: Literal[Tag.CHECKS_PENDING, Tag.RECHECK_MISSING, Tag.DRAFT_CHECKS_PENDING] = (
+        Tag.CHECKS_PENDING
+    )
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)

@@ -23,9 +23,9 @@ from . import kinds
 from . import sights
 from .lights import Light
 from .bad import Bad
+from .plan_waits import draft_running
 from .refusal import unparseable
 from .seen import Gates as Gates
-from .seen import Seen
 from .seen import Texts as Texts
 from .seen import look
 from .thread import grounds, ruling_words
@@ -249,11 +249,18 @@ REVIEWED: Final[Mapping[fc.Review, Stage]] = {
     ),
     fc.Review.APPROVED: table(APPROVED, lambda f: f.grading.draft),
 }
+# pitboss#604: a draft's plan check waits for the run of its head.
+UNCHECKED_WAITS: Final[Mapping[fc.PlanWait, Stage]] = {
+    fc.PlanWait.NONE: lambda c: s.PlanUnchecked(pr=pr_of(c), subject=subject_of(c)),
+    fc.PlanWait.RUN: lambda c: draft_running(c.seen.pr, c.seen.lights),
+}
+REFUSED_WAITS: Final[Mapping[fc.PlanWait, Stage]] = {
+    **UNCHECKED_WAITS,
+    fc.PlanWait.NONE: refused_plan,
+}
 PLANNED: Final[Mapping[fc.PlanCheck, Stage]] = {
-    fc.PlanCheck.UNCHECKED: lambda c: s.PlanUnchecked(
-        pr=pr_of(c), subject=subject_of(c)
-    ),
-    fc.PlanCheck.REFUSED: refused_plan,
+    fc.PlanCheck.UNCHECKED: table(UNCHECKED_WAITS, lambda f: f.grading.wait),
+    fc.PlanCheck.REFUSED: table(REFUSED_WAITS, lambda f: f.grading.wait),
     fc.PlanCheck.PASSED: table(REVIEWED, lambda f: f.grading.review),
 }
 planned: Stage = table(PLANNED, lambda f: f.grading.plan)
@@ -348,6 +355,8 @@ TOTAL: Final[Sequence[tuple[Set[enum.Enum], type[enum.Enum]]]] = [
     (BASED.keys(), fc.Base),
     (FAILED.keys(), fc.Failure),
     (PLANNED.keys(), fc.PlanCheck),
+    (UNCHECKED_WAITS.keys(), fc.PlanWait),
+    (REFUSED_WAITS.keys(), fc.PlanWait),
     (AFTER_STEPS.keys(), fc.PlanCheck),
     (REVIEWED.keys(), fc.Review),
     (UNREVIEWED.keys(), fc.Draft),
@@ -359,19 +368,6 @@ TOTAL: Final[Sequence[tuple[Set[enum.Enum], type[enum.Enum]]]] = [
     (CHECKED.keys(), fc.Checks),
     (RELOCKED.keys(), fc.Checks),
 ]
-
-
-def named(r: Seen) -> s.PullState:
-    """Name the state of a PR from what was read.
-
-    Args:
-        r: what was read.
-
-    Returns:
-        The one state its facets make.
-    """
-    case = rd.dossier_of(r)
-    return WAITING[case.facets.standing.waiting](case)
 
 
 def pull(
@@ -389,6 +385,8 @@ def pull(
         Its one state, or ``Unparseable``.
     """
     try:
-        return named(sights.seen_as(gates.sight, look(texts, repo, gates)))
+        seen = sights.seen_as(gates.sight, look(texts, repo, gates))
+        case = rd.dossier_of(seen, gates.sight)
+        return WAITING[case.facets.standing.waiting](case)
     except Bad as bad:
         return unparseable(bad, wanted)

@@ -15,11 +15,8 @@ from .lights import GATES, Light, checks_of
 from .seen import Seen
 from .states import CheckRed, ChecksPending, RecheckReady
 from .marks import checked_plan, gate_head
-from .thread import (
-    Event,
-    ReviewNote,
-    ruling_marks,
-)
+from .plan_waits import plan_wait_of
+from .thread import Event, ReviewNote, ruling_marks
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
@@ -378,11 +375,12 @@ def ready_red(case: Dossier) -> CheckRed:
     return CheckRed(pr=case.seen.pr, failed=names)
 
 
-def dossier_of(r: Seen) -> Dossier:
+def dossier_of(r: Seen, sight: ft.Sight) -> Dossier:
     """Read a PR into its dossier.
 
     Args:
         r: what was read.
+        sight: what of it is looked at.
 
     Returns:
         What was read and every facet.
@@ -391,6 +389,7 @@ def dossier_of(r: Seen) -> Dossier:
         plan=plan_of(r),
         review=review_of(r),
         draft=ft.Draft.DRAFT if r.flags.draft else ft.Draft.READY,
+        wait=plan_wait_of(r.lights, r.flags.draft, sight),
     )
     facets = ft.Facets(
         standing=standing_of(r), grading=grading, readiness=readiness_of(r)

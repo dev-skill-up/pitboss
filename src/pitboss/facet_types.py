@@ -179,6 +179,18 @@ class Draft(enum.Enum):
     READY = enum.auto()
 
 
+class PlanWait(enum.Enum):
+    """Whether the plan check of the PR waits for the run of its head.
+
+    Attributes:
+        NONE: it waits for nothing: not a draft, or no check of its head runs.
+        RUN: a draft whose head has a check running (``plan_waits.py``).
+    """
+
+    NONE = enum.auto()
+    RUN = enum.auto()
+
+
 class E2E(enum.Enum):
     """Whether an e2e run is wanted and missing.
 
@@ -287,11 +299,13 @@ class Grading:
         plan: what the newest plan check of the current Plan says.
         review: what the newest review of the head says.
         draft: whether it is a draft.
+        wait: whether its plan check waits for the run of its head.
     """
 
     plan: PlanCheck
     review: Review
     draft: Draft
+    wait: PlanWait
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
