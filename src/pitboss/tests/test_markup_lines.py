@@ -7,11 +7,13 @@ that only removes lines is accepted, and so is a refusal or a review that asks f
 changes. The briefs of the worker and of the reviews say the rule.
 """
 
+import dataclasses
 import json
 import unittest
 from collections.abc import Mapping, Sequence
 
-from pitboss import cli, digests
+from pitboss import cli, digests, facets, parse, seen
+from pitboss import facet_types as fc
 
 from . import world
 from .readyworld import Case, answers
@@ -41,6 +43,16 @@ def changed(*rows: tuple[str, int, int]) -> str:
 ADDS = changed(("src/x.py", 4, 1), ("CLAUDE.md", 35, 0), ("doc/a.RST", 1, 1))
 REMOVES = changed(("src/x.py", 4, 1), ("CLAUDE.md", 0, 12))
 QUIRE_1147 = read_answers("bats-lang/quire", 1147)
+MARKED = {"pulls/3/files": ADDS}
+REJECTING = world.review(execution="changes needed")
+# Two rejections, a ruling and its steps done (pitboss#617, keyword: steps-done).
+RULED = (
+    world.PLAN_OK,
+    REJECTING,
+    REJECTING,
+    f"Opus ruling at head {world.HEAD}.\nRuling: do these steps",
+    f"Ruling steps done at head {world.HEAD}.",
+)
 
 
 def run(files: str, *argv: str, **over: str) -> tuple[int, str, int]:
@@ -87,7 +99,14 @@ class TestMarkupLines(unittest.TestCase):
         grades = ("--plan", "approved", "--execution", "approved", "--text", "ok")
         code, out, writes = run(ADDS, *grades, *CHECKS, *RACE, thread="y")
         same((code, writes), (1, 0))
+        has(out, "Refused(do=<Action.REVIEW: ")
         has(out, "`CLAUDE.md` gets 35 added lines")
+
+    def test_an_approval_on_record_grades_nothing(self) -> None:
+        """The facet of an approval of a .md-adding diff is ``UNGRADED``."""
+        texts = dataclasses.replace(world.pull_texts(), files=ADDS)
+        found = facets.review_of(seen.look(texts, "o/r", parse.Gates()))
+        same(found, fc.Review.UNGRADED)
 
     def test_a_review_that_asks_for_changes_is_written(self) -> None:
         """A review whose Execution asks for changes is written."""
@@ -132,6 +151,16 @@ class TestMarkupLines(unittest.TestCase):
         rejecting = world.review(execution="changes needed")
         found = briefs((world.PLAN_OK, rejecting), {"pulls/3/files": ADDS})
         has(found[0], " PUSH: PR #3: answer the review")
+
+    def test_a_second_rejection_still_goes_to_a_ruling(self) -> None:
+        """Two reviews asking for changes of a .md-adding diff are for a ruling."""
+        found = briefs((world.PLAN_OK, REJECTING, REJECTING), MARKED)
+        has(found[0], " RULING: PR #3: rejected twice")
+
+    def test_a_rejection_after_a_ruling_still_pauses(self) -> None:
+        """A rejection after a ruling's steps of such a diff pauses for the owner."""
+        found = briefs((*RULED, world.PLAN_OK, REJECTING), MARKED)
+        has("\n".join(found), " OWNER: PR #3: asked for changes after the ruling's")
 
 
 class TestRecorded(unittest.TestCase):
