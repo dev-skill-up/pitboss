@@ -1,4 +1,4 @@
-"""Rank: the work of every repository of a project as one list (pitboss#627)."""
+"""``next``: the work of every repository named, as one list in one order (#654)."""
 
 import dataclasses
 import json
@@ -113,8 +113,8 @@ class Project:
         return self.repos[args[-1].split("/")[2]](args)
 
 
-def rank(**repos: hub.Runner) -> Sequence[str]:
-    """Run ``rank`` over the repositories, each named by ``--repo``.
+def next_lines(**repos: hub.Runner) -> Sequence[str]:
+    """Run ``next`` over the repositories, each named by ``--repo``.
 
     Args:
         **repos: the runner of each repository, by its name under owner ``o``.
@@ -123,7 +123,7 @@ def rank(**repos: hub.Runner) -> Sequence[str]:
         The lines it printed.
     """
     named = [w for n in repos for w in ("--repo", f"o/{n}")]
-    code, out = run_with(cli.main, "rank", *named, call=Project(repos=repos))
+    code, out = run_with(cli.main, "next", *named, call=Project(repos=repos))
     assert_that(code, equal_to(0))
     return out.splitlines()
 
@@ -132,12 +132,12 @@ UNREVIEWED = (world.PLAN_OK,)
 REVIEWED = (world.PLAN_OK, world.review())
 
 
-class TestRank(unittest.TestCase):
-    """Rank."""
+class TestOrder(unittest.TestCase):
+    """The one order of work: ``ranking.key``, p3 left out."""
 
     def test_three_repositories(self) -> None:
         """A p0 ticket, then a p1 PR's review, then a p2 PR's merge, then reports."""
-        lines = rank(
+        lines = next_lines(
             step=repository([pull_row(3, 1), row(7, 1, "p2")], REVIEWED),
             review=repository([pull_row(3, 2), row(7, 2, "p1")], UNREVIEWED),
             ticket=repository([row(8, 3, "p0")]),
@@ -154,14 +154,14 @@ class TestRank(unittest.TestCase):
     def test_a_step_then_the_oldest_ticket(self) -> None:
         """Within a priority a PR's step comes first, then tickets oldest first."""
         rows = [pull_row(3, 9), row(7, 1, "p1"), row(8, 2, "p1"), row(9, 1, "p1")]
-        lines = rank(r=repository(rows, REVIEWED))
+        lines = next_lines(r=repository(rows, REVIEWED))
         assert_that(lines[0], equal_to("p1 o/r MERGE: PR #3: merge it"))
         assert_that(lines[1], contains_string("PR_CREATE: ticket #9"))
         assert_that(lines[2], contains_string("PR_CREATE: ticket #8"))
 
     def test_leaves_p3_out(self) -> None:
         """A p3 ticket is not worked, so it is not ranked; no label ranks after p2."""
-        lines = rank(r=repository([row(8, 1, "p3"), row(9, 2), row(10, 3, "p2")]))
+        lines = next_lines(r=repository([row(8, 1, "p3"), row(9, 2), row(10, 3, "p2")]))
         assert_that(
             lines,
             equal_to(
@@ -176,7 +176,7 @@ class TestRank(unittest.TestCase):
     def test_a_pull_takes_the_priority_of_a_ticket_elsewhere(self) -> None:
         """A PR that fixes a ticket of another repository ranks at that ticket's."""
         body = world.BODY.replace("Fixes #7", "Fixes o/tickets#5")
-        lines = rank(
+        lines = next_lines(
             r=repository([pull_row(3, 1)], REVIEWED, body=body),
             tickets=repository([row(5, 1, "p0"), row(6, 1, "p1")]),
         )
@@ -185,7 +185,7 @@ class TestRank(unittest.TestCase):
 
     def test_an_unreadable_answer_ranks_last(self) -> None:
         """An issues answer that cannot be read is said, after what can be ranked."""
-        lines = rank(bad=broken(), r=repository([row(8, 1, "p2")]))
+        lines = next_lines(bad=broken(), r=repository([row(8, 1, "p2")]))
         assert_that(lines[0], contains_string("p2 o/r PR_CREATE: ticket #8"))
         assert_that(
             lines[1], contains_string("none o/bad FILE_BUG: #0: fix the parsing")
@@ -194,7 +194,7 @@ class TestRank(unittest.TestCase):
 
     def test_a_bad_row_ranks_alone(self) -> None:
         """A ticket with two priority labels leaves its neighbour's p0 in place."""
-        lines = rank(
+        lines = next_lines(
             a=repository([row(8, 1, "p0"), row(9, 2, "p0", "p1")]),
             b=repository([row(5, 1, "p2")]),
         )
@@ -211,72 +211,95 @@ class TestRank(unittest.TestCase):
         )
 
     def test_a_pull_labels_are_not_read(self) -> None:
-        """A PR with two priority labels ranks by the ticket it fixes, as ``next``."""
+        """A PR with two priority labels is placed by the ticket it fixes."""
         labelled = {**pull_row(3, 1), "labels": [{"name": "p0"}, {"name": "p1"}]}
-        lines = rank(r=repository([labelled, row(7, 1, "p2")], REVIEWED))
+        lines = next_lines(r=repository([labelled, row(7, 1, "p2")], REVIEWED))
         assert_that(lines[0], equal_to("p2 o/r MERGE: PR #3: merge it"))
 
 
-def next_lines(rows: Sequence[Mapping[str, object]]) -> Sequence[str]:
-    """Run ``next`` over a repository of tickets.
+class TestTickets(unittest.TestCase):
+    """The tickets of one repository: p3 left out, then priority, then oldest."""
 
-    Args:
-        rows: the open issues answer's rows.
-
-    Returns:
-        The lines it printed.
-    """
-    code, out = run_with(cli.main, "next", "o/r", call=repository(rows))
-    assert_that(code, equal_to(0))
-    return out.splitlines()
-
-
-class TestNext(unittest.TestCase):
-    """The ticket lines of ``next``: p3 withheld, ordered, labeled (pitboss#616)."""
-
-    def test_p3_ticket_gets_no_pr(self) -> None:
-        """bats#272 and bats#241 are p3: only the p2 bats#265 is opened a PR for."""
-        lines = next_lines([row(272, 3, "p3"), row(265, 2, "p2"), row(241, 1, "p3")])
+    def test_p3_ticket_is_not_listed(self) -> None:
+        """bats#272 and bats#241 are p3: only the p2 bats#265 is listed (#616)."""
+        rows = [row(272, 3, "p3"), row(265, 2, "p2"), row(241, 1, "p3")]
+        lines = next_lines(r=repository(rows))
         assert_that(
-            lines,
-            equal_to(
-                [
-                    "PR_CREATE: ticket #265: open a PR for T265; priority p2",
-                    "OWNER: ticket #241: p3, never worked; "
-                    "only the owner raises it, skip; priority p3",
-                    "OWNER: ticket #272: p3, never worked; "
-                    "only the owner raises it, skip; priority p3",
-                ]
-            ),
+            lines, equal_to(["p2 o/r PR_CREATE: ticket #265: open a PR for T265"])
         )
 
     def test_ticket_order_is_priority_then_oldest(self) -> None:
         """A newer p2, a p0, an older p2 and a p1 print p0, p1, older p2, newer p2."""
         rows = [row(4, 4, "p2"), row(3, 3, "p0"), row(2, 1, "p2"), row(1, 2, "p1")]
-        found = [x.split(":")[1] for x in next_lines(rows)]
+        found = [x.split(":")[1] for x in next_lines(r=repository(rows))]
         assert_that(
             found, equal_to([" ticket #3", " ticket #1", " ticket #2", " ticket #4"])
         )
 
-    def test_an_unreadable_ticket_is_among_the_tickets(self) -> None:
-        """A ticket that cannot be read is a ticket's line, its row unread, so last."""
-        lines = next_lines([row(8, 1, "p0", "p1"), row(9, 2, "p2")])
-        assert_that(
-            lines[0], equal_to("PR_CREATE: ticket #9: open a PR for T9; priority p2")
-        )
-        assert_that(lines[1], contains_string("FILE_BUG: #8: fix the parsing issue"))
-        assert_that(lines[1], contains_string("; priority none"))
 
-    def test_ticket_priority_printed_on_its_line(self) -> None:
-        """A ticket's line ends with its priority label, none when it carries none."""
-        lines = next_lines([row(8, 1, "p2"), row(9, 2)])
-        assert_that(
-            lines,
-            equal_to(
-                [
-                    "PR_CREATE: ticket #8: open a PR for T8; priority p2",
-                    "OWNER: ticket #9: no priority label; "
-                    "only the owner sets it, skip; priority none",
-                ]
-            ),
-        )
+# PR 3 fixes the p2 ticket 7 and is reviewed; PR 4 fixes the p0 ticket 5 and is not.
+# Tickets 8 and 9 are p1 of the same age, ticket 6 an older p1; 10 is p3 and 11
+# carries no label (pitboss#654).
+MIXED = [
+    pull_row(3, 1),
+    pull_row(4, 2),
+    row(5, 1, "p0"),
+    row(7, 1, "p2"),
+    row(8, 3, "p1"),
+    row(9, 3, "p1"),
+    row(6, 2, "p1"),
+    row(10, 1, "p3"),
+    row(11, 1),
+]
+MIXED_ANSWERS = {
+    "pulls?state=open": json.dumps([[{"number": 3}, {"number": 4}]]),
+    "issues?state=open": json.dumps([MIXED]),
+    "pulls/3/files": world.files("a"),
+    "pulls/4/files": world.files("a"),
+    "issues/3/comments": world.comments(*REVIEWED),
+    "issues/4/comments": world.comments(*UNREVIEWED),
+    "check-runs": world.checks(*world.GREEN),
+    "issues/5": one_issue(5, "T5", "x"),
+    "issues/7": one_issue(7, "T7", "x"),
+    "pulls/3": world.pull(),
+    "pulls/4": world.pull(number=4, body=world.BODY.replace("#7", "#5")),
+}
+# The work by priority, a PR's step before a new PR, the oldest first and two of
+# the same age as read; then the waits and the owner's the same way; no p3.
+ONE_LIST = [
+    "p0 o/m PR #4",
+    "p0 o/t ticket #8",
+    "p1 o/t ticket #6",
+    "p1 o/m ticket #6",
+    "p1 o/t ticket #5",
+    "p1 o/m ticket #8",
+    "p1 o/m ticket #9",
+    "p2 o/m PR #3",
+    "p0 o/m ticket #5",
+    "p2 o/m ticket #7",
+    "none o/m ticket #11",
+]
+
+
+def placed(line: str) -> str:
+    """Say an item of a line of ``next``: its priority, repository and number.
+
+    Args:
+        line: the line.
+
+    Returns:
+        The words.
+    """
+    priority, repo, _, kind, number = line.split()[:5]
+    return f"{priority} {repo} {kind} {number.rstrip(':')}"
+
+
+class TestOneList(unittest.TestCase):
+    """``next`` over several repositories prints one list by ``ranking.key``."""
+
+    def test_two_repositories_are_one_list(self) -> None:
+        """PRs and tickets of mixed priority and age, of two repositories, in order."""
+        tickets = [row(5, 2, "p1"), row(6, 1, "p1"), row(7, 1, "p3"), row(8, 4, "p0")]
+        mixed = Answering(inner=Table(answers=MIXED_ANSWERS))
+        lines = next_lines(m=mixed, t=repository(tickets))
+        assert_that([placed(x) for x in lines], equal_to(ONE_LIST))

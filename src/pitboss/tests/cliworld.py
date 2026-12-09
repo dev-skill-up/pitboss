@@ -94,6 +94,19 @@ def run(
     return code, out.getvalue()
 
 
+def run_next(main: Main, call: hub.Runner) -> tuple[int, str]:
+    """Run ``next`` over the repository ``o/r`` with ``gh`` faked.
+
+    Args:
+        main: the entry point of the command line.
+        call: the fake ``gh``.
+
+    Returns:
+        The exit status and what it printed.
+    """
+    return run(main, "next", "--repo", "o/r", call=call)
+
+
 PENDING = world.checks(("ci", "in_progress", None))
 
 

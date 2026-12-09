@@ -35,7 +35,7 @@ QUOTED_BRIEF = (
     "answered it at 08:50Z while it was in the queue, and finds QUEUED.\n"
 )
 QUOTED_OUTPUT = (
-    "```\n$ pitboss rank --repo bats-lang/quire | grep 1367\n"
+    "```\n$ pitboss next --repo bats-lang/quire | grep 1367\n"
     "p1 bats-lang/quire ENQUEUE: PR #1367: enable auto-merge (merge queue) for "
     "bats-lang/quire#1367 at head 5452e2968c2d85ee4aca75b3b54bf7025957c942\n"
     "p1 bats-lang/quire WAIT: ticket #1353: wait for PR #1367\n```\n"

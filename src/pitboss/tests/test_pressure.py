@@ -17,7 +17,7 @@ from pitboss.kinds import Action as Verb, Source, Tag, Unparseable
 
 from . import world
 from . import workflow_answers
-from .cliworld import fake, run
+from .cliworld import fake, run, run_next
 from .doubles import Git, Recording, Writing
 from .patterns import same
 from .rulings import waits_on
@@ -112,7 +112,7 @@ def next_of(
     Returns:
         What it printed.
     """
-    return commanded(answers, "next", "o/r", *argv, now=now)[1]
+    return commanded(answers, "next", "--repo", "o/r", *argv, now=now)[1]
 
 
 def acted(
@@ -195,7 +195,7 @@ class TestRead(unittest.TestCase):
     def test_a_backlog_of_other_events_with_none_running(self) -> None:
         """97 queued, 0 in progress, none of a merge queue: a Backlog."""
         out = next_of(BACKLOG)
-        assert_that(first_line(out), starts_with("WAIT: runner pressure: "))
+        assert_that(first_line(out), starts_with("o/r: WAIT: runner pressure: "))
         assert_that(first_line(out), contains_string("Backlog(97, 0, 2h31m)"))
         same(
             runners.read(fake(runs=BACKLOG), "o/r", NOW),
@@ -226,16 +226,10 @@ class TestRead(unittest.TestCase):
                 assert_that(first_line(out), contains_string("RUNNERS"))
                 same("held by" in out, False)
 
-    def test_one_item_is_asked_for_and_the_runners_are_not_a_line(self) -> None:
-        """A number names a PR or a ticket, and only its line is printed."""
-        out = run(cli.main, "next", "o/r", "3", call=fake(runs=BACKLOG))[1]
-        same(out.strip().count("\n"), 0)
-        assert_that(out, contains_string("held by runner pressure"))
-
     def test_every_page_of_the_queued_and_the_running_runs_is_read(self) -> None:
         """The runs are asked in pages of a hundred, all pages."""
         call = fake()
-        run(cli.main, "next", "o/r", call=call)
+        run_next(cli.main, call)
         asked = runs_asked(call)
         same(
             [c[-1] for c in asked],
@@ -336,11 +330,11 @@ class TestPressureCommand(unittest.TestCase):
         same(written, [])
 
     def test_the_line_is_the_one_next_prints(self) -> None:
-        """Each state that holds is said in the words of the first line of ``next``."""
+        """Each state that holds is said as the first line of ``next`` says it."""
         for answers in (ONE_PUSH, BACKLOG, QUEUE):
             with self.subTest(first_line(next_of(answers))):
                 out = pressure_of(answers, "o/r")[1]
-                same(out, f"o/r: {first_line(next_of(answers))}\n")
+                same(out, f"{first_line(next_of(answers))}\n")
 
     def test_clear_is_said_and_exits_0(self) -> None:
         """What nothing waits for is Clear, and nothing is held."""

@@ -147,7 +147,7 @@ class TestQuire1239(unittest.TestCase):
 
     def test_next_says_the_check_is_missing(self) -> None:
         """``next`` names the missing check; it does not wait for the queue."""
-        out = said("next", QUIRE_1239, quire_1239())
+        _, out = run(cli.main, "next", "--repo", QUIRE_1239.repo, call=quire_1239())
         has(
             out, "WAIT: PR #1239: no run at the head of the required checks check-ready"
         )

@@ -60,13 +60,22 @@ def add_filing(sub: "argparse._SubParsersAction[argparse.ArgumentParser]") -> No
     )
 
 
+def add_hold(one: argparse.ArgumentParser) -> None:
+    """Add ``--hold``, which ``pressing.read`` gives the gates, to a command.
+
+    Args:
+        one: the command.
+    """
+    one.add_argument("--hold", action="store_true")
+
+
 def add_options(one: argparse.ArgumentParser) -> None:
     """Add what a command may be given besides the repository and the number.
 
     Args:
         one: the command.
     """
-    one.add_argument("--hold", action="store_true")
+    add_hold(one)
     one.add_argument("--text", default="")
     one.add_argument("--branch", default="")
     one.add_argument("--verdict", choices=VERDICTS, default="ok")
@@ -191,7 +200,9 @@ def command_line(repo_words: Iterable[str]) -> argparse.ArgumentParser:
     add_stale_branches(sub)
     add_clean_worktrees(sub)
     add_ready(sub)
-    sub.add_parser("rank").add_argument("--repo", action="append", required=True)
+    following = sub.add_parser("next")
+    following.add_argument("--repo", action="append", required=True)
+    add_hold(following)
     add_pressure(sub)
     for every in (sub.add_parser("census"), sub.add_parser("owner-count")):
         every.add_argument("owner")

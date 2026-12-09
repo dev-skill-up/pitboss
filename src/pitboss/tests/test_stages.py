@@ -343,7 +343,7 @@ class TestFiling(unittest.TestCase):
             "issues/1/comments": comments(TABLE),
             "issues/1": parent(),
         }
-        _, out, _ = run(["next", REPO], answers)
+        _, out, _ = run(["next", "--repo", REPO], answers)
         has(out, "SPLIT: stage 2 of the plan on o/r#1")
 
 

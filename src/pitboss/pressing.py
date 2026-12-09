@@ -28,17 +28,20 @@ class Pressing:
     never_started: Sequence[unstarted.NeverStarted] = ()
 
 
-def read(options: argparse.Namespace, call: hub.Runner) -> Pressing:
-    """Read the state of the runners of the repository, and the gates it makes.
+def read(options: argparse.Namespace, call: hub.Runner, repo: str) -> Pressing:
+    """Read the state of the runners of a repository, and the gates it makes.
+
+    ``next`` and ``act`` read their ``--hold`` here, and only here.
 
     Args:
-        options: the command line.
+        options: the command line, whose ``--hold`` the gates take.
         call: runs ``gh``.
+        repo: ``owner/name``.
 
     Returns:
         The state and the gates.
     """
-    return of_repo(call, options.repo, options.now(), options.hold)
+    return of_repo(call, repo, options.now(), options.hold)
 
 
 def of_repo(

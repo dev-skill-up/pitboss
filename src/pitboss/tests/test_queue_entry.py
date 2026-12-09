@@ -15,7 +15,7 @@ from pitboss.kinds import Tag
 from pitboss.pulls import Base
 
 from . import world
-from .cliworld import fake, run
+from .cliworld import fake, run_next
 from .doubles import Table
 from .patterns import has, same, typed
 from .real import read_answers
@@ -53,7 +53,7 @@ class TestQueueEntry(unittest.TestCase):
     def test_next_says_wait_not_enqueue(self) -> None:
         """``pitboss next`` on PR 3 in the queue prints the wait, not ENQUEUE."""
         call = fake(runs={"rules/branches": RULES, "matching-refs": ENTRY})
-        _, out = run(cli.main, "next", "o/r", "3", call=call)
+        _, out = run_next(cli.main, call)
         has(out, "WAIT: PR #3: in the merge queue or bound for it; wait for the queue")
         same("ENQUEUE" in out, False)
 
