@@ -26,6 +26,7 @@ from .real import PullAnswers, pull_field, read_answers
 # pitboss#584 as GitHub answered it: no plan check, so PLAN_UNCHECKED.
 PITBOSS_PULL = read_answers("dev-skill-up/pitboss", 584)
 BODY = str(pull_field(PITBOSS_PULL, "body"))
+QUIRE = "bats-lang/quire"
 # pitboss#647's Plan line and Evidence block, as they were when check-ready gave
 # FILE_BUG at dd4728ee (pitboss#648).
 QUOTED_BRIEF = (
@@ -54,7 +55,6 @@ NOT_NEEDED = (
     "template pull request comes first."
 )
 # repository-prototype#845's sentence (pitboss#598).
-QUIRE = "bats-lang/quire"
 HOLDS_A_FILE = (
     "Quire check.yml is held by templates (#651), so the fix is a template: "
     "quire#1243 form."
