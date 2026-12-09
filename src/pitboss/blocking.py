@@ -312,12 +312,15 @@ def items_of(said: Sequence[str], repo: str) -> Sequence[handles.Ref]:
     return [r for x in said for r in stated(f"cannot be worked on until {x}", repo)]
 
 
-def read_of(answers: Mapping[handles.Ref, str], ref: handles.Ref) -> str:
-    """Take the issue answer of an item a ticket names.
+def read_of(
+    answers: Mapping[handles.Ref, str], ref: handles.Ref, field: str = "blockers"
+) -> str:
+    """Take the answer read for an item a ticket names, or for the ticket.
 
     Args:
         answers: what was read.
         ref: the item.
+        field: what the answer is, named when it was not read.
 
     Returns:
         Its answer.
@@ -327,7 +330,7 @@ def read_of(answers: Mapping[handles.Ref, str], ref: handles.Ref) -> str:
     """
     found = answers.get(ref)
     if found is None:
-        raise Bad(Source.ISSUE, "blockers", f"{ref.repo}#{ref.number}")
+        raise Bad(Source.ISSUE, field, f"{ref.repo}#{ref.number}")
     return found
 
 

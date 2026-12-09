@@ -180,10 +180,12 @@ class Known:
     Attributes:
         answers: the issue answer of each item it says it waits for or is a piece of.
         plans: the comments of each item it says it is a numbered step of.
+        timelines: the timeline answer of each reopened ticket (pitboss#634).
     """
 
     answers: Mapping[Ref, str] = dataclasses.field(default_factory=unread)
     plans: Mapping[Ref, str] = dataclasses.field(default_factory=unread)
+    timelines: Mapping[Ref, str] = dataclasses.field(default_factory=unread)
 
 
 def waits_of(on: Sequence[Ref]) -> str:

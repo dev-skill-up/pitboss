@@ -86,19 +86,20 @@ def items(
     return [(r, get(run, f"repos/{r.repo}/issues/{r.number}")) for r in refs]
 
 
-def plans(
-    run: Runner, refs: Sequence[handles.Ref]
+def under(
+    run: Runner, refs: Sequence[handles.Ref], tail: str
 ) -> Sequence[tuple[handles.Ref, str]]:
-    """Read the comments of each item a ticket says it is a numbered step of.
+    """Read one path under each issue: its comments, or its timeline (pitboss#634).
 
     Args:
         run: runs ``gh``.
-        refs: the items.
+        refs: the issues.
+        tail: the path under ``repos/<owner>/<name>/issues/<n>/``.
 
     Returns:
-        Each item's address and the answer of its comments.
+        Each issue's address and the answer of that path.
     """
-    return [(r, get(run, f"repos/{r.repo}/issues/{r.number}/comments")) for r in refs]
+    return [(r, get(run, f"repos/{r.repo}/issues/{r.number}/{tail}")) for r in refs]
 
 
 def permission(run: Runner, repo: str, login: str) -> tuple[str, str]:

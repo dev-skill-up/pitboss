@@ -39,6 +39,22 @@ def brief_stopped(
             return brief_blocked(state)
 
 
+def brief_reopened(state: ticket_states.TicketReopened) -> str:
+    """Say a ticket open again after a merged PR that fixes it (pitboss#634).
+
+    Args:
+        state: the state.
+
+    Returns:
+        One line.
+    """
+    return (
+        f"ticket #{state.number}: reopened after {handles.waits_of(state.pulls)} "
+        "merged; a ticket is never reopened, so only the owner closes it or files "
+        "what is left as a new ticket"
+    )
+
+
 def brief_split(state: ticket_states.TicketSplit) -> str:
     """Say a ticket that is a step an open item lists.
 

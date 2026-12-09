@@ -128,3 +128,14 @@ def pull_field(pr: PullAnswers, name: str) -> object:
         Its value.
     """
     return first_row(pr, "pull")[name]
+
+
+# bats-lang/bats#716 as ``pitboss rank`` read it on 2026-12-08T10:30Z (pitboss#634):
+# its fix, bats#717 (``Fixes #716``), merged on 2026-12-06 and the ticket was
+# reopened at once. ``issue`` is its answer with the state of then (open, reopened);
+# ``timeline`` is the events of its timeline before then, as GitHub answered on
+# 2026-12-09.
+REOPENED_TICKET = DATA / "bats-lang" / "bats" / "716"
+REOPENED_ISSUE = (REOPENED_TICKET / "issue.json").read_text()
+REOPENED_TIMELINE = (REOPENED_TICKET / "timeline.json").read_text()
+REOPENED_ROW: Row = json.loads(REOPENED_ISSUE)[0]

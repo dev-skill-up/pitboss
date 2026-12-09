@@ -270,6 +270,8 @@ def brief_ticket(state: s.PullState | ticket_states.TicketState) -> str:
     match state:
         case ticket_states.Numbered(number=number, tag=tag):
             return f"ticket #{number}: {UNWORKED[tag]}"
+        case ticket_states.TicketReopened():
+            return ticket_briefs.brief_reopened(state)
         case _ if isinstance(state, STOPPED):
             return ticket_briefs.brief_stopped(state)
         case _:
