@@ -7,6 +7,7 @@ from . import states as s
 from .ticket_states import (
     TicketConditional,
     TicketBlocked,
+    LowPriority,
     TicketHasPr,
     TicketNeedsPr,
     TicketState,
@@ -111,7 +112,8 @@ def unfixed(
         known: what was read of the items the ticket names.
 
     Returns:
-        ``Unprioritized`` when it has no priority label, ``TicketSplit`` when it
+        ``Unprioritized`` when it has no priority label, ``LowPriority`` when it
+        is labeled p3, ``TicketSplit`` when it
         is a step an open item lists, ``TicketPiece`` when it is a piece of an open
         item, ``TicketBlocked`` when an item it waits for is open, else
         ``TicketNeedsPr``.
@@ -119,6 +121,8 @@ def unfixed(
     priority = priority_of(data)
     if priority is None:
         return Unprioritized(number=n)
+    if priority is ticketed.Priority.LOW:
+        return LowPriority(number=n)
     split = splitting.split_of(n, form_of(data, priority), repo, known)
     if split:
         return split

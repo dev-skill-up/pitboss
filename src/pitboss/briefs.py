@@ -259,8 +259,13 @@ def brief_ticket(state: s.PullState | ticket_states.TicketState) -> str:
         One line.
     """
     match state:
-        case ticket_states.Numbered(number=number):
+        case ticket_states.Numbered(number=number, tag=Tag.UNPRIORITIZED):
             return f"ticket #{number}: no priority label; only the owner sets it, skip"
+        case ticket_states.Numbered(number=number):
+            return (
+                f"ticket #{number}: p3 is filed, never worked; "
+                "only the owner raises it, skip"
+            )
         case _ if isinstance(state, STOPPED):
             return ticket_briefs.brief_stopped(state)
         case _:

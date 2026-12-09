@@ -198,10 +198,9 @@ def next_command(options: argparse.Namespace, call: hub.Runner, git: hub.Runner)
         if pressed.state is not None:
             print(census.pressure_line(pressed.state))
         print(census.never_started_lines(pressed.never_started), end="")
-    found = listing(
-        call, options.repo, pressed.gates, ranking.open_issues(call, options.repo)
-    )
-    print(census.rendered(found, options.number))
+    text = ranking.open_issues(call, options.repo)
+    found = listing(call, options.repo, pressed.gates, text)
+    print(ranking.listed(options.repo, found, text, options.number))
     return 0
 
 

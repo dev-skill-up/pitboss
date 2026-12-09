@@ -99,6 +99,7 @@ ITEMS_HOURS = 24 * 14
 # The owner's rulings, by the lines of the sweep rules that hold them.
 ESCALATED = "L751-L758"
 PRIORITY = "L186-L189"
+NOT_WORKED = "L184-L189"
 BLOCKED_TICKET = "L235-L246"
 SPLIT_ONLY = "L190-L195"
 
@@ -171,6 +172,7 @@ RULES: Mapping[Tag, Rule] = {
     Tag.QUEUED: waits(Awaited.MERGE_QUEUE, QUEUE_HOURS, Tag.QUEUED),
     Tag.HELD: waits(Awaited.HOLD, HOLD_HOURS, Tag.HELD),
     Tag.UNPRIORITIZED: owned(PRIORITY, Tag.UNPRIORITIZED),
+    Tag.TICKET_LOW_PRIORITY: owned(NOT_WORKED, Tag.TICKET_LOW_PRIORITY),
     Tag.TICKET_NEEDS_PR: then_do(Verb.PR_CREATE, Tag.TICKET_HAS_PR),
     Tag.TICKET_HAS_PR: waits(Awaited.PULL, PULL_HOURS, Tag.TICKET_HAS_PR),
     Tag.TICKET_CONDITIONAL: owned(BLOCKED_TICKET, Tag.TICKET_CONDITIONAL),

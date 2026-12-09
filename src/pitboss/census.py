@@ -119,23 +119,6 @@ def reported(
     return f"{machine.next_rule(state).do.name}: {brief}"
 
 
-def rendered(found: Sequence[any_state.State], number: int) -> str:
-    """Say each state's next action and brief, or those of one number.
-
-    Args:
-        found: the states.
-        number: the item, 0 for all.
-
-    Returns:
-        One line for each.
-    """
-    return "\n".join(
-        reported(x, briefs.brief(x))
-        for x in found
-        if not number or number_of(x) == number
-    )
-
-
 def pressure_line(state: pressure_states.Pressure) -> str:
     """Say the state of the runners as the line that reports it.
 

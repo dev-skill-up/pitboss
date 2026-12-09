@@ -232,6 +232,7 @@ class Tag(enum.Enum):
         QUEUED: auto-merge is enabled, or the merge queue has the PR.
         HELD: a hold withholds the write.
         UNPRIORITIZED: the ticket carries no priority label.
+        TICKET_LOW_PRIORITY: the ticket is labeled p3: filed, never worked.
         TICKET_NEEDS_PR: the ticket is open and no PR fixes it.
         TICKET_HAS_PR: the ticket is open and a PR fixes it.
         TICKET_BLOCKED: the ticket states a dependency on items that are open.
@@ -290,6 +291,7 @@ class Tag(enum.Enum):
     QUEUED = enum.auto()
     HELD = enum.auto()
     UNPRIORITIZED = enum.auto()
+    TICKET_LOW_PRIORITY = enum.auto()
     TICKET_NEEDS_PR = enum.auto()
     TICKET_HAS_PR = enum.auto()
     TICKET_BLOCKED = enum.auto()
