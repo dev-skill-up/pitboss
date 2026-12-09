@@ -14,7 +14,7 @@ from .doubles import mergeable
 from .patterns import has
 
 PR = handles.Handle(number=3, head="hh", branch="br", fixes=())
-SUBJECT = s.Subject(body_digest="b", plan_digest="p", tickets=())
+SUBJECT = s.Subject(body_digest="b", plan_digest="p", tickets=(), markup=())
 BAD = kinds.Unparseable(number=3, source=kinds.Source.PULL, field="draft", value="'x'")
 
 CASES: Sequence[tuple[any_state.State, str]] = [

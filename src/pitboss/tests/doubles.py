@@ -201,7 +201,9 @@ class Git:
 
 PR = handles.Handle(number=3, head="h" * 40, branch="br", fixes=())
 REF = handles.Ref(repo="o/r", number=7)
-SUBJECT = s.Subject(body_digest="b1", plan_digest="p1", tickets=[(REF, "t1")])
+SUBJECT = s.Subject(
+    body_digest="b1", plan_digest="p1", tickets=[(REF, "t1")], markup=()
+)
 UNREVIEWED = s.Unreviewed(pr=PR, subject=SUBJECT)
 DRAFT_UNREVIEWED = s.DraftUnreviewed(pr=PR, subject=SUBJECT)
 

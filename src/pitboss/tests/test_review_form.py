@@ -6,7 +6,9 @@ What the command prints is posted back as the PR's next comments, and
 ``check-ready`` reads them.
 """
 
+import contextlib
 import dataclasses
+import io
 import json
 import re
 import unittest
@@ -41,7 +43,16 @@ GATED = dataclasses.replace(
 )
 HEAD = str(json.loads(QUIRE_PULL.answers["pull"])[0]["head"]["sha"])
 # pitboss#644: a changes-needed review of its head, then its body edited (pitboss#645).
-BODY_FIXED = Case(pr=read_answers("dev-skill-up/pitboss", 644))
+# Its diff changed a line of SPEC.md, which an approval refuses (pitboss#635), so the
+# cases that approve it read its files without that one.
+REAL_644 = read_answers("dev-skill-up/pitboss", 644)
+FILES_644 = json.loads(REAL_644.answers["files"])[0]
+CODE_ONLY = [[f for f in FILES_644 if not f["filename"].endswith(".md")]]
+BODY_FIXED = Case(
+    pr=dataclasses.replace(
+        REAL_644, answers={**REAL_644.answers, "files": json.dumps(CODE_ONLY)}
+    )
+)
 PITBOSS_644 = ("dev-skill-up/pitboss", "644")
 
 
@@ -147,6 +158,14 @@ class TestBodyFixed(unittest.TestCase):
         """pitboss#644: ``review-form`` writes the review of the same head."""
         code, comments = printed(BODY_FIXED, *APPROVE, pr=PITBOSS_644)
         assert_that((code, len(comments)), equal_to((0, 1)))
+
+    def test_the_real_head_is_not_approved(self) -> None:
+        """pitboss#644 as it was: its SPEC.md line refuses the approval (#635)."""
+        said = io.StringIO()
+        with contextlib.redirect_stderr(said):
+            code, comments = printed(Case(pr=REAL_644), *APPROVE, pr=PITBOSS_644)
+        named = "`SPEC.md` gets 1 added line;" in said.getvalue()
+        assert_that((code, comments, named), equal_to((1, [], True)))
 
     def test_fresh_approval_ends_the_rejection(self) -> None:
         """pitboss#644: the fresh approval of the head is the review that decides.

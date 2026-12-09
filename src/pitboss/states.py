@@ -7,7 +7,6 @@ are named in the type of its ``tag``; the others carry a tag of their own.
 
 import dataclasses
 import functools
-
 from collections.abc import Sequence
 from typing import ClassVar, Literal
 
@@ -23,12 +22,14 @@ class Subject:
         body_digest: the digest of the whole body.
         plan_digest: the digest of the Plan section.
         tickets: each ticket the body fixes and the digest of its body.
+        markup: each .md or .rst file the diff adds lines to, and how many.
         forms: the forms of review comment to write, in order.
     """
 
     body_digest: str
     plan_digest: str
     tickets: Sequence[tuple[Ref, str]]
+    markup: Sequence[tuple[str, int]]
     forms: Sequence[Form] = (Form.INDEPENDENT,)
 
 

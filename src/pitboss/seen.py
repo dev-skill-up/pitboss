@@ -11,7 +11,8 @@ from .bodies import Sectioned, sections_of
 from .digests import plan_digests, text_digest
 from .bad import Fields
 from . import causes, pulls, ready_runs
-from .fields import PULL_TEXT, moment, text_of, text_or_empty, truth, whole
+from .changes import added_of, files_of
+from .fields import PULL_TEXT, moment, text_or_empty, truth, whole
 from .reading import items, joined, one
 from .blocking import still_open
 from .gates import Gates as Gates, holder
@@ -179,21 +180,6 @@ def labels_of(pull: Fields) -> Set[str]:
     }
 
 
-def files_of(text: str) -> Sequence[str]:
-    """Read the files a PR changes.
-
-    Args:
-        text: the answer.
-
-    Returns:
-        Their names.
-    """
-    return [
-        text_of(kinds.Source.FILES, f, "filename")
-        for f in joined(kinds.Source.FILES, text)
-    ]
-
-
 def needs_e2e(files: Sequence[str], labels: Set[str], checks: str) -> bool:
     """Say whether a PR changes e2e files with no e2e label and no e2e run to show.
 
@@ -302,18 +288,15 @@ def flags_of(texts: Texts, pull: Fields, body: str, gates: Gates) -> Flags:
 
 
 def subject_of(
-    body: str,
-    digests: Sequence[str],
-    tickets: Sequence[tuple[handles.Ref, str]],
-    forms: Sequence[kinds.Form],
+    body: str, digests: Sequence[str], texts: Texts, pull: Fields
 ) -> s.Subject:
     """Say what a review records of a PR.
 
     Args:
         body: the PR body.
         digests: the digests of its Plan section.
-        tickets: each ticket it fixes and that ticket's text.
-        forms: the forms of review comment to write.
+        texts: what was read: the tickets it fixes and the files it changes.
+        pull: the PR.
 
     Returns:
         The subject.
@@ -321,8 +304,9 @@ def subject_of(
     return s.Subject(
         body_digest=text_digest(body),
         plan_digest=digests[0] if digests else "",
-        tickets=[(r, ticket_digest(x)) for r, x in tickets],
-        forms=forms,
+        tickets=[(r, ticket_digest(x)) for r, x in texts.tickets],
+        markup=added_of(texts.files),
+        forms=written_forms(texts, pull),
     )
 
 
@@ -376,7 +360,7 @@ def look(texts: Texts, repo: str, gates: Gates) -> Seen:
     handle = handle_of(pull, body, repo)
     return Seen(
         pr=handle,
-        subject=subject_of(body, digests, texts.tickets, written_forms(texts, pull)),
+        subject=subject_of(body, digests, texts, pull),
         events=events,
         texts=said,
         reviews=reviews,

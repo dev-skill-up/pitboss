@@ -9,6 +9,7 @@ changes. The briefs of the worker and of the reviews say the rule.
 
 import json
 import unittest
+from collections.abc import Sequence
 
 from pitboss import cli
 
@@ -103,11 +104,11 @@ class TestMarkupLines(unittest.TestCase):
         """``next`` says the rule in a PR_CREATE, a plan check and a review line."""
         lines = [*briefs(()), *briefs((world.PLAN_OK,))]
         for verb in ("PR_CREATE", "PLAN_CHECK", "REVIEW"):
-            line = next(x for x in lines if f" {verb}: " in x)
-            has(line, "add no line to a .md or .rst file")
+            said = next(x for x in lines if f" {verb}: " in x)
+            has(said, "add no line to a .md or .rst file")
 
 
-def briefs(thread: tuple[str, ...]) -> list[str]:
+def briefs(thread: Sequence[str]) -> Sequence[str]:
     """Print ``next`` for the repository of PR 3.
 
     Args:

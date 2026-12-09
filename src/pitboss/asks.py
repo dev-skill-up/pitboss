@@ -34,3 +34,15 @@ class Ask:
     overlap_check: str = ""
     quarantine_check: str = ""
     race_check: str = ""
+
+
+def lowest(ask: Ask) -> kinds.Grade:
+    """Say the grade a review gives overall: approved only when every grade is.
+
+    Args:
+        ask: the grades.
+
+    Returns:
+        The lowest grade.
+    """
+    return min([ask.plan, *ask.execution])

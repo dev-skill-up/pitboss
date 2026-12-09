@@ -1,6 +1,6 @@
 """The brief of a ticket that is not opened a PR for yet, or waits."""
 
-from . import handles, ticket_states
+from . import handles, markup, ticket_states
 
 
 def brief_stopped(
@@ -24,7 +24,7 @@ def brief_stopped(
     """
     match state:
         case ticket_states.TicketNeedsPr(number=number, form=form):
-            return f"ticket #{number}: open a PR for {form.title}"
+            return f"ticket #{number}: open a PR for {form.title}; {markup.RULE}"
         case ticket_states.TicketPressed():
             return brief_pressed(state)
         case ticket_states.TicketHasPr(number=number, pull=pull):
