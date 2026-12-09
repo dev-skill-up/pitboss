@@ -103,6 +103,13 @@ class TestMarkupLines(unittest.TestCase):
         same((code, writes), (1, 0))
         has(out, "REVIEW_PLAN")
 
+    def test_a_draft_plan_that_asks_for_changes_is_written(self) -> None:
+        """``--plan changes-needed`` on a draft's Plan is written."""
+        args = ("--plan", "changes-needed", "--text", "the CLAUDE.md lines")
+        over = {"pulls/3": world.pull(draft=True)}
+        found = run(ADDS, *args, *CHECKS, *RACE, thread="y", **over)
+        same(found, (0, "Done(do=<Action.REVIEW_PLAN: 8>)\n", 1))
+
     def test_the_worker_and_review_briefs_say_the_rule(self) -> None:
         """``next`` says the rule in a PR_CREATE, a plan check and each review line."""
         draft = {"pulls/3": world.pull(draft=True)}
