@@ -214,6 +214,18 @@ def word(priority: Priority | None) -> str:
             return LABELS[priority]
 
 
+def said(state: State) -> str:
+    """Say one item's action and brief.
+
+    Args:
+        state: its state.
+
+    Returns:
+        The words.
+    """
+    return census.reported(state, briefs.brief(state))
+
+
 def line(item: Ranked) -> str:
     """Say one item: its priority, its repository, its action and its brief.
 
@@ -223,8 +235,65 @@ def line(item: Ranked) -> str:
     Returns:
         The line.
     """
-    brief = census.reported(item.state, briefs.brief(item.state))
-    return f"{word(item.order.priority)} {item.repo} {brief}"
+    return f"{word(item.order.priority)} {item.repo} {said(item.state)}"
+
+
+def ticket_of(state: State) -> bool:
+    """Say whether a state is a ticket's.
+
+    Args:
+        state: the state.
+
+    Returns:
+        Whether it is; an input that could not be read is a ticket's, whose row
+        then ranks as unread.
+    """
+    if isinstance(state, Overdue):
+        return ticket_of(state.was)
+    return isinstance(state, numbered.NUMBERED)
+
+
+def ticket_key(item: Ranked) -> tuple[int, datetime.datetime]:
+    """Say where a ticket goes among the tickets ``next`` prints (pitboss#616).
+
+    Args:
+        item: the ticket.
+
+    Returns:
+        Its priority, p0 first and p3 last, then its age, oldest first.
+    """
+    return PLACES[item.order.priority], item.order.created
+
+
+def ticket_line(item: Ranked) -> str:
+    """Say one ticket as ``next`` does: its action, its brief and its priority label.
+
+    Args:
+        item: the ticket.
+
+    Returns:
+        The line.
+    """
+    return f"{said(item.state)}; priority {word(item.order.priority)}"
+
+
+def listed(repo: str, found: Sequence[State], issues: str, number: int) -> str:
+    """Say the items of one repository as ``next`` does, or the one of a number.
+
+    Args:
+        repo: ``owner/name``.
+        found: the state of each open PR and ticket, PRs first.
+        issues: the open issues answer, which says each ticket's label and age.
+        number: the item, 0 for all.
+
+    Returns:
+        A line for each: the PRs as read, then the tickets by ``ticket_key``.
+    """
+    chosen = [x for x in found if not number or numbered.number_of(x) == number]
+    known = orders(issues, repo)
+    placed = [position(repo, x, known) for x in chosen if ticket_of(x)]
+    pulls = [said(x) for x in chosen if not ticket_of(x)]
+    return "\n".join([*pulls, *map(ticket_line, sorted(placed, key=ticket_key))])
 
 
 def open_issues(run: hub.Runner, repo: str) -> str:

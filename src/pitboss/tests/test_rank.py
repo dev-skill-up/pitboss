@@ -215,3 +215,68 @@ class TestRank(unittest.TestCase):
         labelled = {**pull_row(3, 1), "labels": [{"name": "p0"}, {"name": "p1"}]}
         lines = rank(r=repository([labelled, row(7, 1, "p2")], REVIEWED))
         assert_that(lines[0], equal_to("p2 o/r MERGE: PR #3: merge it"))
+
+
+def next_lines(rows: Sequence[Mapping[str, object]]) -> Sequence[str]:
+    """Run ``next`` over a repository of tickets.
+
+    Args:
+        rows: the open issues answer's rows.
+
+    Returns:
+        The lines it printed.
+    """
+    code, out = run_with(cli.main, "next", "o/r", call=repository(rows))
+    assert_that(code, equal_to(0))
+    return out.splitlines()
+
+
+class TestNext(unittest.TestCase):
+    """The ticket lines of ``next``: p3 withheld, ordered, labeled (pitboss#616)."""
+
+    def test_p3_ticket_gets_no_pr(self) -> None:
+        """bats#272 and bats#241 are p3: only the p2 bats#265 is opened a PR for."""
+        lines = next_lines([row(272, 3, "p3"), row(265, 2, "p2"), row(241, 1, "p3")])
+        assert_that(
+            lines,
+            equal_to(
+                [
+                    "PR_CREATE: ticket #265: open a PR for T265; priority p2",
+                    "OWNER: ticket #241: p3, never worked; "
+                    "only the owner raises it, skip; priority p3",
+                    "OWNER: ticket #272: p3, never worked; "
+                    "only the owner raises it, skip; priority p3",
+                ]
+            ),
+        )
+
+    def test_ticket_order_is_priority_then_oldest(self) -> None:
+        """A newer p2, a p0, an older p2 and a p1 print p0, p1, older p2, newer p2."""
+        rows = [row(4, 4, "p2"), row(3, 3, "p0"), row(2, 1, "p2"), row(1, 2, "p1")]
+        found = [x.split(":")[1] for x in next_lines(rows)]
+        assert_that(
+            found, equal_to([" ticket #3", " ticket #1", " ticket #2", " ticket #4"])
+        )
+
+    def test_an_unreadable_ticket_is_among_the_tickets(self) -> None:
+        """A ticket that cannot be read is a ticket's line, its row unread, so last."""
+        lines = next_lines([row(8, 1, "p0", "p1"), row(9, 2, "p2")])
+        assert_that(
+            lines[0], equal_to("PR_CREATE: ticket #9: open a PR for T9; priority p2")
+        )
+        assert_that(lines[1], contains_string("FILE_BUG: #8: fix the parsing issue"))
+        assert_that(lines[1], contains_string("; priority none"))
+
+    def test_ticket_priority_printed_on_its_line(self) -> None:
+        """A ticket's line ends with its priority label, none when it carries none."""
+        lines = next_lines([row(8, 1, "p2"), row(9, 2)])
+        assert_that(
+            lines,
+            equal_to(
+                [
+                    "PR_CREATE: ticket #8: open a PR for T8; priority p2",
+                    "OWNER: ticket #9: no priority label; "
+                    "only the owner sets it, skip; priority none",
+                ]
+            ),
+        )

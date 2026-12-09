@@ -25,7 +25,7 @@ FORMS = [
         done_when=CLAIMS,
     ),
     ticketed.TicketForm(
-        title="No text", priority=ticketed.Priority.LOW, body="", done_when=CLAIMS[:1]
+        title="No text", priority=ticketed.Priority.HIGH, body="", done_when=CLAIMS[:1]
     ),
     ticketed.TicketForm(
         title="No claims", priority=ticketed.Priority.NORMAL, body="Text", done_when=[]

@@ -13,17 +13,17 @@ from .ticketed import Priority, TicketForm
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
 class Numbered:
-    """A ticket that is open with no priority label.
+    """A ticket that is open with no priority label, or labeled p3.
 
-    An unprioritized ticket has no PR that fixes it; only the owner sets a
-    priority, so nothing is done about it.
+    Neither has a PR that fixes it; only the owner sets a priority, and a p3
+    ticket is filed but never worked, so nothing is done about it.
 
     Attributes:
         tag: its tag.
         number: the ticket.
     """
 
-    tag: Literal[Tag.UNPRIORITIZED]
+    tag: Literal[Tag.UNPRIORITIZED, Tag.TICKET_LOW_PRIORITY]
     number: int
 
 
@@ -163,6 +163,7 @@ class TicketPressed:
 
 
 Unprioritized = functools.partial(Numbered, tag=Tag.UNPRIORITIZED)
+LowPriority = functools.partial(Numbered, tag=Tag.TICKET_LOW_PRIORITY)
 
 NUMBERED = (
     Numbered,

@@ -18,11 +18,13 @@ def run(do: Do, act: Act, brief: Callable[[], str]) -> outcomes.Outcome:
 
     Returns:
         What the action gave; for a wait, ``Waiting``; for the owner's, what the
-        action that says so gave.
+        action that says so gave, or ``Refused`` for a ruling that waits on no one.
     """
     match do:
         case Verb():
             return act(do)
+        case Owner(paused=False):
+            return outcomes.Refused(do=do, why=brief())
         case Owner():
             return act(Verb.IMPOSSIBLE)
         case _:
