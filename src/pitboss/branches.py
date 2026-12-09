@@ -15,7 +15,7 @@ STATES = {"open", "closed"}
 
 
 def pulls_of(text: str, repo: str) -> Pulls:
-    """Judged the PRs of a repository by the branch they come from.
+    """Read the PRs of a repository by the branch they come from.
 
     Args:
         text: the answer of ``pulls?state=all``.
@@ -86,7 +86,7 @@ def judge(row: Fields, default: str, pulls: Pulls) -> Judged:
 def states(
     branches: str, pulls: str, repository: str, repo: str
 ) -> Sequence[Judged] | kinds.Unparseable:
-    """Judged every remote branch of a repository into its state.
+    """Read every remote branch of a repository and judge it: stale or kept.
 
     Args:
         branches: the answer of ``branches``.

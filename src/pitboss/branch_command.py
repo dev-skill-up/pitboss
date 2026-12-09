@@ -12,7 +12,7 @@ PAST = {True: "deleted", False: "would delete"}
 
 
 def read(call: hub.Runner, repo: str) -> Sequence[Judged] | Unparseable:
-    """Judged the branches of a repository into their states.
+    """Read the branches of a repository and judge each: stale or kept.
 
     Args:
         call: runs ``gh``.
