@@ -3,7 +3,7 @@
 from collections.abc import Mapping, Sequence
 
 from . import kinds
-from .branch_states import BranchStale, Why
+from .branch_states import BranchKept, BranchStale, Judged, Why
 from .bad import Bad, Fields
 from .fields import one_of, text_of, truth, whole
 from .kinds import Source
@@ -15,7 +15,7 @@ STATES = {"open", "closed"}
 
 
 def pulls_of(text: str, repo: str) -> Pulls:
-    """Read the PRs of a repository by the branch they come from.
+    """Judged the PRs of a repository by the branch they come from.
 
     Args:
         text: the answer of ``pulls?state=all``.
@@ -39,26 +39,31 @@ def pulls_of(text: str, repo: str) -> Pulls:
     return found
 
 
-def why_kept(protected: bool, own: Mapping[int, bool]) -> Sequence[Why]:
+def why_kept(
+    name: str, default: str, row: Fields, own: Mapping[int, bool]
+) -> Sequence[Why]:
     """Name the reasons a branch is not deleted.
 
     Args:
-        protected: it is the default branch or protected.
+        name: the branch.
+        default: the repository's default branch.
+        row: the branch as GitHub lists it.
         own: its PRs, and whether each is open.
 
     Returns:
         The reasons, the first being the one said; none when it is stale.
     """
     reasons = {
-        Why.PROTECTED: protected,
+        Why.DEFAULT: name == default,
+        Why.PROTECTED: truth(Source.BRANCHES, row, "protected"),
         Why.OPEN_PR: any(own.values()),
         Why.NO_PR: not own,
     }
     return [why for why, holds in reasons.items() if holds]
 
 
-def stale(row: Fields, default: str, pulls: Pulls) -> Sequence[BranchStale]:
-    """Say whether one branch is stale: kept branches are no work item.
+def judge(row: Fields, default: str, pulls: Pulls) -> Judged:
+    """Say whether one branch is stale or kept, and why it is kept.
 
     Args:
         row: the branch.
@@ -66,22 +71,22 @@ def stale(row: Fields, default: str, pulls: Pulls) -> Sequence[BranchStale]:
         pulls: each branch's PRs.
 
     Returns:
-        The branch as ``BranchStale``, none when it is kept.
+        The branch as ``BranchStale``, or as ``BranchKept`` with its reason.
     """
     name = text_of(Source.BRANCHES, row, "name")
     own = pulls.get(name, {})
-    protected = name == default or truth(Source.BRANCHES, row, "protected")
-    if why_kept(protected, own):
-        return []
+    kept = why_kept(name, default, row, own)
+    if kept:
+        return BranchKept(name=name, why=kept[0])
     newest = max(own)
     note = f"its newest PR #{newest} is merged or closed"
-    return [BranchStale(name=name, pull=newest, note=note)]
+    return BranchStale(name=name, pull=newest, note=note)
 
 
 def states(
     branches: str, pulls: str, repository: str, repo: str
-) -> Sequence[BranchStale] | kinds.Unparseable:
-    """Read every remote branch of a repository into its state.
+) -> Sequence[Judged] | kinds.Unparseable:
+    """Judged every remote branch of a repository into its state.
 
     Args:
         branches: the answer of ``branches``.
@@ -90,16 +95,13 @@ def states(
         repo: ``owner/name``.
 
     Returns:
-        A state for each branch, or the ``Unparseable`` that names the input.
+        Each branch, stale or kept, in the order GitHub lists them, or the
+        ``Unparseable`` that names the input.
     """
     try:
         default = text_of(Source.REPOS, one(Source.REPOS, repository), "default_branch")
         found = pulls_of(pulls, repo)
-        return [
-            x
-            for r in joined(Source.BRANCHES, branches)
-            for x in stale(r, default, found)
-        ]
+        return [judge(r, default, found) for r in joined(Source.BRANCHES, branches)]
     except Bad as bad:
         return unparseable(bad, 0)
 
@@ -116,3 +118,15 @@ def brief(state: BranchStale) -> str:
     return (
         f"{state.name}: {state.tag.name.removeprefix('BRANCH_').lower()}, {state.note}"
     )
+
+
+def said_kept(state: BranchKept) -> str:
+    """Say a branch that is kept.
+
+    Args:
+        state: the branch.
+
+    Returns:
+        One line: the branch and why it is kept.
+    """
+    return f"{state.name}: kept, {state.why.value}"

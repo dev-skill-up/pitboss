@@ -8,17 +8,19 @@ from .kinds import Tag
 
 
 class Why(enum.Enum):
-    """Why a branch is kept.
+    """Why a branch is kept, in the words its line says.
 
     Attributes:
-        PROTECTED: the default branch, or one GitHub protects.
+        DEFAULT: the default branch.
+        PROTECTED: a branch GitHub protects.
         OPEN_PR: a PR of the branch is open.
         NO_PR: no PR was ever opened from it, so its work may be nobody's yet.
     """
 
-    PROTECTED = enum.auto()
-    OPEN_PR = enum.auto()
-    NO_PR = enum.auto()
+    DEFAULT = "the default branch"
+    PROTECTED = "a protected branch"
+    OPEN_PR = "a PR of it is open"
+    NO_PR = "no PR was opened from it"
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
@@ -38,4 +40,18 @@ class BranchStale:
     tag: ClassVar[Tag] = Tag.BRANCH_STALE
 
 
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
+class BranchKept:
+    """A branch that is not deleted, and why: said, and no work item, so it has no tag.
+
+    Attributes:
+        name: the branch.
+        why: the first reason that holds.
+    """
+
+    name: str
+    why: Why
+
+
 Branch = BranchStale
+Judged = BranchStale | BranchKept

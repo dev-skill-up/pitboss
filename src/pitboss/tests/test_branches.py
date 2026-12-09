@@ -16,7 +16,7 @@ from pitboss import (
     outcomes,
     writes,
 )
-from pitboss.branch_states import Branch, BranchStale
+from pitboss.branch_states import BranchKept, BranchStale, Judged, Why
 from pitboss.kinds import Action as Verb, Source, Tag
 
 from .cliworld import run
@@ -71,7 +71,14 @@ REPOSITORY = json.dumps([{"default_branch": "main"}])
 STALE = BranchStale(name="done", pull=4, note="its newest PR #4 is merged or closed")
 
 
-EXPECTED: Sequence[Branch] = [STALE]
+EXPECTED: Sequence[Judged] = [
+    BranchKept(name="main", why=Why.DEFAULT),
+    BranchKept(name="guarded", why=Why.PROTECTED),
+    BranchKept(name="busy", why=Why.OPEN_PR),
+    STALE,
+    BranchKept(name="forked", why=Why.NO_PR),
+    BranchKept(name="claude/new one", why=Why.NO_PR),
+]
 ANSWERS = {
     "branches": BRANCHES,
     "pulls?state=all": PULLS,
@@ -152,8 +159,8 @@ KEPT_LINES: Mapping[str, str] = {
 class TestBranches(unittest.TestCase):
     """Each branch is one state."""
 
-    def test_only_a_stale_branch_is_listed(self) -> None:
-        """A kept branch (protected, open PR, no PR) is no work item and not listed."""
+    def test_each_branch_is_stale_or_kept_and_why(self) -> None:
+        """Only a branch whose every PR is merged or closed is stale (pitboss#653)."""
         same(branches.states(BRANCHES, PULLS, REPOSITORY, "o/r"), EXPECTED)
 
     def test_an_input_that_cannot_be_read_says_which(self) -> None:
