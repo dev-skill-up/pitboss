@@ -15,6 +15,7 @@ from pitboss.kinds import Action as Verb, Tag
 
 from . import world
 from . import patterns as pat
+from . import rulings
 
 WAIT = world.comments(
     "Opus note\n\nThis cannot be worked on until bats-lang/pwa#329 and #12."
@@ -135,7 +136,7 @@ class TestBriefs(unittest.TestCase):
             briefs.brief(state),
             "PR #3: cannot be worked on until bats-lang/pwa#329, bats-lang/pwa#12",
         )
-        pat.next_is(state, Verb.REPORT)
+        rulings.waits_on(state, kinds.Awaited.ITEMS)
 
     def test_draft_brief_says_plan_only(self) -> None:
         """The brief of a draft review says the Execution waits."""

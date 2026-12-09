@@ -286,6 +286,7 @@ class Plain:
 
     tag: Literal[
         Tag.RELOCK,
+        Tag.RELOCK_UNGATED,
         Tag.CONFLICT,
         Tag.NO_SECRETS,
         Tag.DRAFT_NEEDS_E2E,
@@ -352,6 +353,7 @@ class Pinned:
 
 
 Relock = functools.partial(Plain, tag=Tag.RELOCK)
+RelockUngated = functools.partial(Plain, tag=Tag.RELOCK_UNGATED)
 Conflict = functools.partial(Plain, tag=Tag.CONFLICT)
 NoSecrets = functools.partial(Plain, tag=Tag.NO_SECRETS)
 DraftNeedsE2E = functools.partial(Plain, tag=Tag.DRAFT_NEEDS_E2E)

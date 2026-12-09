@@ -31,7 +31,7 @@ JOB = re.compile(r"/actions/runs/(\d+)/job/(\d+)")
 DEPENDABOT = "dependabot[bot]"
 MISSING = re.compile(r"\bNo ([A-Z][A-Z0-9_]*) secret\b")
 PATH = re.compile(r"[\w.-]+(?:/[\w.-]+)+")
-EPOCH = datetime.datetime.min.replace(tzinfo=datetime.UTC)
+EPOCH = kinds.EPOCH
 
 
 def changed_at(answer: str) -> datetime.datetime:

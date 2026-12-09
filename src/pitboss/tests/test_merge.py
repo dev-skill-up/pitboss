@@ -14,6 +14,7 @@ from . import world
 from .doubles import PR, mergeable
 from . import patterns as pat
 from .patterns import briefed, typed, next_is, same, narrowed
+from .rulings import waits_on
 
 QUEUE = json.dumps([[{"type": "deletion"}, {"type": "merge_queue", "ruleset_id": 1}]])
 PLAIN = json.dumps([[{"type": "pull_request"}, {"type": "deletion"}]])
@@ -49,7 +50,7 @@ class TestMergeHow(unittest.TestCase):
         """Auto-merge on the PR means the queue has it: wait."""
         found = pat.state(rules=QUEUE, auto_merge={"merge_method": "MERGE"})
         found = narrowed(found, s.Plain, Tag.QUEUED)
-        next_is(found, Verb.REPORT)
+        waits_on(found, kinds.Awaited.MERGE_QUEUE)
         briefed(found, "wait for the queue")
 
     def test_no_queue_rule(self) -> None:
@@ -64,19 +65,22 @@ class TestMergeHow(unittest.TestCase):
 
 
 class TestEnqueue(unittest.TestCase):
-    """A queue branch is a brief, never a call."""
+    """A queue branch enables auto-merge."""
 
-    def test_enqueue_is_the_brief(self) -> None:
-        """The action writes nothing and says how to enable auto-merge."""
+    def test_enqueue_enables_auto_merge(self) -> None:
+        """The action writes the one enqueue, and is done."""
         found = pat.state(rules=QUEUE)
         assert isinstance(found, s.Queueable)
         out, wrote = pat.ran(Verb.ENQUEUE, found)
-        same(wrote, [])
-        assert isinstance(out, actions.Reported)
-        same(
-            out.brief,
-            "PR #3: enable auto-merge (merge queue) for o/r#3 at head "
-            f"{world.HEAD} with the GitHub MCP tool enable_pr_auto_merge",
+        same(out, outcomes.Done(do=Verb.ENQUEUE))
+        same([(w.do, w.number) for w in wrote], [(Verb.ENQUEUE, 3)])
+
+    def test_the_brief_says_what_it_enables(self) -> None:
+        """The line names the PR, the repository and the head."""
+        found = pat.state(rules=QUEUE)
+        pat.briefed(
+            found,
+            f"PR #3: enable auto-merge (merge queue) for o/r#3 at head {world.HEAD}",
         )
 
     def test_the_machine_enqueues_it(self) -> None:

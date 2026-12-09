@@ -12,6 +12,9 @@ from . import world
 from .doubles import Table
 from .patterns import calls_of, same
 
+# Actions that write through the verbs of the writes they make, and have none.
+LOCAL = {Verb.MERGE_RELOCK, Verb.SPLIT, Verb.IMPOSSIBLE, Verb.STALLED, Verb.FILE_BUG}
+
 
 def write(do: Verb, number: int = 0, **texts: str) -> Sequence[Sequence[str]]:
     """Make a write and say what it asked of ``gh``.
@@ -36,7 +39,16 @@ def write(do: Verb, number: int = 0, **texts: str) -> Sequence[Sequence[str]]:
     return calls_of(fields)
 
 
-MERGE = ["api", "-X", "PUT", "repos/o/r/pulls/3/merge", "-f", "merge_method=merge"]
+MERGE = [
+    "api",
+    "-X",
+    "PUT",
+    "repos/o/r/pulls/3/merge",
+    "-f",
+    "merge_method=merge",
+    "-f",
+    "sha=",
+]
 COMMENT = ["api", "-X", "POST", "repos/o/r/issues/3/comments", "-f", "body=a\nb"]
 
 
@@ -54,6 +66,22 @@ class TestHub(unittest.TestCase):
     def test_merge(self) -> None:
         """Merge."""
         same(write(Verb.MERGE, number=3), [MERGE])
+
+    def test_enqueue(self) -> None:
+        """Auto-merge is enabled by the merge method, through the ccr route."""
+        same(
+            write(Verb.ENQUEUE, number=3),
+            [
+                [
+                    "api",
+                    "-X",
+                    "PUT",
+                    "repos/o/r/pulls/3/ccr/auto_merge",
+                    "-f",
+                    "merge_method=merge",
+                ]
+            ],
+        )
 
     def test_comment_forms(self) -> None:
         """Comment forms."""
@@ -102,7 +130,11 @@ class TestHub(unittest.TestCase):
 
     def test_every_write_is_rest(self) -> None:
         """No action asks ``gh`` for graphql, and each is a call under the repo."""
-        gh = {do for do in Verb if do not in {Verb.PUSH, Verb.REPORT, Verb.ENQUEUE}}
+        gh = {
+            do
+            for do in Verb
+            if do not in {Verb.PUSH, Verb.PINS_CHECK} and do not in LOCAL
+        }
         same(set(hub.ROUTES), gh)
         for do in gh:
             number = 0 if do is Verb.FILE_TICKET else 3

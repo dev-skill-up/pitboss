@@ -1,4 +1,8 @@
-"""A ticket that is a piece of an open ticket is refused, not filed (#569)."""
+"""A ticket that is a piece of an open ticket is refused, not filed (#569).
+
+A ticket that is a numbered step an open parent lists is the parent broken along
+its steps (#611).
+"""
 
 import contextlib
 import io
@@ -7,7 +11,7 @@ import unittest
 from collections.abc import Sequence
 
 from pitboss import briefs, census, cli, filing, outcomes, splitting
-from pitboss.handles import Ref
+from pitboss.handles import Known, Ref
 from pitboss.tickets import one_ticket, wanted_by
 import pitboss.ticket_states as ticket_states
 from pitboss import kinds
@@ -15,11 +19,12 @@ from pitboss.kinds import Action as Verb, Tag
 
 from . import world
 from .doubles import Answering, Spy, Table
-from .patterns import briefed, has, next_is, same, typed
+from .patterns import briefed, has, same, typed
+from .rulings import owned
 
 REPO = "o/r"
 ONE = Ref(repo=REPO, number=1)
-SPLIT = ticket_states.TicketSplit(number=5, parents=[ONE])
+SPLIT = ticket_states.TicketPiece(number=5, parents=[ONE])
 PIECE = "Piece of o/r#1"
 
 
@@ -41,7 +46,9 @@ def read(body: str, state: str) -> ticket_states.TicketState | kinds.Unparseable
     """
     labels = [{"name": "p1"}]
     row = {"number": 5, "state": "open", "title": "T", "body": body, "labels": labels}
-    return one_ticket(row, REPO, [], {ONE: ANSWERS[state]})
+    found = one_ticket(row, REPO, [], Known(answers={ONE: ANSWERS[state]}))
+    assert found is not None
+    return found
 
 
 def filed(body: str, state: str, *flags: str) -> tuple[int, str, Sequence[object]]:
@@ -87,10 +94,10 @@ class TestParsed(unittest.TestCase):
         """Nothing is left to fold into."""
         typed(read(PIECE, "closed"), Tag.TICKET_NEEDS_PR)
 
-    def test_the_machine_reports_it(self) -> None:
-        """The rule reads the tag only."""
-        next_is(SPLIT, Verb.REPORT)
-        has(census.line(REPO, SPLIT), "TICKET_SPLIT -> REPORT")
+    def test_the_machine_leaves_it_to_the_owner(self) -> None:
+        """The rule reads the tag only; no action works a piece."""
+        owned(SPLIT)
+        has(census.line(REPO, SPLIT), "TICKET_PIECE -> OWNER")
 
     def test_the_brief_says_to_fold_it(self) -> None:
         """The brief names the parent."""
@@ -131,8 +138,8 @@ class TestFiling(unittest.TestCase):
     def test_the_action_refuses_what_is_no_new_ticket(self) -> None:
         """The action writes nothing for a split."""
         spy = Spy()
-        split = ticket_states.TicketSplit(number=0, parents=[ONE])
-        out = filing.file_ticket(split, spy)
-        same(out, outcomes.Refused(do=Verb.FILE_TICKET, why=briefs.brief(split)))
+        piece = ticket_states.TicketPiece(number=0, parents=[ONE])
+        out = filing.file_ticket(piece, spy)
+        same(out, outcomes.Refused(do=Verb.FILE_TICKET, why=briefs.brief(piece)))
         same(spy.recorded, [])
-        typed(splitting.new_ticket(world.form("T"), REPO, {}), Tag.TICKET_NEEDS_PR)
+        typed(splitting.new_ticket(world.form("T"), REPO, Known()), Tag.TICKET_NEEDS_PR)

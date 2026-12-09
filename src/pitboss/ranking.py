@@ -2,7 +2,8 @@
 
 Each repository is read by the same parse as ``next``; the open issues answer it
 was read from also says each item's priority label and when it was opened. The
-items of every repository are then ranked as one list: work before reports, then
+items of every repository are then ranked as one list: an action before what waits,
+rests or is the owner's, then
 p0, p1, p2 and no priority (p3 never), then a PR's step before a ticket's new PR,
 then the oldest first.
 """
@@ -11,14 +12,15 @@ import argparse
 import dataclasses
 import datetime
 import functools
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 
-from . import briefs, census, hub, kinds, machine, tickets
-from . import ticket_states as t
+from . import briefs, census, hub, kinds, machine, numbered, tickets
 from .any_state import State
 from .bad import Bad, Fields
+from .readers import StatesReader
 from .fields import moment, whole
 from .handles import Ref
+from .any_state import Overdue
 from .reading import joined
 from .runner import Command
 from .seen import Gates
@@ -67,9 +69,6 @@ class Holding:
     repo: str
     states: Sequence[State]
     issues: str
-
-
-StatesReader = Callable[[hub.Runner, str, Gates, str], Sequence[State]]
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
@@ -141,20 +140,11 @@ def fixed(state: State) -> Sequence[Ref]:
     Returns:
         The tickets a PR fixes; none for a ticket.
     """
-    match state:
-        case (
-            t.Numbered()
-            | t.TicketNeedsPr()
-            | t.TicketHasPr()
-            | t.TicketBlocked()
-            | t.TicketConditional()
-            | t.TicketSplit()
-            | t.TicketPressed()
-            | kinds.Unparseable()
-        ):
-            return []
-        case _:
-            return state.pr.fixes
+    if isinstance(state, Overdue):
+        return fixed(state.was)
+    if isinstance(state, numbered.NUMBERED):
+        return []
+    return state.pr.fixes
 
 
 def position(repo: str, state: State, known: Mapping[Ref, Order]) -> Ranked:
@@ -168,7 +158,7 @@ def position(repo: str, state: State, known: Mapping[Ref, Order]) -> Ranked:
     Returns:
         The item in the order.
     """
-    own = known.get(Ref(repo=repo, number=census.number_of(state)), UNREAD)
+    own = known.get(Ref(repo=repo, number=numbered.number_of(state)), UNREAD)
     labels = [known[r].priority for r in fixed(state) if r in known]
     best = min([own.priority, *labels], key=PLACES.__getitem__)
     return Ranked(
@@ -187,7 +177,7 @@ def key(item: Ranked) -> tuple[bool, int, bool, datetime.datetime]:
     """
     do = machine.next_rule(item.state).do
     return (
-        do is kinds.Action.REPORT,
+        not isinstance(do, kinds.Action),
         PLACES[item.order.priority],
         do is kinds.Action.PR_CREATE,
         item.order.created,
@@ -250,7 +240,9 @@ def open_issues(run: hub.Runner, repo: str) -> str:
     return hub.at(run, "repos", repo, "issues?state=open")
 
 
-def read_repository(run: hub.Runner, repo: str, listing: StatesReader) -> Holding:
+def read_repository(
+    run: hub.Runner, repo: str, listing: StatesReader, now: datetime.datetime
+) -> Holding:
     """Read every open PR and ticket of a repository by the parse of ``next``.
 
     Runner pressure is not read: it holds only a write, and is read before one.
@@ -259,12 +251,13 @@ def read_repository(run: hub.Runner, repo: str, listing: StatesReader) -> Holdin
         run: runs ``gh``.
         repo: ``owner/name``.
         listing: reads the states, given the open issues answer.
+        now: the time, which what waits is measured against.
 
     Returns:
         The states and the answer, read once.
     """
     text = open_issues(run, repo)
-    gates = Gates(hold=False, pressure=False)
+    gates = Gates(hold=False, pressure=False, now=now)
     return Holding(repo=repo, states=listing(run, repo, gates, text), issues=text)
 
 
@@ -286,7 +279,9 @@ def rank_command(
     Returns:
         The exit status.
     """
-    found = rank([read_repository(call, n, listing) for n in options.repo])
+    found = rank(
+        [read_repository(call, n, listing, options.now()) for n in options.repo]
+    )
     print("\n".join(map(line, found)))
     return 0
 

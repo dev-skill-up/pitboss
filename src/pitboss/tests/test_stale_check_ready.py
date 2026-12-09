@@ -10,7 +10,7 @@ each case gives it the check runs of one of the two PRs the ticket names:
   then enabled and the PR still sat.
 * quire#1327 at 51f7f34: ``check-ready`` red (job 147676660127) in the workflow
   run of all its CI (suite 130088009290), which ran on until 18:34:45: first a
-  job of that run still going, then every job done (``REPORT`` was chosen).
+  job of that run still going, then every job done (``WAIT`` was chosen).
 
 A check still going in another workflow run does not hold the rerun.
 """
@@ -154,8 +154,8 @@ class TestStaleCheckReady(unittest.TestCase):
         )
         expected = (
             LINE.format("RECHECK_READY", "RERUN_JOB"),
-            LINE.format("CHECKS_PENDING", "REPORT"),
-            LINE.format("CHECKS_PENDING", "REPORT"),
+            LINE.format("CHECKS_PENDING", "WAIT"),
+            LINE.format("CHECKS_PENDING", "WAIT"),
         )
         assert_that(found, equal_to(expected))
 
@@ -193,10 +193,10 @@ class TestStaleCheckReady(unittest.TestCase):
             census_line(DONE, case=dataclasses.replace(REVIEWED, pull=pull))
             for pull in cases
         ]
-        assert_that(found, equal_to([LINE.format("HELD", "REPORT")] * 2))
+        assert_that(found, equal_to([LINE.format("HELD", "WAIT")] * 2))
 
     def test_another_run_going(self) -> None:
-        """A check of another workflow run still going does not make it REPORT."""
+        """A check of another workflow run still going does not make it a wait."""
         out, _ = command("next", ELSEWHERE)
         assert_that(out, starts_with("RERUN_JOB: PR #1147: recheck check-ready"))
 

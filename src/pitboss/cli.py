@@ -1,36 +1,36 @@
 """Commands: ``next``, ``rank``, ``act`` (a PR), ``act-ticket`` and ``file-ticket``."""
 
 import argparse
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 
 from . import (
     actions,
     ambients,
     arguments,
-    branch_command,
     blocking,
+    blocks,
+    branch_command,
     census,
     dispatch,
     expand_command,
     filing,
+    handles,
     hub,
+    inspecting,
     machine,
+    overdue,
     parse,
     pressing,
     pressure,
+    pull_numbers,
     ranking,
     ready,
     repos,
-    taking,
     tickets,
 )
 from . import states as s
-from . import any_state, handles, outcomes, worktrees
-from . import kinds
-from .bad import Bad
+from . import any_state, kinds, outcomes, worktrees
 from .pressing import read as pressure_read
-from .ranking import open_issues
-from .refusal import unparseable
 
 
 def read_pull(
@@ -50,6 +50,25 @@ def read_pull(
     return parse.pull(hub.fetch(run, repo, number), repo, number, gates)
 
 
+def watched_pull(
+    run: hub.Runner, repo: str, number: int, gates: parse.Gates
+) -> any_state.State:
+    """Read one PR into its state, as ``Overdue`` when it waited too long.
+
+    Args:
+        run: runs ``gh``.
+        repo: ``owner/name``.
+        number: the PR.
+        gates: holds, pressure and the time.
+
+    Returns:
+        Its state.
+    """
+    texts = hub.fetch(run, repo, number)
+    found = parse.pull(texts, repo, number, gates)
+    return overdue.gate_all([found], overdue.time_of_answer(texts.pull), gates.now)[0]
+
+
 def read_open(run: hub.Runner, repo: str, gates: parse.Gates) -> tickets.Pulls:
     """Read every open PR into its state.
 
@@ -61,7 +80,7 @@ def read_open(run: hub.Runner, repo: str, gates: parse.Gates) -> tickets.Pulls:
     Returns:
         Their states.
     """
-    found = parse.open_numbers(hub.at(run, "repos", repo, "pulls?state=open"))
+    found = pull_numbers.pull_numbers(hub.at(run, "repos", repo, "pulls?state=open"))
     return (
         [found]
         if isinstance(found, kinds.Unparseable)
@@ -83,61 +102,79 @@ def answers_of(run: hub.Runner, text: str, repo: str) -> Mapping[handles.Ref, st
     return dict(hub.items(run, tickets.wanted_by(text, repo)))
 
 
+def known_of(run: hub.Runner, text: str, repo: str) -> handles.Known:
+    """Read what the tickets of an answer name: the items they wait for or are steps of.
+
+    Args:
+        run: runs ``gh``.
+        text: the issues answer.
+        repo: ``owner/name`` of the tickets.
+
+    Returns:
+        What was read.
+    """
+    return handles.Known(
+        answers=answers_of(run, text, repo),
+        plans=filing.read_plans(run, tickets.staged_by(text, repo)),
+    )
+
+
 def listing(
     run: hub.Runner, repo: str, gates: parse.Gates, text: str
 ) -> Sequence[any_state.State]:
     """Read every open PR and ticket into its state.
 
+    A state that waited longer than its bound is read as ``Overdue``.
+
     Args:
         run: runs ``gh``.
         repo: ``owner/name``.
-        gates: holds and pressure.
+        gates: holds, pressure and the time.
         text: the open issues answer.
 
     Returns:
         Their states.
     """
     pulls = read_open(run, repo, gates)
-    answers = answers_of(run, text, repo)
+    known = known_of(run, text, repo)
     pressed = pressure.GATE[gates.pressure]
-    return [*pulls, *map(pressed, tickets.ticket_states(text, repo, pulls, answers))]
+    found = [*pulls, *map(pressed, tickets.ticket_states(text, repo, pulls, known))]
+    return overdue.gate_all(found, overdue.updates(text), gates.now)
 
 
 def read_ticket(
     run: hub.Runner, repo: str, number: int, gates: parse.Gates
-) -> any_state.State:
-    """Read one ticket into its state.
+) -> any_state.State | None:
+    """Read one ticket into its state, as ``Overdue`` when it waited too long.
 
     Args:
         run: runs ``gh``.
         repo: ``owner/name``.
         number: the ticket.
-        gates: holds and pressure.
+        gates: holds, pressure and the time.
 
     Returns:
-        Its state.
+        Its state, none for a closed ticket: it is no work item.
     """
     text = hub.at(run, "repos", repo, f"issues/{number}")
-    answers = answers_of(run, text, repo)
-    asked = handles.Ref(repo=repo, number=number)
-    found = tickets.issue(text, asked, read_open(run, repo, gates), answers)
-    return pressure.GATE[gates.pressure](found)
+    known = known_of(run, text, repo)
+    ref = handles.Ref(repo=repo, number=number)
+    found = tickets.issue(text, ref, read_open(run, repo, gates), known)
+    if found is None:
+        return None
+    return overdue.gate_all(
+        [pressure.GATE[gates.pressure](found)], overdue.time_of_answer(text), gates.now
+    )[0]
 
 
-READS = {"act": read_pull, "act-ticket": read_ticket}
-
-
-def github_of(options: argparse.Namespace, call: hub.Runner) -> actions.Hub:
-    """Make the GitHub edge of the repository the command names.
-
-    Args:
-        options: the command line.
-        call: runs ``gh``.
-
-    Returns:
-        The edge.
-    """
-    return hub.Github(_repo=options.repo, _run=call)
+READS = {
+    "act": watched_pull,
+    "act-ticket": read_ticket,
+    "impossible": watched_pull,
+    "impossible-ticket": read_ticket,
+}
+# The commands that say only the owner's states: the rule decides, not the command.
+OWNERS = frozenset({"impossible", "impossible-ticket"})
 
 
 def next_command(options: argparse.Namespace, call: hub.Runner, git: hub.Runner) -> int:
@@ -155,142 +192,58 @@ def next_command(options: argparse.Namespace, call: hub.Runner, git: hub.Runner)
     """
     pressed = pressure_read(options, call)
     if not options.number:
-        print(census.pressure_line(pressed.state))
+        if pressed.state is not None:
+            print(census.pressure_line(pressed.state))
         print(census.never_started_lines(pressed.never_started), end="")
-    found = listing(call, options.repo, pressed.gates, open_issues(call, options.repo))
+    found = listing(
+        call, options.repo, pressed.gates, ranking.open_issues(call, options.repo)
+    )
     print(census.rendered(found, options.number))
     return 0
 
 
-def census_command(
-    options: argparse.Namespace, call: hub.Runner, git: hub.Runner
-) -> int:
-    """Print the state every open PR and ticket of every live repository is in.
-
-    Args:
-        options: the command line; ``owner`` is read for its repositories that
-            are not archived, unless ``--repo`` names them.
-        call: runs ``gh``.
-        git: unused.
-
-    Returns:
-        1 when any item is ``Unparseable``, else 0.
-    """
-    found = counted(options, call)
-    if isinstance(found, kinds.Unparseable):
-        print(census.line(options.owner, found))
-        return 1
-    print("\n".join([*found.lines, *census.totals(found)]))
-    return int(found.unparseable > 0)
+PITBOSS = "dev-skill-up/pitboss"
 
 
-def counted(
-    options: argparse.Namespace, call: hub.Runner
-) -> census.Counted | kinds.Unparseable:
-    """Read every open PR and ticket of the repositories the command covers.
-
-    Args:
-        options: the command line; ``owner``, or ``--repo`` when given.
-        call: runs ``gh``.
-
-    Returns:
-        What the census found, or the ``Unparseable`` list of repositories.
-    """
-    gates = parse.Gates(hold=False, pressure=False)
-    names = options.repo or repos.live_names(call, options.owner)
-    if isinstance(names, kinds.Unparseable):
-        return names
-    return census.of_repos(
-        names, lambda n: listing(call, n, gates, open_issues(call, n))
-    )
-
-
-def owner_command(
-    options: argparse.Namespace, call: hub.Runner, git: hub.Runner
-) -> int:
-    """Print the count of items paused for the owner, and nothing else.
-
-    Args:
-        options: the command line; the repositories as for ``census``.
-        call: runs ``gh``.
-        git: unused.
-
-    Returns:
-        1 when an input cannot be read, so the count is not whole, else 0.
-    """
-    found = counted(options, call)
-    print(census.paused_line(found))
-    return int(isinstance(found, kinds.Unparseable) or found.unparseable > 0)
-
-
-def blocked(
-    do: kinds.Action, ask: actions.Ask, act: Callable[[], outcomes.Outcome]
+def owned_only(
+    do: kinds.Do, state: any_state.State, ask: actions.Ask, edge: actions.Hub
 ) -> outcomes.Outcome:
-    """Run a block action unless the caller gave what it does not take or lacks.
+    """Refuse a state that is not the owner's, for the commands that say only those.
 
     Args:
-        do: the action.
-        ask: what the caller gives.
-        act: the action, run with no arguments.
+        do: what the machine named.
+        state: unused.
+        ask: unused.
+        edge: unused.
 
     Returns:
-        ``Refused`` with the reason, else what the action gave.
+        ``Refused``.
     """
-    why = taking.refusal(do, ask)
-    return outcomes.Refused(do=do, why=why) if why else outcomes.settled(do, act)
+    return outcomes.Refused(do=do, why="only a state of the owner's is said here")
 
 
-def block_command(
+def edge_of(
     options: argparse.Namespace, call: hub.Runner, git: hub.Runner
-) -> int:
-    """State what a PR cannot be worked on until.
+) -> Mapping[kinds.Do, actions.Hub]:
+    """Make the edge each action writes through, the GitHub of the repository else.
 
     Args:
         options: the command line.
         call: runs ``gh``.
-        git: unused.
+        git: runs ``git``.
 
     Returns:
-        The exit status.
+        ``git`` for a push, the pins-check for a relock's merge, pitboss's own
+        repository for the ticket of an input that could not be read.
     """
-    github = github_of(options, call)
-    outcome = blocked(
-        kinds.Action.BLOCK,
-        asked(options),
-        lambda: actions.block(options.number, asked(options), github),
-    )
-    print(outcome)
-    return 0
-
-
-def block_ticket_command(
-    options: argparse.Namespace, call: hub.Runner, git: hub.Runner
-) -> int:
-    """State what a ticket cannot be worked on until, in its body.
-
-    Args:
-        options: the command line.
-        call: runs ``gh``.
-        git: unused.
-
-    Returns:
-        1 when the ticket cannot be read, else 0.
-    """
-    try:
-        body = tickets.body_text(
-            hub.at(call, "repos", options.repo, f"issues/{options.number}")
-        )
-    except Bad as bad:
-        print(census.line(options.repo, unparseable(bad, options.number)))
-        return 1
-    github = github_of(options, call)
-    outcome = blocked(
-        kinds.Action.BLOCK_TICKET,
-        asked(options),
-        lambda: actions.block_ticket(options.number, body, asked(options), github),
-    )
-    print(outcome)
-    return 0
+    github = blocks.github_of(options, call)
+    pinning = hub.Pinning(_github=github, _git=git, _bats=options.bats)
+    return {
+        kinds.Action.PUSH: hub.Git(_run=git),
+        kinds.Action.MERGE_RELOCK: pinning,
+        kinds.Action.GATE_RELOCK: pinning,
+        kinds.Action.FILE_BUG: hub.Github(_repo=PITBOSS, _run=call),
+    }
 
 
 def act_command(options: argparse.Namespace, call: hub.Runner, git: hub.Runner) -> int:
@@ -307,13 +260,20 @@ def act_command(options: argparse.Namespace, call: hub.Runner, git: hub.Runner) 
     pressed = pressing.read(options, call)
     gates = pressed.gates
     state = READS[options.command](call, options.repo, options.number, gates)
+    if state is None:
+        print("closed: no work item, nothing to do")
+        return 0
     step = machine.next_rule(state).do
-    github = github_of(options, call)
-    edge = {kinds.Action.PUSH: hub.Git(_run=git)}.get(step, github)
+    edge = edge_of(options, call, git).get(step, blocks.github_of(options, call))
     how = pressing.stepping(step, pressed.state, dispatch.run)
+    how = {True: how, False: owned_only}[
+        options.command not in OWNERS or isinstance(step, kinds.Owner)
+    ]
     outcome = how(step, state, asked(options), edge)
     print(outcome)
-    return int(isinstance(outcome, outcomes.Refused | outcomes.Failed))
+    return int(
+        isinstance(outcome, outcomes.Refused | outcomes.Failed | outcomes.Unpinned)
+    )
 
 
 def asked(options: argparse.Namespace) -> actions.Ask:
@@ -340,22 +300,26 @@ def asked(options: argparse.Namespace) -> actions.Ask:
 
 
 REPO_COMMANDS = {
+    **blocks.commands(asked),
     "next": next_command,
     "file-ticket": filing.file_command,
-    "block": block_command,
-    "block-ticket": block_ticket_command,
     "act": act_command,
     "act-ticket": act_command,
+    "impossible": act_command,
+    "impossible-ticket": act_command,
 }
 COMMANDS = {
     **REPO_COMMANDS,
     "expand": expand_command.expand_command,
-    "census": census_command,
-    "owner-count": owner_command,
     "stale-branches": branch_command.stale_branches_command,
     "clean-worktrees": worktrees.clean_worktrees_command,
     **ready.commands(parse.pull, asked, dispatch.run),
     **ranking.commands(listing),
+    **inspecting.commands(
+        inspecting.Reading(
+            listing=listing, live=repos.live_names, issues=ranking.open_issues
+        )
+    ),
 }
 
 
@@ -381,5 +345,6 @@ def main(
     """
     options = arguments.command_line(REPO_COMMANDS.keys()).parse_args(argv)
     options.shell = ambient.shell
+    options.bats = ambient.bats
     options.now = ambient.now
     return COMMANDS[options.command](options, call, git)

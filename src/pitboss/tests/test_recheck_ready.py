@@ -93,7 +93,7 @@ def reported(checks: str, state: str) -> None:
     """
     code, out, wrote = recheck(checks)
     assert_that((code, wrote), equal_to((0, [])))
-    assert_that(said(out), equal_to(f"{state} -> REPORT"))
+    assert_that(said(out), equal_to(f"{state} -> WAIT"))
 
 
 class TestRecheckReady(unittest.TestCase):
@@ -113,7 +113,7 @@ class TestRecheckReady(unittest.TestCase):
         busy = (6, "check", "in_progress", 1)
         code, out, wrote = recheck(check_runs(OWN_DONE, busy))
         assert_that((code, wrote), equal_to((0, [])))
-        assert_that(said(out), equal_to("RECHECK_RUNNING -> REPORT"))
+        assert_that(said(out), equal_to("RECHECK_RUNNING -> WAIT"))
 
     def test_newer_run_queued(self) -> None:
         """The newest run of the job decides: a queued one is not done."""
@@ -131,7 +131,7 @@ class TestRecheckReady(unittest.TestCase):
         """A head with no run of the job has nothing to run again."""
         code, out, wrote = recheck(check_runs(OTHER_DONE))
         assert_that((code, wrote), equal_to((0, [])))
-        assert_that(said(out), equal_to("RECHECK_MISSING -> REPORT"))
+        assert_that(said(out), equal_to("RECHECK_MISSING -> WAIT"))
 
     def test_skipped(self) -> None:
         """A job its done run skipped is not run again: a rerun keeps the run's event.
@@ -142,7 +142,7 @@ class TestRecheckReady(unittest.TestCase):
         skipped = (5, "check-ready", "skipped", 1)
         code, out, wrote = recheck(check_runs(skipped, OTHER_DONE))
         assert_that((code, wrote), equal_to((0, [])))
-        assert_that(said(out), equal_to("RECHECK_SKIPPED -> REPORT"))
+        assert_that(said(out), equal_to("RECHECK_SKIPPED -> WAIT"))
 
     def test_skipped_run_not_done(self) -> None:
         """A skipped job whose run is not done is running: the run is read first."""
@@ -150,7 +150,7 @@ class TestRecheckReady(unittest.TestCase):
         busy = (6, "check", "in_progress", 1)
         code, out, wrote = recheck(check_runs(skipped, busy))
         assert_that((code, wrote), equal_to((0, [])))
-        assert_that(said(out), equal_to("RECHECK_RUNNING -> REPORT"))
+        assert_that(said(out), equal_to("RECHECK_RUNNING -> WAIT"))
 
     def test_newer_run_without_the_job_yet(self) -> None:
         """A newer run of the workflow that has not made the job hides the old one.

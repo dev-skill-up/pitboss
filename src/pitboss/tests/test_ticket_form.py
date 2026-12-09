@@ -2,7 +2,7 @@
 
 import unittest
 
-from pitboss import actions, cli, filing, hub
+from pitboss import actions, cli, filing, hub, tickets
 import pitboss.ticket_states as ticket_states
 from pitboss import kinds
 from pitboss import ticketed
@@ -123,6 +123,6 @@ class TestUnreadable(unittest.TestCase):
 
     def test_a_closed_ticket_needs_no_form(self) -> None:
         """Only an open ticket's form is read."""
-        same(
-            read_filed(state="closed", labels=[]), ticket_states.TicketClosed(number=5)
-        )
+        write = actions.Write(do=Verb.FILE_TICKET)
+        text = world.as_issue(write, state="closed", labels=[])
+        same(tickets.ticket_states(text, "o/r", []), [])

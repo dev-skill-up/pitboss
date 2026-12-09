@@ -2,13 +2,12 @@
 
 import datetime
 
-from . import composed
 from . import handles
 from . import kinds
 from . import states as s
 from . import any_state
 from . import pressure_states
-from . import ticket_states
+from . import ticket_briefs, ticket_states
 from .kinds import Tag
 
 
@@ -75,6 +74,15 @@ def brief_stale(state: s.PullState) -> str:
             return brief_crossed(state)
 
 
+RELOCKS = {
+    Tag.RELOCK: "a relock PR: run `bats pins-check` on it and merge it when it exits 0",
+    Tag.RELOCK_UNGATED: (
+        "a relock PR whose gate is pending: run `bats pins-check` on it and, "
+        "when it exits 0, post the gate review"
+    ),
+}
+
+
 def brief_crossed(state: s.PullState) -> str:
     """Say what to do about a PR whose check fails on another repository's file.
 
@@ -93,8 +101,8 @@ def brief_crossed(state: s.PullState) -> str:
             )
             how = "fix it in the other repository, then run the check again"
             return f"PR #{pr.number}: {how}: {why}"
-        case s.Plain(tag=Tag.RELOCK, pr=pr):
-            return pr_line(pr, "a relock PR: its review is `bats pins-check`")
+        case s.Plain(tag=tag, pr=pr) if tag in RELOCKS:
+            return pr_line(pr, RELOCKS[tag])
         case _:
             return brief_check(state)
 
@@ -148,7 +156,7 @@ def brief_waiting(state: s.PullState) -> str:
     """
     match state:
         case s.Blocked(pr=pr, on=on):
-            return pr_line(pr, f"cannot be worked on until {composed.waits_of(on)}")
+            return pr_line(pr, f"cannot be worked on until {handles.waits_of(on)}")
         case s.Subjected(tag=Tag.DRAFT_UNREVIEWED, pr=pr):
             how = "the Execution waits until it leaves draft"
             return pr_line(pr, f"review the Plan of head {pr.head}; {how}")
@@ -213,8 +221,7 @@ def brief_merge(state: s.PullState) -> str:
         case s.Queueable(pr=pr, repo=repo):
             return (
                 f"PR #{pr.number}: enable auto-merge (merge queue) for "
-                f"{repo}#{pr.number} at head {pr.head} with the GitHub MCP tool "
-                "enable_pr_auto_merge"
+                f"{repo}#{pr.number} at head {pr.head}"
             )
         case s.Plain(tag=Tag.QUEUED, pr=pr):
             return f"PR #{pr.number}: auto-merge is enabled; wait for the queue"
@@ -228,6 +235,7 @@ STOPPED = (
     ticket_states.TicketHasPr,
     ticket_states.TicketConditional,
     ticket_states.TicketSplit,
+    ticket_states.TicketPiece,
     ticket_states.TicketBlocked,
 )
 
@@ -242,105 +250,12 @@ def brief_ticket(state: s.PullState | ticket_states.TicketState) -> str:
         One line.
     """
     match state:
-        case ticket_states.Numbered(tag=Tag.TICKET_CLOSED, number=number):
-            return f"ticket #{number}: closed"
         case ticket_states.Numbered(number=number):
             return f"ticket #{number}: no priority label; only the owner sets it, skip"
         case _ if isinstance(state, STOPPED):
-            return brief_stopped(state)
+            return ticket_briefs.brief_stopped(state)
         case _:
             return brief_pull(state)
-
-
-def brief_stopped(
-    state: (
-        ticket_states.TicketNeedsPr
-        | ticket_states.TicketPressed
-        | ticket_states.TicketHasPr
-        | ticket_states.TicketConditional
-        | ticket_states.TicketSplit
-        | ticket_states.TicketBlocked
-    ),
-) -> str:
-    """Say what a ticket that is not opened a PR for yet waits for.
-
-    Args:
-        state: the state.
-
-    Returns:
-        One line.
-    """
-    match state:
-        case ticket_states.TicketNeedsPr(number=number, form=form):
-            return f"ticket #{number}: open a PR for {form.title}"
-        case ticket_states.TicketPressed():
-            return brief_pressed(state)
-        case ticket_states.TicketHasPr(number=number, pull=pull):
-            return f"ticket #{number}: wait for PR #{pull}"
-        case ticket_states.TicketConditional():
-            return brief_condition(state)
-        case ticket_states.TicketSplit():
-            return brief_split(state)
-        case _:
-            return brief_blocked(state)
-
-
-def brief_split(state: ticket_states.TicketSplit) -> str:
-    """Say a ticket that is a piece of open items.
-
-    Args:
-        state: the state.
-
-    Returns:
-        One line, which begins with the number and says ``SPLIT``.
-    """
-    return (
-        f"ticket #{state.number}: SPLIT: a piece of "
-        f"{composed.waits_of(state.parents)}; "
-        "fold it into the parent, do not work it"
-    )
-
-
-def brief_pressed(state: ticket_states.TicketPressed) -> str:
-    """Say a ticket to start while the runners are under pressure.
-
-    Args:
-        state: the state.
-
-    Returns:
-        One line.
-    """
-    return (
-        f"ticket #{state.number}: start a worker on {state.form.title}; its push, "
-        "PR, merge and re-run are held by runner pressure, local work goes on"
-    )
-
-
-def brief_condition(state: ticket_states.TicketConditional) -> str:
-    """Say the words a ticket waits for, which name no item.
-
-    Args:
-        state: the state.
-
-    Returns:
-        One line.
-    """
-    return f"ticket #{state.number}: wait until {'; '.join(state.conditions)}"
-
-
-def brief_blocked(state: ticket_states.TicketBlocked) -> str:
-    """Say the items a ticket waits for.
-
-    Args:
-        state: the state.
-
-    Returns:
-        One line.
-    """
-    return (
-        f"ticket #{state.number}: cannot be worked on until "
-        f"{composed.waits_of(state.refs)}"
-    )
 
 
 def aged(age: datetime.timedelta) -> str:
@@ -373,8 +288,6 @@ def brief_pressure(state: pressure_states.Pressure) -> str:
         case pressure_states.Backlog(runs=runs, running=running, oldest_age=age):
             said = f"Backlog({runs}, {running}, {aged(age)})"
             return f"runner pressure: {said}: push, PR, merge and re-run are held"
-        case pressure_states.Clear():
-            return "runner pressure: Clear"
         case _:
             return brief(state)
 
@@ -389,10 +302,13 @@ def brief(state: any_state.State) -> str:
         One line: the instruction, with what the state carries.
     """
     match state:
-        case kinds.Unparseable(number=number, source=source, field=field, value=value):
+        case any_state.Overdue(was=was, on=on, until=until, waited=waited):
             return (
-                f"#{number}: fix the parsing issue: {source.name} "
-                f"field {field} held {value}"
+                f"{brief(was)}; it waited on {on.name} for {aged(waited)}, more "
+                f"than the {aged(until)} it may"
             )
+        case kinds.Unparseable(number=number, source=source, field=field, value=value):
+            said = f"{source.name} field {field} held {value}"
+            return f"#{number}: fix the parsing issue: {said}"
         case _:
             return brief_ticket(state)

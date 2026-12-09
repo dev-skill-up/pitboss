@@ -9,7 +9,8 @@ from pitboss import handles
 from pitboss.kinds import Action as Verb
 
 from . import world
-from .patterns import briefed, next_is, read_filed, same
+from .patterns import briefed, read_filed, same
+from .rulings import owned
 
 
 class TestUnprioritized(unittest.TestCase):
@@ -20,10 +21,10 @@ class TestUnprioritized(unittest.TestCase):
         found = read_filed(labels=[{"name": "bug"}])
         same(found, ticket_states.Unprioritized(number=5))
 
-    def test_its_action_is_report_and_it_is_skipped(self) -> None:
-        """The machine reports it, and the brief says to skip."""
+    def test_it_is_the_owners_and_it_is_skipped(self) -> None:
+        """Only the owner sets a priority, and the brief says to skip."""
         found = ticket_states.Unprioritized(number=5)
-        next_is(found, Verb.REPORT)
+        owned(found)
         briefed(found, "skip")
 
     def test_a_ticket_with_a_pr_keeps_its_pr_state(self) -> None:

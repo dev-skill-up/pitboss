@@ -16,7 +16,7 @@ from pitboss import (
     outcomes,
     writes,
 )
-from pitboss.branch_states import Branch, BranchKept, BranchStale, Why
+from pitboss.branch_states import Branch, BranchStale
 from pitboss.kinds import Action as Verb, Source, Tag
 
 from .cliworld import run
@@ -71,25 +71,7 @@ REPOSITORY = json.dumps([{"default_branch": "main"}])
 STALE = BranchStale(name="done", pull=4, note="its newest PR #4 is merged or closed")
 
 
-def kept(name: str, why: Why) -> BranchKept:
-    """A branch that is kept.
-
-    Args:
-        name: the branch.
-        why: the reason.
-
-    Returns:
-        The state.
-    """
-    return BranchKept(name=name, why=why, note=branches.BRIEFS[why])
-
-
-EXPECTED: Sequence[Branch] = [
-    *[kept(n, Why.PROTECTED) for n in ("main", "guarded")],
-    kept("busy", Why.OPEN_PR),
-    STALE,
-    *[kept(n, Why.NO_PR) for n in ("forked", "claude/new one")],
-]
+EXPECTED: Sequence[Branch] = [STALE]
 ANSWERS = {
     "branches": BRANCHES,
     "pulls?state=all": PULLS,
@@ -154,7 +136,6 @@ Case = tuple[Sequence[str], hub.Runner, int, str]
 REAL = ["o/r", "--no-dry-run"]
 CASES: Mapping[str, Case] = {
     "dry": (["o/r"], Table(answers=ANSWERS), 0, "done: would delete"),
-    "kept": (["o/r"], Table(answers=ANSWERS), 0, "busy: kept, a PR of it"),
     "real": (REAL, Answering(inner=Table(answers=ANSWERS)), 0, "done: deleted"),
     "refused": (REAL, Failing(), 1, "done: not deleted: 403"),
     "unreadable": (["o/r"], Table(broken=True), 1, "o/r: Unparseable(source=REPOS"),
@@ -164,8 +145,8 @@ CASES: Mapping[str, Case] = {
 class TestBranches(unittest.TestCase):
     """Each branch is one state."""
 
-    def test_each_branch_is_stale_or_kept_and_why(self) -> None:
-        """Only a branch whose every PR is merged or closed is stale."""
+    def test_only_a_stale_branch_is_listed(self) -> None:
+        """A kept branch (protected, open PR, no PR) is no work item and not listed."""
         same(branches.states(BRANCHES, PULLS, REPOSITORY, "o/r"), EXPECTED)
 
     def test_an_input_that_cannot_be_read_says_which(self) -> None:
@@ -181,12 +162,10 @@ class TestBranches(unittest.TestCase):
             branches.brief(STALE),
             "done: stale, its newest PR #4 is merged or closed",
         )
-        same(branches.brief(EXPECTED[2]), "busy: kept, a PR of it is open")
 
     def test_the_machine_deletes_only_a_stale_branch(self) -> None:
         """The rule of a tag is the action."""
         same(machine.next_rule(STALE).do, Verb.DELETE_BRANCH)
-        same(machine.next_rule(EXPECTED[0]).do, Verb.REPORT)
         same(STALE.tag, Tag.BRANCH_STALE)
 
 

@@ -5,6 +5,7 @@ import unittest
 
 from hamcrest import assert_that, equal_to, is_
 
+import pitboss.pull_numbers as pull_numbers
 from pitboss import bad, digests, parse, pulls, reading, tickets
 import pitboss.handles as handles
 from pitboss.kinds import Tag
@@ -107,7 +108,6 @@ HIGH = {"labels": HIGH_LABEL}
 NORMAL_LABEL = [{"name": "p2"}]
 WANTED = [
     ticket_states.TicketHasPr(number=7, pull=3),
-    ticket_states.TicketClosed(number=8),
     ticket_states.TicketNeedsPr(number=9, form=world.ticket_form("v")),
 ]
 
@@ -118,7 +118,7 @@ class TestLists(unittest.TestCase):
     def test_numbers(self) -> None:
         """Numbers."""
         text = json.dumps([[{"number": 1}, {"number": 2}]])
-        assert_that(parse.open_numbers(text), equal_to([1, 2]))
+        assert_that(pull_numbers.pull_numbers(text), equal_to([1, 2]))
 
     def test_tickets(self) -> None:
         """Tickets."""

@@ -6,7 +6,7 @@ import io
 import unittest
 from collections.abc import Sequence
 
-from pitboss import census, cli, digests, hub, outcomes
+from pitboss import cli, digests, hub, numbered, outcomes
 import pitboss.ticket_states as ticket_states
 from pitboss import kinds
 
@@ -41,7 +41,7 @@ def failing() -> hub.Runner:
         Raises:
             outcomes.Failure: the merge call.
         """
-        if "merge" in args[-1]:
+        if args[3].endswith("/merge"):
             raise outcomes.Failure.of(status=1, message=QUEUE_MESSAGE)
         return rest(args)
 
@@ -72,7 +72,7 @@ class TestCli(unittest.TestCase):
         code, out = run("next", "o/r")
         same(code, 0)
         has(out, "MERGE: PR #3: merge it")
-        has(out, "REPORT: ticket #7: wait for PR #3")
+        has(out, "WAIT: ticket #7: wait for PR #3")
         has(out, "PR_CREATE: ticket #8: open a PR for U")
 
     def test_next_of_one(self) -> None:
@@ -96,13 +96,16 @@ class TestCli(unittest.TestCase):
         code, out = run("act", "o/r", "3", call=call)
         same(code, 0)
         has(out, "Done")
-        same(call.written[-1][-2:], ["-f", "merge_method=merge"])
+        same(
+            call.written[-1][-4:],
+            ["-f", "merge_method=merge", "-f", f"sha={world.HEAD}"],
+        )
 
     def test_act_held_writes_nothing(self) -> None:
         """Act held writes nothing."""
         call = fake()
         _, out = run("act", "o/r", "3", "--hold", call=call)
-        has(out, "Reported")
+        has(out, "Waiting")
         same(all(c[1] != "-X" for c in call.calls), True)
 
     def test_act_reviews_with_tickets(self) -> None:
@@ -163,15 +166,15 @@ class TestCli(unittest.TestCase):
 
     def test_number_of(self) -> None:
         """Number of."""
-        same(census.number_of(mergeable(PR)), 3)
-        same(census.number_of(ticket_states.TicketClosed(number=5)), 5)
+        same(numbered.number_of(mergeable(PR)), 3)
+        same(numbered.number_of(ticket_states.Unprioritized(number=5)), 5)
 
     def test_number_of_unparseable(self) -> None:
         """Number of unparseable."""
         bad = kinds.Unparseable(
             number=6, source=kinds.Source.LIST, field="x", value="y"
         )
-        same(census.number_of(bad), 6)
+        same(numbered.number_of(bad), 6)
 
     def test_cli_refuses_with_a_status(self) -> None:
         """The command line exits 1 and pushes nothing."""

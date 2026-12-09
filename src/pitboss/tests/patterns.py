@@ -33,7 +33,9 @@ def state(**kw: object) -> s.PullState | kinds.Unparseable:
     return parse.pull(world.pull_texts(**kw), "o/r", 3)
 
 
-def ran(do: Verb, state: any_state.State, ask: actions.Ask = actions.Ask()) -> Result:
+def ran(
+    do: kinds.Do, state: any_state.State, ask: actions.Ask = actions.Ask()
+) -> Result:
     """Run an action against a spy.
 
     Args:
@@ -119,7 +121,7 @@ def done_with(done: object, seen: Sequence[object], wanted: Sequence[object]) ->
     same(seen, wanted)
 
 
-def moves(found: any_state.State, tag: Tag, do: Verb) -> None:
+def moves(found: kinds.Tagged, tag: Tag, do: Verb) -> None:
     """Assert that a state has a tag and that the machine's next action is ``do``.
 
     Args:
@@ -131,7 +133,7 @@ def moves(found: any_state.State, tag: Tag, do: Verb) -> None:
     next_is(found, do)
 
 
-def next_is(found: any_state.State, do: Verb) -> None:
+def next_is(found: kinds.Tagged, do: kinds.Do) -> None:
     """Assert that the machine's rule for a state is an action.
 
     Args:
@@ -156,7 +158,7 @@ def written(do: Verb, state: any_state.State, ask: actions.Ask | None = None) ->
     return wrote[0].text
 
 
-def texts_of(do: Verb, state: any_state.State, ask: actions.Ask) -> Sequence[str]:
+def texts_of(do: kinds.Do, state: any_state.State, ask: actions.Ask) -> Sequence[str]:
     """Run an action and take the text of every comment it wrote.
 
     Args:

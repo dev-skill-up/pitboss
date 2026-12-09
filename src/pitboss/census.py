@@ -7,11 +7,10 @@ from . import briefs
 from . import pressure_states
 from . import machine
 from . import any_state
-from . import ticket_states
 from . import unstarted
 from . import kinds
+from .numbered import number_of
 
-OWNER = (kinds.Tag.RULING_OWNER, kinds.Tag.UNPRIORITIZED)
 BLOCKED = (kinds.Tag.BLOCKED, kinds.Tag.TICKET_BLOCKED)
 
 
@@ -32,31 +31,6 @@ class Counted:
     blocked: int
     conditional: int
     owner: int
-
-
-def number_of(state: any_state.State) -> int:
-    """Say which PR or ticket a state is of.
-
-    Args:
-        state: the state.
-
-    Returns:
-        Its number, 0 for an input that named none.
-    """
-    match state:
-        case (
-            ticket_states.Numbered(number=n)
-            | ticket_states.TicketNeedsPr(number=n)
-            | ticket_states.TicketHasPr(number=n)
-            | ticket_states.TicketBlocked(number=n)
-            | ticket_states.TicketConditional(number=n)
-            | ticket_states.TicketSplit(number=n)
-            | ticket_states.TicketPressed(number=n)
-            | kinds.Unparseable(number=n)
-        ):
-            return n
-        case _:
-            return state.pr.number
 
 
 def line(repo: str, state: any_state.State) -> str:
@@ -95,7 +69,7 @@ def of_repos(
         unparseable=sum(isinstance(x, kinds.Unparseable) for _, x in found),
         blocked=sum(x.tag in BLOCKED for _, x in found),
         conditional=sum(x.tag is kinds.Tag.TICKET_CONDITIONAL for _, x in found),
-        owner=sum(x.tag in OWNER for _, x in found),
+        owner=sum(isinstance(machine.next_rule(x).do, kinds.Owner) for _, x in found),
     )
 
 

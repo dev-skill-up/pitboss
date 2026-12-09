@@ -6,6 +6,7 @@ from . import asks
 from . import states as s
 from . import handles
 from . import kinds
+from . import ticket_states
 from . import ticketed
 
 GATE_FIRST = "## Adversarial review"
@@ -122,7 +123,7 @@ def ascii_only(said: str) -> str:
     return swapped.replace("Verdict:", "Verdict -").replace("Reviewed:", "Reviewed -")
 
 
-def gate_text(ask: asks.Ask, state: Reviewable) -> str:
+def gate_text(ask: asks.Ask, state: Reviewable | s.Plain) -> str:
     """Compose a review comment in the form of a gate.
 
     Args:
@@ -240,18 +241,6 @@ def rerun_texts(state: s.Outdated) -> Sequence[str]:
     return [text] if state.checks else []
 
 
-def waits_of(on: Sequence[handles.Ref]) -> str:
-    """Name the items a PR cannot be worked on until.
-
-    Args:
-        on: the items.
-
-    Returns:
-        Each as ``owner/name#n``, separated by commas.
-    """
-    return ", ".join(f"{r.repo}#{r.number}" for r in on)
-
-
 def blocked_text(on: Sequence[handles.Ref]) -> str:
     """Compose the line the parser reads as a dependency.
 
@@ -261,7 +250,7 @@ def blocked_text(on: Sequence[handles.Ref]) -> str:
     Returns:
         The comment.
     """
-    return f"This cannot be worked on until {waits_of(on)}."
+    return f"This cannot be worked on until {handles.waits_of(on)}."
 
 
 def blocked_body(body: str, on: Sequence[handles.Ref]) -> str:
@@ -293,3 +282,100 @@ def ticket_body(form: ticketed.TicketForm) -> str:
     bullets = [f"- {c.claim} (evidence: `{c.evidence}`)" for c in form.done_when]
     parts = [form.body.strip(), "## Done when", "\n".join(bullets)]
     return "\n\n".join(x for x in parts if x) + "\n"
+
+
+def impossible_text(brief: str, ruling: str) -> str:
+    """Compose the comment that says only the owner can act, and why.
+
+    Args:
+        brief: what the state is.
+        ruling: the link to the owner's ruling that says so.
+
+    Returns:
+        The comment.
+    """
+    return f"Only the owner can act on this: {brief}\n\nRuling: {ruling}\n"
+
+
+def stalled_text(brief: str, on: str, waited: str, until: str) -> str:
+    """Compose the comment that says a wait outlived its bound.
+
+    Args:
+        brief: what the state was.
+        on: the event it waits on.
+        waited: how long the item has not changed.
+        until: how long it may wait.
+
+    Returns:
+        The comment.
+    """
+    return f"This waited on {on} for {waited}, more than the {until} it may: {brief}\n"
+
+
+def bug_body(described: str) -> str:
+    """Compose the ticket for an input the parser could not read.
+
+    Args:
+        described: the source, the field and what it held.
+
+    Returns:
+        The body.
+    """
+    return f"pitboss could not read an input and named no state for it: {described}\n"
+
+
+def stage_form(
+    state: ticket_states.TicketSplit, step: ticket_states.Stage
+) -> ticketed.TicketForm:
+    """Make the ticket of one step a parent lists, in the parent's own words.
+
+    Args:
+        state: the step the ticket is, and the parent that lists its steps.
+        step: the step to make it for.
+
+    Returns:
+        The ticket's own form for the step it is when it is not filed yet, else a
+        form in the words of the parent, in the priority the parent has.
+    """
+    parent = f"{state.parent.repo}#{state.parent.number}"
+    words = f"Stage {step.number} of the plan on {parent}"
+    if step.number == state.stage and state.number == 0:
+        return state.form
+    return ticketed.TicketForm(
+        title=words,
+        priority=state.priority,
+        body=f"{words}: {step.text}",
+        done_when=[],
+    )
+
+
+def stage_tickets(state: ticket_states.TicketSplit) -> Sequence[ticketed.TicketForm]:
+    """Make the ticket of each step a parent lists, but one already filed.
+
+    Args:
+        state: the step and the parent that lists its steps.
+
+    Returns:
+        A form for each listed step, none for the step the ticket is when it is
+        filed already.
+    """
+    return [
+        stage_form(state, x)
+        for x in state.steps
+        if not (x.number == state.stage and state.number)
+    ]
+
+
+def broken_into(state: ticket_states.TicketSplit) -> str:
+    """Compose the comment that closes a parent along its steps.
+
+    Args:
+        state: the step and the parent that lists its steps.
+
+    Returns:
+        ``Broken into`` and a line for each step.
+    """
+    lines = [f"- stage {x.number}: {x.text}" for x in state.steps]
+    return (
+        "Broken into a ticket for each stage of its plan:\n" + "\n".join(lines) + "\n"
+    )

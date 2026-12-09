@@ -9,7 +9,7 @@ from typing import TypedDict, Unpack
 from hamcrest import assert_that, equal_to
 from hamcrest.core.helpers.wrap_matcher import wrap_matcher
 
-from pitboss import parse, tickets
+from pitboss import parse, pull_numbers, tickets
 from pitboss import states as s
 from pitboss import handles
 from pitboss import kinds
@@ -228,7 +228,7 @@ def sweep_numbers(case: unittest.TestCase, rows: Sequence[tuple[str, str]]) -> N
     """
     for field, text in rows:
         with case.subTest(field=field):
-            refused(parse.open_numbers(text), kinds.Source.LIST, field)
+            refused(pull_numbers.pull_numbers(text), kinds.Source.LIST, field)
 
 
 def sweep_tickets(

@@ -1,6 +1,7 @@
 """A faked ``gh`` and a command run against it, for the command-line tests."""
 
 import contextlib
+import datetime
 import io
 import json
 from collections.abc import Callable, Mapping, Sequence
@@ -48,13 +49,12 @@ def fake(
     Args:
         thread: the comments of PR 3.
         broken: answer every call with text that is not JSON.
-        runs: the answers for the workflow runs of the repository, by path.
+        runs: answers that replace these, and the workflow runs, by path.
 
     Returns:
         The runner.
     """
     answers = {
-        **(runs or {}),
         "pulls?state=open": json.dumps([[{"number": 3}]]),
         "issues?state=open": ISSUES,
         "pulls/3/files": world.files("a"),
@@ -63,6 +63,7 @@ def fake(
         "issues/7": one_issue(7, "T", "x"),
         "issues/8": one_issue(8, "U"),
         "pulls/3": world.pull(),
+        **(runs or {}),
     }
     return Answering(inner=Table(answers=answers, broken=broken))
 
@@ -91,3 +92,86 @@ def run(
     with contextlib.redirect_stdout(out):
         code = main(list(argv), call or fake(), git or fake())
     return code, out.getvalue()
+
+
+PENDING = world.checks(("ci", "in_progress", None))
+
+
+NOW = datetime.datetime(2026, 12, 9, 12, 0, tzinfo=datetime.UTC)
+
+
+def ago(hours: float) -> str:
+    """Say a time before the clock the commands read.
+
+    Args:
+        hours: how long before.
+
+    Returns:
+        An ISO 8601 time.
+    """
+    return (NOW - datetime.timedelta(hours=hours)).isoformat()
+
+
+def issues(*rows: Mapping[str, object]) -> str:
+    """Make the open issues answer.
+
+    Args:
+        *rows: the issues and PRs.
+
+    Returns:
+        The slurped text.
+    """
+    return json.dumps([list(rows)])
+
+
+def pull_row(updated: str) -> Mapping[str, object]:
+    """Make the row PR 3 has in the open issues answer.
+
+    Args:
+        updated: when it last changed.
+
+    Returns:
+        The row.
+    """
+    return {
+        "number": 3,
+        "state": "open",
+        "pull_request": {},
+        "updated_at": updated,
+        "created_at": ago(200),
+    }
+
+
+def answers(pull: str, listed: str = "[]", checks: str = "") -> Mapping[str, str]:
+    """Make what the repository answers differently for PR 3.
+
+    Args:
+        pull: the PR.
+        listed: the open issues answer.
+        checks: the check runs, the green ones by default.
+
+    Returns:
+        The answers by the path they are asked for.
+    """
+    return {
+        "check-runs": checks or world.checks(*world.GREEN),
+        "issues?state=open": listed,
+        "pulls/3": pull,
+    }
+
+
+def queued(
+    pull: str, hours: float, *rows: Mapping[str, object], checks: str = ""
+) -> Mapping[str, str]:
+    """Make what the repository answers when PR 3 changed some hours ago.
+
+    Args:
+        pull: the PR.
+        hours: how long ago the PR changed.
+        *rows: other open issues.
+        checks: the check runs, the green ones by default.
+
+    Returns:
+        The answers by the path they are asked for.
+    """
+    return answers(pull, issues(pull_row(ago(hours)), *rows), checks)

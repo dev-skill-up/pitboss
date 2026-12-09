@@ -6,11 +6,13 @@ from collections.abc import Mapping, Sequence
 
 import pitboss.pressure_states as ps
 from pitboss import machine, runners, unstarted
-from pitboss.kinds import Action as Verb, Tag
+from pitboss import kinds
+from pitboss.kinds import Tag
 
 from . import workflow_answers as answers
 from .cliworld import fake
 from .patterns import same
+from .rulings import waits_on
 
 NEVER = unstarted.NeverStarted(
     run=46930144052,
@@ -100,13 +102,13 @@ class TestNeverStarted(unittest.TestCase):
         """Run 46930144052: queued, no job, its head's other runs completed."""
         same(
             read_at(answers.REAL_DEAD, answers.DEAD_AT),
-            runners.Reading(pressure=ps.Clear(), never_started=(NEVER,)),
+            runners.Reading(pressure=None, never_started=(NEVER,)),
         )
 
-    def test_its_rule_is_a_report_and_holds_nothing(self) -> None:
-        """The machine reports it; only the state of the runners holds writes."""
-        same(machine.next_rule(NEVER).do, Verb.REPORT)
-        same(machine.next_rule(unstarted.Waiting(age=answers.HOURS)).do, Verb.REPORT)
+    def test_its_rule_is_a_wait_and_holds_nothing(self) -> None:
+        """The machine waits on a new head; only the runners' state holds writes."""
+        waits_on(NEVER, kinds.Awaited.NEW_HEAD)
+        waits_on(unstarted.Waiting(age=answers.HOURS), kinds.Awaited.RUNNERS)
         same(Tag.RUN_NEVER_STARTED in machine.PRESSING, False)
 
     def test_the_same_run_before_the_bound_waits(self) -> None:
@@ -115,7 +117,7 @@ class TestNeverStarted(unittest.TestCase):
         early = began + unstarted.NEVER_STARTED_AFTER - datetime.timedelta(seconds=1)
         got = read_at(answers.REAL_DEAD, early)
         same(got.never_started, ())
-        same(got.pressure.tag, Tag.PRESSURE_BACKLOG)
+        same(getattr(got.pressure, "tag", None), Tag.PRESSURE_BACKLOG)
 
     def test_a_run_that_waits_for_a_runner_stays_a_backlog_item(self) -> None:
         """Queued jobs, or no completed run of its head: a Backlog as before."""
@@ -128,7 +130,7 @@ class TestNeverStarted(unittest.TestCase):
     ) -> None:
         """Past the bound, no job, a completed run of its head: never started."""
         got = read_at(ONE_OLD, answers.NOW)
-        same(got.pressure, ps.Clear())
+        same(got.pressure, None)
         same(got.never_started[0].run, 5)
 
     def test_the_jobs_are_read_only_for_a_run_whose_head_completed_one(self) -> None:

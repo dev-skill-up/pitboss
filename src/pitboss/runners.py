@@ -71,7 +71,7 @@ class Reading:
         never_started: the runs, each its own state.
     """
 
-    pressure: ps.Pressure
+    pressure: ps.Pressure | None
     never_started: Sequence[unstarted.NeverStarted] = ()
 
 
@@ -160,19 +160,19 @@ def as_backlog(c: Counts) -> ps.Pressure:
     return ps.Backlog(runs=c.runs, running=c.running, oldest_age=c.oldest_age)
 
 
-def as_clear(c: Counts) -> ps.Pressure:
+def as_clear(c: Counts) -> None:
     """Name the state of runners nothing waits for.
 
     Args:
         c: the counts.
 
     Returns:
-        ``Clear``.
+        None: nothing waits.
     """
-    return ps.Clear()
+    return None
 
 
-NAMED: Mapping[tuple[bool, bool], Callable[[Counts], ps.Pressure]] = {
+NAMED: Mapping[tuple[bool, bool], Callable[[Counts], ps.Pressure | None]] = {
     (True, True): as_queue,
     (True, False): as_queue,
     (False, True): as_backlog,
@@ -185,7 +185,7 @@ def named(texts: Texts, now: datetime.datetime) -> Reading:
 
     A merge queue with a queued job is ``Queue`` whatever else waits; queued runs of
     other events that wait for a runner, with none in progress, are ``Backlog``;
-    anything else is ``Clear``. A run GitHub never started is none of them.
+    anything else is none. A run GitHub never started is none of them.
 
     Args:
         texts: what was read.

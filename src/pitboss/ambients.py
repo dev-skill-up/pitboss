@@ -4,7 +4,7 @@ import dataclasses
 import datetime
 from collections.abc import Callable
 
-from . import expansion
+from . import expansion, hub
 
 
 def clock() -> datetime.datetime:
@@ -22,8 +22,10 @@ class Ambient:
 
     Attributes:
         shell: runs a command line for ``expand``.
+        bats: runs ``bats``, for a relock's pins-check.
         now: reads the time, for the age of what waits for a runner.
     """
 
     shell: expansion.Shell
+    bats: hub.Runner = hub.call_bats
     now: Callable[[], datetime.datetime] = clock

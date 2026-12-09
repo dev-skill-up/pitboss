@@ -30,6 +30,7 @@ from . import (
     learn,
     machine,
     outcomes,
+    pending,
     pulls,
     rechecks,
     vouching,
@@ -37,14 +38,14 @@ from . import (
 from . import writes
 from . import facet_types as fc
 from . import recheck_states as rs
-from .kinds import Action as Verb
+from .kinds import Action as Verb, Do
 from .runner import Command
 from .kinds import Unparseable, described
 from .seen import Gates, Texts
 
 Read = Callable[[Texts, str, int, Gates], any_state.State]
 Asked = Callable[[argparse.Namespace], asks.Ask]
-Run = Callable[[Verb, any_state.State, asks.Ask, writes.Hub], outcomes.Outcome]
+Run = Callable[[Do, any_state.State, asks.Ask, writes.Hub], outcomes.Outcome]
 END = "---- end of comment ----"
 
 
@@ -116,21 +117,7 @@ def rerun(state: rs.Recheck, number: int, hub: writes.Hub) -> outcomes.Outcome:
     return writes.written(hub, rerun_of)
 
 
-def report(state: rs.Recheck, number: int, hub: writes.Hub) -> outcomes.Outcome:
-    """Say why the job is not run again.
-
-    Args:
-        state: the job.
-        number: unused.
-        hub: unused.
-
-    Returns:
-        The report.
-    """
-    return outcomes.Reported(brief=f"{state.tag.name}: {state.job}")
-
-
-DO: Mapping[Verb, Act] = {Verb.RERUN_JOB: rerun, Verb.REPORT: report}
+ACTIONS: Mapping[Verb, Act] = {Verb.RERUN_JOB: rerun}
 
 
 def recheck_ready_command(
@@ -155,7 +142,11 @@ def recheck_ready_command(
         return 1
     rule = machine.next_rule(state)
     edge = hub.Github(_run=call, _repo=repo)
-    outcome = outcomes.settled(rule.do, lambda: DO[rule.do](state, number, edge))
+    outcome = pending.run(
+        rule.do,
+        lambda v: outcomes.settled(v, lambda: ACTIONS[v](state, number, edge)),
+        lambda: f"{state.tag.name}: {state.job}",
+    )
     print(f"{repo}#{number}: {state.tag.name} -> {rule.do.name}: {outcome}")
     return int(isinstance(outcome, outcomes.Failed))
 
@@ -191,7 +182,7 @@ class Reviewing:
 
 
 def not_due(
-    do: Verb, state: any_state.State, ask: asks.Ask, edge: writes.Hub
+    do: Do, state: any_state.State, ask: asks.Ask, edge: writes.Hub
 ) -> outcomes.Outcome:
     """Say that the machine names no review for the state.
 
@@ -226,7 +217,8 @@ def review_form_command(
     """
     state = without_ci(by.read, options, call, options.number)
     step = machine.next_rule(state).do
-    act = {Verb.REVIEW: by.run, Verb.REVIEW_PLAN: by.run}.get(step, not_due)
+    reviews: dict[Do, Run] = {Verb.REVIEW: by.run, Verb.REVIEW_PLAN: by.run}
+    act = reviews.get(step, not_due)
     outcome = act(step, state, by.asked(options), Printing(_out=sys.stdout))
     print(f"{census.line(options.repo, state)}: {outcome}", file=sys.stderr)
     return int(isinstance(outcome, outcomes.Refused | outcomes.Failed))

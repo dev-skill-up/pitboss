@@ -40,13 +40,12 @@ PLAN = digests.plan_digests(str(pull_field(PITBOSS_PULL, "body")))[0]
 PLAN_OK = plan_check("ok", PLAN)
 APPROVED = world.review(head=HEAD, digest=PLAN)
 # The states of what is not a PR: tickets, branches, runners and reruns.
-NOT_PULLS = {
-    Tag[name] for name in """TICKET_CLOSED UNPRIORITIZED TICKET_NEEDS_PR TICKET_HAS_PR
-    TICKET_BLOCKED TICKET_CONDITIONAL TICKET_SPLIT TICKET_PRESSED BRANCH_STALE
-    BRANCH_KEPT PRESSURE_CLEAR PRESSURE_QUEUE PRESSURE_BACKLOG RECHECK_FINISHED
+NOT_PULLS = {Tag[name] for name in """UNPRIORITIZED TICKET_NEEDS_PR TICKET_HAS_PR
+    TICKET_BLOCKED TICKET_CONDITIONAL TICKET_SPLIT TICKET_PIECE TICKET_PRESSED OVERDUE
+    BRANCH_STALE
+    PRESSURE_QUEUE PRESSURE_BACKLOG RECHECK_FINISHED
     RECHECK_RUNNING RECHECK_MISSING RECHECK_SKIPPED RUN_WAITING
-    RUN_NEVER_STARTED""".split()
-}
+    RUN_NEVER_STARTED""".split()}
 QUEUE_BRANCH = "gh-readonly-queue/main/pr-{}-" + "c" * 40
 
 
@@ -218,8 +217,11 @@ class TestCheckReadyStates(unittest.TestCase):
         assert_that(ready(rejected(2)), equal_to((1, "REJECTED_AGAIN")))
 
     def test_relock(self) -> None:
-        """xml-tree#77, the daily relock's PR, has no Plan to check: ready."""
-        assert_that(ready(Case(pr=RELOCK_PULL)), equal_to((0, "RELOCK")))
+        """xml-tree#77, the daily relock's PR, has no Plan to check: ready.
+
+        Its CI is not looked at, so it reads as waiting for its checks.
+        """
+        assert_that(ready(Case(pr=RELOCK_PULL)), equal_to((0, "CHECKS_PENDING")))
 
     def test_out_of_draft_unchecked(self) -> None:
         """quire#1157 out of draft with no plan check is not ready, as the draft."""

@@ -1,10 +1,10 @@
 """The edge as a test double that records what is written."""
 
 import dataclasses
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping, MutableSequence, Sequence
 from typing import NoReturn, Protocol
 
-from pitboss import actions, outcomes
+from pitboss import asks, outcomes, writes
 from pitboss import states as s
 import pitboss.any_state as any_state
 from pitboss import handles
@@ -28,7 +28,7 @@ def fail(status: int, message: str) -> NoReturn:
     raise outcomes.Failure.of(status=status, message=message)
 
 
-Result = tuple[actions.Outcome, Sequence[actions.Write]]
+Result = tuple[outcomes.Outcome, Sequence[writes.Write]]
 
 
 def mergeable(pr: handles.Handle) -> any_state.State:
@@ -47,10 +47,10 @@ def mergeable(pr: handles.Handle) -> any_state.State:
 class Spy:
     """The edge that records each write it is given."""
 
-    _log: list[actions.Write] = dataclasses.field(default_factory=list)
+    _log: list[writes.Write] = dataclasses.field(default_factory=list)
 
     @property
-    def recorded(self) -> Sequence[actions.Write]:
+    def recorded(self) -> Sequence[writes.Write]:
         """The writes, in order.
 
         Returns:
@@ -58,7 +58,7 @@ class Spy:
         """
         return self._log
 
-    def write(self, w: actions.Write) -> None:
+    def write(self, w: writes.Write) -> None:
         """Record a write.
 
         Args:
@@ -207,11 +207,11 @@ DRAFT_UNREVIEWED = s.DraftUnreviewed(pr=PR, subject=SUBJECT)
 
 
 def checked(
-    ask: actions.Ask,
+    ask: asks.Ask,
     overlap: str = "no signature changes",
     quarantine: str = "no failing test",
     race: str = "no race",
-) -> actions.Ask:
+) -> asks.Ask:
     """Add what the lint asks of a review to an ask.
 
     Args:
@@ -271,3 +271,35 @@ class Answering:
         if "-X" not in args:
             return asked
         return fail(1, "HTTP 504") if self.raises else asked
+
+
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
+class Program:
+    """A program that exits as it is told, and remembers what it was asked.
+
+    Attributes:
+        status: its exit status.
+        message: what it says on standard error when it fails.
+        ran: the arguments of each call, in order.
+    """
+
+    status: int = 0
+    message: str = ""
+    ran: MutableSequence[Sequence[str]] = dataclasses.field(default_factory=list)
+
+    def __call__(self, args: Sequence[str]) -> str:
+        """Run it once.
+
+        Args:
+            args: the arguments after the program.
+
+        Returns:
+            Nothing it printed.
+
+        Raises:
+            outcomes.Failure: its status is not zero.
+        """
+        self.ran.append(args)
+        if self.status:
+            raise outcomes.Failure.of(status=self.status, message=self.message)
+        return ""

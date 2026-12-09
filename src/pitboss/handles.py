@@ -2,7 +2,8 @@
 
 import dataclasses
 
-from collections.abc import Sequence, Set
+import types
+from collections.abc import Mapping, Sequence, Set
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
@@ -27,12 +28,14 @@ class Handle:
         head: its head sha.
         branch: its branch.
         fixes: the tickets its body fixes.
+        base: its base branch, empty when it does not say.
     """
 
     number: int
     head: str
     branch: str
     fixes: Sequence[Ref]
+    base: str = ""
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
@@ -151,3 +154,37 @@ def explained(reds: Reds) -> Set[str]:
         | {c.check for c in reds.causes}
         | {u.check for u in reds.secrets}
     )
+
+
+def unread() -> Mapping[Ref, str]:
+    """Say what was read of no item.
+
+    Returns:
+        Nothing.
+    """
+    return types.MappingProxyType({})
+
+
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
+class Known:
+    """What was read of the items a ticket names.
+
+    Attributes:
+        answers: the issue answer of each item it says it waits for or is a piece of.
+        plans: the comments of each item it says it is a numbered step of.
+    """
+
+    answers: Mapping[Ref, str] = dataclasses.field(default_factory=unread)
+    plans: Mapping[Ref, str] = dataclasses.field(default_factory=unread)
+
+
+def waits_of(on: Sequence[Ref]) -> str:
+    """Name the items a PR cannot be worked on until.
+
+    Args:
+        on: the items.
+
+    Returns:
+        Each as ``owner/name#n``, separated by commas.
+    """
+    return ", ".join(f"{r.repo}#{r.number}" for r in on)

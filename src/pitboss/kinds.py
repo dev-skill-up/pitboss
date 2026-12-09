@@ -1,8 +1,12 @@
 """The enumerations the states and the actions name, and the unread input."""
 
 import dataclasses
+import datetime
 import enum
-from typing import ClassVar
+from collections.abc import Sequence
+from typing import ClassVar, Protocol
+
+EPOCH = datetime.datetime.min.replace(tzinfo=datetime.UTC)
 
 
 class Source(enum.Enum):
@@ -69,7 +73,16 @@ class Action(enum.Enum):
         BLOCK: state what a PR cannot be worked on until.
         BLOCK_TICKET: state what a ticket cannot be worked on until, in its body.
         DELETE_BRANCH: delete a remote branch.
-        REPORT: print the brief of the state.
+        MERGE_RELOCK: run ``bats pins-check`` on the daily relock's PR and merge it.
+        PINS_CHECK: run ``bats pins-check`` on a PR (the write of ``MERGE_RELOCK``).
+        GATE_RELOCK: run ``bats pins-check`` on the relock's PR and, when it exits zero,
+            post the gate's review of its head.
+        SPLIT: file each step a parent lists and close the parent, ``Broken into``.
+        NOTE: comment on a ticket.
+        CLOSE: close a ticket.
+        FILE_BUG: file a ticket in pitboss for an input the parser could not read.
+        IMPOSSIBLE: say that only the owner can act, with the owner's ruling.
+        STALLED: say that a wait outlived its bound.
     """
 
     MERGE = enum.auto()
@@ -90,7 +103,41 @@ class Action(enum.Enum):
     BLOCK = enum.auto()
     BLOCK_TICKET = enum.auto()
     DELETE_BRANCH = enum.auto()
-    REPORT = enum.auto()
+    MERGE_RELOCK = enum.auto()
+    PINS_CHECK = enum.auto()
+    GATE_RELOCK = enum.auto()
+    SPLIT = enum.auto()
+    NOTE = enum.auto()
+    CLOSE = enum.auto()
+    FILE_BUG = enum.auto()
+    IMPOSSIBLE = enum.auto()
+    STALLED = enum.auto()
+
+
+class Awaited(enum.Enum):
+    """The event a waiting state waits on: one pitboss can read.
+
+    Attributes:
+        CHECK_RUN: a check run of the head.
+        MERGE_QUEUE: the entry of the PR in the merge queue.
+        PULL: a PR.
+        ITEMS: the open items a text names.
+        RUNNERS: a runner for a queued run.
+        HOLD: the hold label, the caller's hold or runner pressure lifting.
+        WORKFLOW_RUN: the run of a job of the head.
+        NEW_HEAD: a push to the PR's branch.
+        OTHER_REPOSITORY: a change of a file of another repository.
+    """
+
+    CHECK_RUN = enum.auto()
+    MERGE_QUEUE = enum.auto()
+    PULL = enum.auto()
+    ITEMS = enum.auto()
+    RUNNERS = enum.auto()
+    HOLD = enum.auto()
+    WORKFLOW_RUN = enum.auto()
+    NEW_HEAD = enum.auto()
+    OTHER_REPOSITORY = enum.auto()
 
 
 class Grade(enum.IntEnum):
@@ -154,6 +201,7 @@ class Tag(enum.Enum):
         RULING_OWNER: a ruling that goes to the owner.
         NO_SECTIONS: the body lacks a section.
         RELOCK: the daily relock's PR, whose review is ``bats pins-check``.
+        RELOCK_UNGATED: a relock whose gate has not approved the head.
         CONFLICT: the PR conflicts with its base.
         BEHIND: the branch is behind its base.
         CROSS_REPO: a file of another repository fails a check.
@@ -176,17 +224,17 @@ class Tag(enum.Enum):
         QUEUEABLE: mergeable, and the base requires a queue.
         QUEUED: auto-merge is enabled.
         HELD: a hold withholds the write.
-        TICKET_CLOSED: the ticket is closed.
         UNPRIORITIZED: the ticket carries no priority label.
         TICKET_NEEDS_PR: the ticket is open and no PR fixes it.
         TICKET_HAS_PR: the ticket is open and a PR fixes it.
         TICKET_BLOCKED: the ticket states a dependency on items that are open.
         TICKET_CONDITIONAL: the ticket states a dependency that names no item.
-        TICKET_SPLIT: the ticket says it is a piece of an item that is open.
+        TICKET_SPLIT: the ticket says it is a step of an open item that lists its
+            steps.
+        TICKET_PIECE: the ticket says it is a piece of an open item that does not
+            list it.
         TICKET_PRESSED: a ticket to start now; its push and PR wait for the runners.
         BRANCH_STALE: a remote branch whose every PR is merged or closed.
-        BRANCH_KEPT: a remote branch that is not deleted.
-        PRESSURE_CLEAR: no run waits for a runner that matters.
         PRESSURE_QUEUE: jobs of merge queue runs wait for a runner.
         PRESSURE_BACKLOG: runs of other events wait and none is running.
         RUN_WAITING: a queued run that waits for a runner.
@@ -196,6 +244,7 @@ class Tag(enum.Enum):
         RECHECK_RUNNING: the newest run of a job of a head is in a run not done.
         RECHECK_MISSING: no run of a job of a head.
         RECHECK_SKIPPED: the newest run of a job of a head is skipped, its run done.
+        OVERDUE: a state that waits and has waited longer than its bound.
         UNPARSEABLE: an input the parser could not classify.
     """
 
@@ -208,6 +257,7 @@ class Tag(enum.Enum):
     RULING_OWNER = enum.auto()
     NO_SECTIONS = enum.auto()
     RELOCK = enum.auto()
+    RELOCK_UNGATED = enum.auto()
     CONFLICT = enum.auto()
     BEHIND = enum.auto()
     CROSS_REPO = enum.auto()
@@ -229,17 +279,15 @@ class Tag(enum.Enum):
     QUEUEABLE = enum.auto()
     QUEUED = enum.auto()
     HELD = enum.auto()
-    TICKET_CLOSED = enum.auto()
     UNPRIORITIZED = enum.auto()
     TICKET_NEEDS_PR = enum.auto()
     TICKET_HAS_PR = enum.auto()
     TICKET_BLOCKED = enum.auto()
     TICKET_CONDITIONAL = enum.auto()
     TICKET_SPLIT = enum.auto()
+    TICKET_PIECE = enum.auto()
     TICKET_PRESSED = enum.auto()
     BRANCH_STALE = enum.auto()
-    BRANCH_KEPT = enum.auto()
-    PRESSURE_CLEAR = enum.auto()
     PRESSURE_QUEUE = enum.auto()
     PRESSURE_BACKLOG = enum.auto()
     RUN_WAITING = enum.auto()
@@ -248,7 +296,42 @@ class Tag(enum.Enum):
     RECHECK_RUNNING = enum.auto()
     RECHECK_MISSING = enum.auto()
     RECHECK_SKIPPED = enum.auto()
+    OVERDUE = enum.auto()
     UNPARSEABLE = enum.auto()
+
+
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
+class Wait:
+    """A state that waits for an event pitboss can read, and for no longer than a bound.
+
+    A wait that outlives ``until`` is read again as ``Tag.OVERDUE``, a state with an
+    action (``overdue.py``), so no item sits.
+
+    Attributes:
+        on: the event.
+        until: how long it may wait.
+        name: what the rule is called in a line.
+    """
+
+    on: Awaited
+    until: datetime.timedelta
+    name: ClassVar[str] = "WAIT"
+
+
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
+class Owner:
+    """A state only the owner can act on, with the owner's ruling that says so.
+
+    Attributes:
+        ruling: the link to the ruling.
+        name: what the rule is called in a line.
+    """
+
+    ruling: str
+    name: ClassVar[str] = "OWNER"
+
+
+Do = Action | Wait | Owner
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
@@ -270,6 +353,9 @@ class Unparseable:
     tag: ClassVar[Tag] = Tag.UNPARSEABLE
 
 
+Names = Sequence[str] | Unparseable
+
+
 def described(state: Unparseable) -> str:
     """Say an input the parser could not classify, with where it failed.
 
@@ -283,3 +369,15 @@ def described(state: Unparseable) -> str:
         f"Unparseable(source={state.source.name}, field={state.field}, "
         f"value={state.value})"
     )
+
+
+class Tagged(Protocol):
+    """What the machine reads of a state: its tag."""
+
+    @property
+    def tag(self) -> Tag:
+        """Say which state it is.
+
+        Returns:
+            Its tag.
+        """

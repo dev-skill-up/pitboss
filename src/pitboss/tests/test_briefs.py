@@ -36,7 +36,6 @@ CASES: Sequence[tuple[any_state.State, str]] = [
     (s.ChecksPending(pr=PR, pending=["ci"]), "ci"),
     (mergeable(PR), "merge"),
     (s.Held(pr=PR, waiting="merge", why="hold label"), "hold label"),
-    (ticket_states.TicketClosed(number=7), "closed"),
     (ticket_states.Unprioritized(number=7), "skip"),
     (ticket_states.TicketNeedsPr(number=7, form=world.form()), "Do"),
     (ticket_states.TicketHasPr(number=7, pull=3), "#3"),

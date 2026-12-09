@@ -8,11 +8,12 @@ from collections.abc import Mapping
 from pitboss import briefs, learn
 from pitboss import states as s
 from pitboss import kinds
-from pitboss.kinds import Action as Verb, Tag
+from pitboss.kinds import Tag
 
 from . import world
 from . import patterns as pat
-from .patterns import has, typed, next_is, same
+from .patterns import has, typed, same
+from .rulings import waits_on
 
 LIST_PATH = "tools/pin-audit/allowlist.txt"
 
@@ -115,7 +116,7 @@ class TestCrossRepo(unittest.TestCase):
             (cause.check, cause.repo, cause.path),
             ("canonical-files", world.PROTOTYPE, LIST_PATH),
         )
-        next_is(found, Verb.REPORT)
+        waits_on(found, kinds.Awaited.OTHER_REPOSITORY)
         has(briefs.brief(found), f"{LIST_PATH} of {world.PROTOTYPE}")
 
     def test_a_file_the_pr_has_is_the_prs(self) -> None:

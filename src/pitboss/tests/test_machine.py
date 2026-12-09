@@ -33,15 +33,15 @@ class TestMachine(unittest.TestCase):
         same(machine.next_rule(mergeable(pr)).do, Verb.MERGE)
         same(machine.next_rule(s.Conflict(pr=pr)).do, Verb.UPDATE_BRANCH)
 
-    def test_unparseable_is_reported(self) -> None:
-        """Unparseable is reported."""
+    def test_unparseable_is_filed_as_a_bug(self) -> None:
+        """Unparseable is a ticket for pitboss."""
         bad = kinds.Unparseable(
             number=0, source=kinds.Source.PULL, field="x", value="y"
         )
-        next_is(bad, Verb.REPORT)
+        next_is(bad, Verb.FILE_BUG)
 
     def test_rules_are_frozen(self) -> None:
         """Rules are frozen."""
-        rule = machine.then_do(Verb.REPORT)
+        rule = machine.then_do(Verb.ENQUEUE)
         with self.assertRaises(dataclasses.FrozenInstanceError):
             setattr(rule, "do", Verb.MERGE)
