@@ -20,7 +20,7 @@ from pitboss import cli, composed, digests, ready
 
 from .cliworld import run
 from .readyworld import Case, answers, plan_check, with_statuses
-from .real import pull_field, read_answers
+from .real import pull_field, read_answers, unmarked
 
 QUIRE_PULL = read_answers("bats-lang/quire", 1157)
 QUIRE_1157 = ("bats-lang/quire", "1157")
@@ -46,13 +46,7 @@ HEAD = str(json.loads(QUIRE_PULL.answers["pull"])[0]["head"]["sha"])
 # Its diff changed a line of SPEC.md, which an approval refuses (pitboss#635), so the
 # cases that approve it read its files without that one.
 REAL_644 = read_answers("dev-skill-up/pitboss", 644)
-FILES_644 = json.loads(REAL_644.answers["files"])[0]
-CODE_ONLY = [[f for f in FILES_644 if not f["filename"].endswith(".md")]]
-BODY_FIXED = Case(
-    pr=dataclasses.replace(
-        REAL_644, answers={**REAL_644.answers, "files": json.dumps(CODE_ONLY)}
-    )
-)
+BODY_FIXED = Case(pr=unmarked(REAL_644))
 PITBOSS_644 = ("dev-skill-up/pitboss", "644")
 
 
@@ -180,8 +174,11 @@ class TestBodyFixed(unittest.TestCase):
         )
 
     def test_an_approval_on_record_is_no_approval(self) -> None:
-        """pitboss#644's approval posted onto its real files (SPEC.md +1) does not
-        pass check-ready: the head is reviewed again (#635)."""
+        """pitboss#644's approval, posted on its real files, is no approval (#635).
+
+        Its files add a line to SPEC.md, so check-ready does not pass it and the
+        head is reviewed again.
+        """
         _, comments = printed(BODY_FIXED, *APPROVE, pr=PITBOSS_644)
         assert_that(
             ready_of(posted(Case(pr=REAL_644), comments), PITBOSS_644),

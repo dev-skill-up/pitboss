@@ -385,3 +385,15 @@ def thread(
     reviews = [read_review(b) for r, b in found if r is review_event]
     events = [r(b) for r, b in found]
     return events, [b for _, b in found], reviews
+
+
+def rejecting(note: ReviewNote) -> bool:
+    """Say whether a review asks for changes.
+
+    Args:
+        note: the review.
+
+    Returns:
+        Whether it grades the Plan or the Execution as changes needed.
+    """
+    return "changes needed" in (note.plan, note.execution)

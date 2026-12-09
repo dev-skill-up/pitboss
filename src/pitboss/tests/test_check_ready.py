@@ -29,10 +29,10 @@ from .readyworld import (
     answers,
     plan_check,
 )
-from .real import PullAnswers, pull_field, read_answers
+from .real import PullAnswers, pull_field, read_answers, unmarked
 
 UNCHECKED_PULL = read_answers("bats-lang/quire", 1157)
-REVIEWED_PULL = read_answers("bats-lang/quire", 1147)
+REVIEWED_PULL = unmarked(read_answers("bats-lang/quire", 1147))
 RELOCK_PULL = read_answers("bats-lang/xml-tree", 77)
 # pitboss#584 at its head, as pitboss's own check-ready job (pitboss#587) reads it.
 PITBOSS_PULL = read_answers("dev-skill-up/pitboss", 584)

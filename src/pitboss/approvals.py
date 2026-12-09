@@ -1,9 +1,11 @@
 """An approval of a PR that adds a .md or .rst line is refused (keyword: markup-lines).
 
 ``dispatch`` runs the actions that approve a PR (a plan check that passes the Plan,
-a review that approves) through ``unmarked``, the one place the rule is enforced
-(pitboss#343, #635): the action is refused, nothing written, while the diff adds a
-line to a ``.md`` or ``.rst`` file, and the refusal names each file and its count.
+a review that approves) through ``unmarked`` (pitboss#343, #635): the action is
+refused, nothing written, while the diff adds a line to a ``.md`` or ``.rst`` file,
+and the refusal names each file and its count. The rule is ``markup.held``, which
+``facets.review_of`` also asks of an approval already posted, so check-ready and
+the merge that follows never pass one.
 """
 
 from collections.abc import Callable, Mapping
@@ -87,7 +89,7 @@ def unmarked(do: Verb, act: Act[Kind]) -> Act[Kind]:
             What ``act`` did, or ``Refused``.
         """
         added = state.subject.markup
-        if added and APPROVES[do](ask):
+        if markup.held(added, APPROVES[do](ask)):
             return outcomes.Refused(do=do, why=markup.said(added))
         return act(state, ask, hub)
 
