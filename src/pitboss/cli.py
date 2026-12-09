@@ -1,6 +1,6 @@
 """The commands.
 
-``next``, ``rank``, ``pressure``, ``act`` (a PR), ``act-ticket`` and ``file-ticket``.
+``next``, ``pressure``, ``act`` (a PR), ``act-ticket`` and ``file-ticket``.
 """
 
 import argparse
@@ -33,7 +33,6 @@ from . import (
 )
 from . import states as s
 from . import any_state, kinds, outcomes, worktrees
-from .pressing import read as pressure_read
 
 
 def read_pull(
@@ -180,10 +179,35 @@ READS = {
 OWNERS = frozenset({"impossible", "impossible-ticket"})
 
 
-def next_command(options: argparse.Namespace, call: hub.Runner, git: hub.Runner) -> int:
-    """Print the next action and brief of each open PR and ticket.
+def holding(
+    options: argparse.Namespace, call: hub.Runner, repo: str
+) -> ranking.Holding:
+    """Read one repository for ``next``: its runners, then its PRs and tickets.
 
-    The state of the runners is the first line, when no one item is asked for.
+    The runners are said when they hold, and they make the gates the items are
+    read under.
+
+    Args:
+        options: the command line.
+        call: runs ``gh``.
+        repo: ``owner/name``.
+
+    Returns:
+        What the repository holds.
+    """
+    pressed = pressing.of_repo(call, repo, options.now(), options.hold)
+    if pressed.state is not None:
+        print(census.runners_line(repo, pressed.state))
+    print(census.never_started_lines(pressed.never_started), end="")
+    return ranking.read_repository(call, repo, listing, pressed.gates)
+
+
+def next_command(options: argparse.Namespace, call: hub.Runner, git: hub.Runner) -> int:
+    """Print the next action and brief of each open PR and ticket, as one list.
+
+    The items of every repository named by ``--repo`` are in the one order of work,
+    ``ranking.ordered`` (pitboss#654); the state of the runners of each repository
+    comes first, when it holds.
 
     Args:
         options: the command line.
@@ -193,14 +217,8 @@ def next_command(options: argparse.Namespace, call: hub.Runner, git: hub.Runner)
     Returns:
         The exit status.
     """
-    pressed = pressure_read(options, call)
-    if not options.number:
-        if pressed.state is not None:
-            print(census.pressure_line(pressed.state))
-        print(census.never_started_lines(pressed.never_started), end="")
-    text = ranking.open_issues(call, options.repo)
-    found = listing(call, options.repo, pressed.gates, text)
-    print(ranking.listed(options.repo, found, text, options.number))
+    found = [holding(options, call, repo) for repo in options.repo]
+    print("\n".join(map(ranking.line, ranking.ordered(found))))
     return 0
 
 
@@ -303,7 +321,6 @@ def asked(options: argparse.Namespace) -> actions.Ask:
 
 REPO_COMMANDS = {
     **blocks.commands(asked),
-    "next": next_command,
     "file-ticket": filing.file_command,
     "act": act_command,
     "act-ticket": act_command,
@@ -317,7 +334,7 @@ COMMANDS = {
     "stale-branches": branch_command.stale_branches_command,
     "clean-worktrees": worktrees.clean_worktrees_command,
     **ready.commands(parse.pull, asked, dispatch.run),
-    **ranking.commands(listing),
+    "next": next_command,
     **inspecting.commands(
         inspecting.Reading(
             listing=listing, live=repos.live_names, issues=ranking.open_issues

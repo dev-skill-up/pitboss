@@ -12,7 +12,7 @@ from pitboss.bad import Bad
 from pitboss.kinds import Tag
 
 from . import shapes, world
-from .cliworld import fake, one_issue, run
+from .cliworld import fake, one_issue, run_next
 from .patterns import same
 
 # A ruling that gives steps, as the old tooling wrote it: the state they leave.
@@ -90,9 +90,9 @@ class TestFixesElsewhere(unittest.TestCase):
                 "tickets/issues/5": one_issue(5, "T", "x"),
             }
         )
-        _, out = run(cli.main, "next", "o/r", "3", call=call)
+        _, out = run_next(cli.main, call)
         asked = [c[-1] for c in call.calls]
-        same(out.strip(), "MERGE: PR #3: merge it")
+        same(out.splitlines()[0], "none o/r MERGE: PR #3: merge it")
         same("repos/o/tickets/issues/5" in asked, True)
         same([a for a in asked if a.startswith("repos/o/r/issues/5")], [])
 

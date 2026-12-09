@@ -162,9 +162,10 @@ class TestStaleCheckReady(unittest.TestCase):
 
     def test_next_every_check_done(self) -> None:
         """quire#1243: next prints the recheck of the job, not ENQUEUE."""
-        out, _ = command("next", DONE)
+        out = run(cli.main, "next", "--repo", REVIEWED.pr.repo, call=runner(DONE))[1]
         expected = (
-            f"RERUN_JOB: PR #1147: recheck check-ready: run its job {JOB} again\n"
+            f"none bats-lang/quire RERUN_JOB: PR #1147: recheck check-ready: run its "
+            f"job {JOB} again\n"
         )
         assert_that(out, equal_to(expected))
 
@@ -198,8 +199,12 @@ class TestStaleCheckReady(unittest.TestCase):
 
     def test_another_run_going(self) -> None:
         """A check of another workflow run still going does not make it a wait."""
-        out, _ = command("next", ELSEWHERE)
-        assert_that(out, starts_with("RERUN_JOB: PR #1147: recheck check-ready"))
+        out = run(cli.main, "next", "--repo", REVIEWED.pr.repo, call=runner(ELSEWHERE))[
+            1
+        ]
+        assert_that(
+            out, starts_with("none bats-lang/quire RERUN_JOB: PR #1147: recheck")
+        )
 
     def test_act_runs_the_job_again(self) -> None:
         """act runs the failed job again, and writes nothing else."""

@@ -19,7 +19,7 @@ from pitboss import cli, hub, kinds, outcomes, parse, runner
 from pitboss.handles import Note
 
 from . import world
-from .cliworld import fake, run
+from .cliworld import fake, run, run_next
 from .doubles import Answering, Table
 from .patterns import has, same
 from .real import DATA
@@ -169,7 +169,7 @@ def next_line(job: int, notes: int, attempt: int, log: str = "") -> str:
     Returns:
         What ``next`` printed.
     """
-    return on_pr_3("next", own_of(job, notes, saved(str(attempt)), log))[1]
+    return run_next(cli.main, own_of(job, notes, saved(str(attempt)), log))[1]
 
 
 def unread(note: Note, job: int) -> tuple[kinds.Source, str]:
@@ -284,7 +284,7 @@ def asked_logs(job: int, answer: str) -> tuple[str, Sequence[str]]:
         What ``next`` printed, and the paths of the logs it asked for.
     """
     own = own_of(job, job, answer, GONE)
-    out = on_pr_3("next", own)[1]
+    out = run_next(cli.main, own)[1]
     return out, [p for p in own.paths if p.endswith("/logs")]
 
 
@@ -321,7 +321,10 @@ class TestLogWithheld(unittest.TestCase):
     def test_a_refused_job_is_a_failure(self) -> None:
         """The token may not read the job (403): its attempt is unknown, PUSH."""
         own = own_of(CANCELLED, CANCELLED, REFUSED, GONE)
-        has(on_pr_3("next", own)[1], "PUSH: PR #3: fix the failed checks")
+        has(
+            run_next(cli.main, own)[1],
+            "PUSH: PR #3: fix the failed checks",
+        )
 
     def test_check_ready_reads_past_a_refused_job(self) -> None:
         """check-ready's token has no ``actions: read``: it drops the failure."""

@@ -226,7 +226,9 @@ class TestCommands(unittest.TestCase):
 
     def test_next_says_what_a_blocked_ticket_waits_for(self) -> None:
         """The brief of the ticket is in the listing."""
-        _, out = run_with(cli.main, "next", REPO, call=issues_table(answer("open")))
+        _, out = run_with(
+            cli.main, "next", "--repo", REPO, call=issues_table(answer("open"))
+        )
         has(out, "WAIT: ticket #9: cannot be worked on until o/r#10")
         has(out, "PR_CREATE: ticket #12: open a PR for W")
 

@@ -1,17 +1,15 @@
 """The order of work across the repositories of a project (keyword: rank).
 
-Each repository is read by the same parse as ``next``; the open issues answer it
+Each repository is read by the parse of ``next``; the open issues answer it
 was read from also says each item's priority label and when it was opened. The
-items of every repository are then ranked as one list: an action before what waits,
+items of every repository are then ordered as one list: an action before what waits,
 rests or is the owner's, then
 p0, p1, p2 and no priority (p3 never), then a PR's step before a ticket's new PR,
 then the oldest first.
 """
 
-import argparse
 import dataclasses
 import datetime
-import functools
 from collections.abc import Mapping, Sequence
 
 from . import briefs, census, hub, kinds, machine, numbered, tickets
@@ -22,7 +20,6 @@ from .fields import moment, whole
 from .handles import Ref
 from .any_state import Overdue
 from .reading import joined
-from .runner import Command
 from .seen import Gates
 from .ticketed import LABELS, Priority
 
@@ -184,8 +181,11 @@ def key(item: Ranked) -> tuple[bool, int, bool, datetime.datetime]:
     )
 
 
-def rank(found: Sequence[Holding]) -> Sequence[Ranked]:
-    """Rank the items of every repository as one list, leaving p3 out.
+def ordered(found: Sequence[Holding]) -> Sequence[Ranked]:
+    """Order the items of every repository as one list by ``key``, leaving p3 out.
+
+    It is the one order of work: ``next`` prints this list and nothing else orders
+    one (pitboss#654).
 
     Args:
         found: what each repository holds.
@@ -238,64 +238,6 @@ def line(item: Ranked) -> str:
     return f"{word(item.order.priority)} {item.repo} {said(item.state)}"
 
 
-def ticket_of(state: State) -> bool:
-    """Say whether a state is a ticket's.
-
-    Args:
-        state: the state.
-
-    Returns:
-        Whether it is; an input that could not be read is a ticket's, whose row
-        then ranks as unread.
-    """
-    if isinstance(state, Overdue):
-        return ticket_of(state.was)
-    return isinstance(state, numbered.NUMBERED)
-
-
-def ticket_key(item: Ranked) -> tuple[int, datetime.datetime]:
-    """Say where a ticket goes among the tickets ``next`` prints (pitboss#616).
-
-    Args:
-        item: the ticket.
-
-    Returns:
-        Its priority, p0 first and p3 last, then its age, oldest first.
-    """
-    return PLACES[item.order.priority], item.order.created
-
-
-def ticket_line(item: Ranked) -> str:
-    """Say one ticket as ``next`` does: its action, its brief and its priority label.
-
-    Args:
-        item: the ticket.
-
-    Returns:
-        The line.
-    """
-    return f"{said(item.state)}; priority {word(item.order.priority)}"
-
-
-def listed(repo: str, found: Sequence[State], issues: str, number: int) -> str:
-    """Say the items of one repository as ``next`` does, or the one of a number.
-
-    Args:
-        repo: ``owner/name``.
-        found: the state of each open PR and ticket, PRs first.
-        issues: the open issues answer, which says each ticket's label and age.
-        number: the item, 0 for all.
-
-    Returns:
-        A line for each: the PRs as read, then the tickets by ``ticket_key``.
-    """
-    chosen = [x for x in found if not number or numbered.number_of(x) == number]
-    known = orders(issues, repo)
-    placed = [position(repo, x, known) for x in chosen if ticket_of(x)]
-    pulls = [said(x) for x in chosen if not ticket_of(x)]
-    return "\n".join([*pulls, *map(ticket_line, sorted(placed, key=ticket_key))])
-
-
 def open_issues(run: hub.Runner, repo: str) -> str:
     """Ask for the open issues of a repository, its PRs among them.
 
@@ -310,60 +252,18 @@ def open_issues(run: hub.Runner, repo: str) -> str:
 
 
 def read_repository(
-    run: hub.Runner, repo: str, listing: StatesReader, now: datetime.datetime
+    run: hub.Runner, repo: str, listing: StatesReader, gates: Gates
 ) -> Holding:
     """Read every open PR and ticket of a repository by the parse of ``next``.
-
-    Runner pressure is not read: it holds only a write, and is read before one.
 
     Args:
         run: runs ``gh``.
         repo: ``owner/name``.
         listing: reads the states, given the open issues answer.
-        now: the time, which what waits is measured against.
+        gates: holds, the runner pressure of the repository and the time.
 
     Returns:
         The states and the answer, read once.
     """
     text = open_issues(run, repo)
-    gates = Gates(hold=False, pressure=False, now=now)
     return Holding(repo=repo, states=listing(run, repo, gates, text), issues=text)
-
-
-def rank_command(
-    listing: StatesReader,
-    options: argparse.Namespace,
-    call: hub.Runner,
-    git: hub.Runner,
-) -> int:
-    """Print the work of every repository of a project as one list, the next first.
-
-    Args:
-        listing: reads one repository's states.
-        options: the command line; ``repo`` names the project's repositories,
-            ``owner/name`` each, as ``census --repo`` does.
-        call: runs ``gh``.
-        git: unused.
-
-    Returns:
-        The exit status.
-    """
-    found = rank(
-        [read_repository(call, n, listing, options.now()) for n in options.repo]
-    )
-    print("\n".join(map(line, found)))
-    return 0
-
-
-def commands(
-    listing: StatesReader,
-) -> Mapping[str, Command]:
-    """Name the command of this module, with what it reads a repository by.
-
-    Args:
-        listing: reads one repository's states, given its open issues answer.
-
-    Returns:
-        The command by its word.
-    """
-    return {"rank": functools.partial(rank_command, listing)}

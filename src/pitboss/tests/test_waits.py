@@ -175,7 +175,7 @@ class TestRelock(unittest.TestCase):
 
     def test_a_pending_gate_names_the_action_that_sets_it(self) -> None:
         """A relock whose ``adversarial-review`` is pending is not merged (#612)."""
-        _, out, _ = command(["next", "o/r", "3"], gated())
+        _, out, _ = command(["next", "--repo", "o/r"], gated())
         has(out, "GATE_RELOCK: PR #3: a relock PR whose gate is pending")
 
     def test_the_action_posts_the_gate_review_of_the_head_after_the_check(
@@ -204,7 +204,7 @@ class TestRelock(unittest.TestCase):
         _, _, gh = relocked(dbl.Program(), dbl.Program(), gated())
         review = gh.written[0][-1].removeprefix("body=")
         table = {**gated(), "issues/3/comments": world.comments(review)}
-        _, out, _ = command(["next", "o/r", "3"], table)
+        _, out, _ = command(["next", "--repo", "o/r"], table)
         has(out, "WAIT: PR #3: wait for the checks adversarial-review")
 
     def test_the_merge_names_the_head_the_check_read(self) -> None:
@@ -219,13 +219,16 @@ class TestRelock(unittest.TestCase):
         table = cliworld.answers(relock_pull(), checks=cliworld.PENDING)
         nothing_written(["act", "o/r", "3"], table, 0, "Waiting(on=<Awaited.CHECK_RUN")
 
-    def test_next_names_the_action_and_rank_puts_it_with_the_work(self) -> None:
-        """The relock is an action, so a wait ranks after it."""
+    def test_next_names_the_action_and_orders_it_with_the_work(self) -> None:
+        """The relock is an action, so a wait comes after it."""
         table = cliworld.queued(relock_pull(), 1)
-        _, out, _ = command(["next", "o/r", "3"], table)
-        has(out, "MERGE_RELOCK: PR #3: a relock PR: run `bats pins-check`")
-        _, ranked, _ = command(["rank", "--repo", "o/r"], table)
-        assert_that(ranked, starts_with("none o/r MERGE_RELOCK: PR #3"))
+        _, out, _ = command(["next", "--repo", "o/r"], table)
+        assert_that(
+            out,
+            starts_with(
+                "none o/r MERGE_RELOCK: PR #3: a relock PR: run `bats pins-check`"
+            ),
+        )
 
     def test_a_relock_holds_under_a_hold(self) -> None:
         """The merge of a relock is held like any merge."""
@@ -241,18 +244,18 @@ class TestOverdue(unittest.TestCase):
     def test_a_wait_inside_its_bound_waits(self) -> None:
         """A PR whose check began an hour ago waits."""
         table = cliworld.queued(world.pull(), 1, checks=cliworld.PENDING)
-        _, out, _ = command(["next", "o/r", "3"], table)
+        _, out, _ = command(["next", "--repo", "o/r"], table)
         has(out, "WAIT: PR #3: wait for the checks ci")
 
     def test_a_wait_past_its_bound_is_stalled(self) -> None:
         """A PR that has not changed for four hours, waiting on a check run."""
         table = cliworld.queued(world.pull(), 4, checks=cliworld.PENDING)
-        _, out, _ = command(["next", "o/r", "3"], table)
+        _, out, _ = command(["next", "--repo", "o/r"], table)
         has(out, "STALLED: PR #3: wait for the checks ci; it waited on CHECK_RUN")
         has(out, "for 4h00m, more than the 3h00m it may")
 
-    def test_rank_takes_the_priority_of_what_the_overdue_item_fixes(self) -> None:
-        """A stalled PR that fixes a p1 ticket ranks as p1, as a waiting one does."""
+    def test_next_takes_the_priority_of_what_the_overdue_item_fixes(self) -> None:
+        """A stalled PR that fixes a p1 ticket is placed as p1, as a waiting one is."""
         row = {
             "number": 7,
             "state": "open",
@@ -261,7 +264,7 @@ class TestOverdue(unittest.TestCase):
             "created_at": cliworld.ago(100),
         }
         table = cliworld.queued(world.pull(), 4, row, checks=cliworld.PENDING)
-        _, out, _ = command(["rank", "--repo", "o/r"], table)
+        _, out, _ = command(["next", "--repo", "o/r"], table)
         assert_that(out, starts_with("p1 o/r STALLED: PR #3"))
 
     def test_the_action_says_so_on_the_item(self) -> None:
@@ -288,7 +291,7 @@ class TestOverdue(unittest.TestCase):
             **cliworld.queued(world.pull(), 1, row, checks=cliworld.PENDING),
             "issues/7": json.dumps([row]),
         }
-        _, out, _ = command(["next", "o/r", "7"], table)
+        _, out, _ = command(["next", "--repo", "o/r"], table)
         has(out, "STALLED: ticket #7: wait for PR #3; it waited on PULL for 192h00m")
 
     def test_a_closed_ticket_is_no_work_item(self) -> None:

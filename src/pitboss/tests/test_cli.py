@@ -69,24 +69,18 @@ class TestCli(unittest.TestCase):
 
     def test_next(self) -> None:
         """Next."""
-        code, out = run("next", "o/r")
+        code, out = run("next", "--repo", "o/r")
         same(code, 0)
         has(out, "MERGE: PR #3: merge it")
         has(out, "WAIT: ticket #7: wait for PR #3")
         has(out, "PR_CREATE: ticket #8: open a PR for U")
-
-    def test_next_of_one(self) -> None:
-        """Next of one."""
-        _, out = run("next", "o/r", "8")
-        same(out.strip().count("\n"), 0)
-        has(out, "ticket #8")
 
     def test_next_with_an_unparseable_list(self) -> None:
         """Next with an unparseable list."""
 
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
-            cli.main(["next", "o/r"], fake(broken=True), fake())
+            cli.main(["next", "--repo", "o/r"], fake(broken=True), fake())
         has(out.getvalue(), "fix the parsing issue")
         has(out.getvalue(), "#0")
 
