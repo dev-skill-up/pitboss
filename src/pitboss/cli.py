@@ -195,7 +195,7 @@ def holding(
     Returns:
         What the repository holds.
     """
-    pressed = pressing.of_repo(call, repo, options.now(), options.hold)
+    pressed = pressing.read(options, call, repo)
     if pressed.state is not None:
         print(census.runners_line(repo, pressed.state))
     print(census.never_started_lines(pressed.never_started), end="")
@@ -277,7 +277,7 @@ def act_command(options: argparse.Namespace, call: hub.Runner, git: hub.Runner) 
     Returns:
         1 when the action was refused or failed, else 0.
     """
-    pressed = pressing.read(options, call)
+    pressed = pressing.read(options, call, options.repo)
     gates = pressed.gates
     state = READS[options.command](call, options.repo, options.number, gates)
     if state is None:

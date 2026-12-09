@@ -75,6 +75,12 @@ class TestCli(unittest.TestCase):
         has(out, "WAIT: ticket #7: wait for PR #3")
         has(out, "PR_CREATE: ticket #8: open a PR for U")
 
+    def test_next_holds_the_merge_under_a_hold(self) -> None:
+        """``next --hold`` says the merge is held, read as ``act`` reads its hold."""
+        _, out = run("next", "--repo", "o/r", "--hold")
+        has(out, "none o/r WAIT: PR #3: merge is held by hold")
+        same("MERGE: PR #3" in out, False)
+
     def test_next_with_an_unparseable_list(self) -> None:
         """Next with an unparseable list."""
 
