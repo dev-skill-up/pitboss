@@ -9,7 +9,6 @@ from .ticket_states import (
     TicketBlocked,
     LowPriority,
     TicketHasPr,
-    TicketNeedsPr,
     TicketState,
     Unprioritized,
 )
@@ -17,7 +16,7 @@ from . import handles
 from . import kinds
 from . import blocking
 from . import splitting
-from . import priorities, ticketed
+from . import priorities, reopening, ticketed
 from .refusal import unparseable
 from .bad import Bad, Fields
 from .fields import one_of, text_of, text_or_empty, whole
@@ -134,7 +133,7 @@ def worked(
 
     Returns:
         A step (``TicketSplit``), a piece (``TicketPiece``), waiting for open items
-        (``TicketBlocked``) or for words (``TicketConditional``), or ``TicketNeedsPr``.
+        (``TicketBlocked``) or for words (``TicketConditional``), else ``reopening``'s.
     """
     split = splitting.split_of(ref.number, form_of(data, priority), ref.repo, known)
     if split:
@@ -146,7 +145,7 @@ def worked(
     said = [] if named else blocking.conditions(issue_empty(data, "body"))
     if said:
         return TicketConditional(number=ref.number, conditions=said)
-    return TicketNeedsPr(number=ref.number, form=form_of(data, priority))
+    return reopening.state_of(data, ref, known, form_of(data, priority))
 
 
 def body_text(text: str) -> str:

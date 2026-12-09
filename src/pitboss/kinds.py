@@ -236,12 +236,11 @@ class Tag(enum.Enum):
         TICKET_LOW_PRIORITY: the ticket is labeled p3: filed, never worked.
         TICKET_NEEDS_PR: the ticket is open and no PR fixes it.
         TICKET_HAS_PR: the ticket is open and a PR fixes it.
+        TICKET_REOPENED: the ticket is open again after a merged PR that fixes it.
         TICKET_BLOCKED: the ticket states a dependency on items that are open.
         TICKET_CONDITIONAL: the ticket states a dependency that names no item.
-        TICKET_SPLIT: the ticket says it is a step of an open item that lists its
-            steps.
-        TICKET_PIECE: the ticket says it is a piece of an open item that does not
-            list it.
+        TICKET_SPLIT: the ticket is a step that an open item lists.
+        TICKET_PIECE: the ticket is a piece of an open item that does not list it.
         TICKET_PRESSED: a ticket to start now; its push and PR wait for the runners.
         BRANCH_STALE: a remote branch whose every PR is merged or closed.
         PRESSURE_QUEUE: jobs of merge queue runs wait for a runner.
@@ -296,6 +295,7 @@ class Tag(enum.Enum):
     TICKET_LOW_PRIORITY = enum.auto()
     TICKET_NEEDS_PR = enum.auto()
     TICKET_HAS_PR = enum.auto()
+    TICKET_REOPENED = enum.auto()
     TICKET_BLOCKED = enum.auto()
     TICKET_CONDITIONAL = enum.auto()
     TICKET_SPLIT = enum.auto()

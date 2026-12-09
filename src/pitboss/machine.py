@@ -179,6 +179,8 @@ RULES: Mapping[Tag, Rule] = {
     Tag.TICKET_LOW_PRIORITY: owned(NOT_WORKED, Tag.TICKET_LOW_PRIORITY, paused=False),
     Tag.TICKET_NEEDS_PR: then_do(Verb.PR_CREATE, Tag.TICKET_HAS_PR),
     Tag.TICKET_HAS_PR: waits(Awaited.PULL, PULL_HOURS, Tag.TICKET_HAS_PR),
+    # pitboss#634: a ticket is never reopened, so what is left of it is the owner's.
+    Tag.TICKET_REOPENED: owned(SPLIT_ONLY, Tag.TICKET_REOPENED),
     Tag.TICKET_CONDITIONAL: owned(BLOCKED_TICKET, Tag.TICKET_CONDITIONAL),
     Tag.TICKET_SPLIT: then_do(Verb.SPLIT),
     Tag.TICKET_PIECE: owned(SPLIT_ONLY, Tag.TICKET_PIECE),

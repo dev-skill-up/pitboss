@@ -58,6 +58,24 @@ class TicketHasPr:
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
+class TicketReopened:
+    """The ticket is open again after a merged PR that fixes it (pitboss#634).
+
+    A ticket is never reopened, so what is left of it is the owner's: closed, or
+    filed as a new ticket; no PR is opened for it.
+
+    Attributes:
+        number: the ticket.
+        pulls: the merged PRs whose bodies fix it.
+        tag: its tag.
+    """
+
+    number: int
+    pulls: Sequence[Ref]
+    tag: ClassVar[Tag] = Tag.TICKET_REOPENED
+
+
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
 class TicketBlocked:
     """The ticket states a dependency on items that are still open.
 
@@ -169,6 +187,7 @@ NUMBERED = (
     Numbered,
     TicketNeedsPr,
     TicketHasPr,
+    TicketReopened,
     TicketBlocked,
     TicketConditional,
     TicketSplit,
@@ -179,6 +198,7 @@ TicketState = (
     Numbered
     | TicketNeedsPr
     | TicketHasPr
+    | TicketReopened
     | TicketBlocked
     | TicketConditional
     | TicketSplit

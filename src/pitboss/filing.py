@@ -93,7 +93,9 @@ def read_plans(
     Returns:
         Each item's comments, as one text.
     """
-    return {r: splitting.comments_text(said) for r, said in hub.plans(run, refs)}
+    return {
+        r: splitting.comments_text(said) for r, said in hub.under(run, refs, "comments")
+    }
 
 
 def form_of(options: argparse.Namespace) -> ticketed.TicketForm:

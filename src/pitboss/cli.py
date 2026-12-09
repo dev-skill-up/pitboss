@@ -28,6 +28,7 @@ from . import (
     pull_numbers,
     ranking,
     ready,
+    reopening,
     repos,
     tickets,
 )
@@ -105,7 +106,7 @@ def answers_of(run: hub.Runner, text: str, repo: str) -> Mapping[handles.Ref, st
 
 
 def known_of(run: hub.Runner, text: str, repo: str) -> handles.Known:
-    """Read what the tickets of an answer name: the items they wait for or are steps of.
+    """Read what the tickets of an answer name, and the timelines of reopened ones.
 
     Args:
         run: runs ``gh``.
@@ -118,6 +119,7 @@ def known_of(run: hub.Runner, text: str, repo: str) -> handles.Known:
     return handles.Known(
         answers=answers_of(run, text, repo),
         plans=filing.read_plans(run, tickets.staged_by(text, repo)),
+        timelines=dict(hub.under(run, reopening.reopened_in(text, repo), "timeline")),
     )
 
 
