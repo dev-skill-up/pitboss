@@ -49,7 +49,11 @@ ASKING = (
     ("--plan", NEEDED, "--execution", "approved"),
     ("--execution", NEEDED, "--execution", "approved"),
     ("--execution", "approved", "--execution", NEEDED),
+    ("--execution", "approved", "--execution", "approved", "--execution", NEEDED),
 )
+# A diff that adds lines to files whose names end in "md" or "rst" but are not
+# .md or .rst files.
+LOOKALIKES = changed(("run.cmd", 3, 0), ("first", 2, 0))
 REJECTING = world.review(execution="changes needed")
 # Two rejections, a ruling and its steps done (pitboss#617, keyword: steps-done).
 RULED = (
@@ -148,9 +152,25 @@ class TestMarkupLines(unittest.TestCase):
             *briefs((world.PLAN_OK,)),
             *briefs((world.PLAN_OK,), draft),
         ]
-        for verb in ("PR_CREATE", "PLAN_CHECK", "REVIEW", "REVIEW_PLAN"):
-            said = next(x for x in lines if f" {verb}: " in x)
-            has(said, "add no line to a .md or .rst file")
+        head = f"PR #3: review head {world.HEAD}"
+        waits = "the Execution waits until it leaves draft"
+        said = {
+            "PR_CREATE": "ticket #8: open a PR for U",
+            "PLAN_CHECK": "PR #3: check the Plan",
+            "REVIEW": head,
+            "REVIEW_PLAN": f"PR #3: review the Plan of head {world.HEAD}; {waits}",
+        }
+        for verb, brief in said.items():
+            same(f"none o/r {verb}: {brief}; {markup.RULE}" in lines, True)
+
+    def test_a_file_named_like_markup_is_not_markup(self) -> None:
+        """Lines added to run.cmd or a file named first are checked as any other."""
+        code, _, writes = run(LOOKALIKES, "--verdict", "ok")
+        same((code, writes), (0, 1))
+
+
+class TestOnRecord(unittest.TestCase):
+    """Reviews already posted of a diff that adds .md lines."""
 
     def test_an_approval_on_record_does_not_merge(self) -> None:
         """An approving review already posted is not one: the head is reviewed again."""
@@ -161,6 +181,19 @@ class TestMarkupLines(unittest.TestCase):
         """A review asking for changes of a .md-adding diff goes to the worker."""
         rejecting = world.review(execution="changes needed")
         found = briefs((world.PLAN_OK, rejecting), {"pulls/3/files": ADDS})
+        has(found[0], " PUSH: PR #3: answer the review")
+
+    def test_a_draft_plan_approved_on_record_is_reviewed_again(self) -> None:
+        """A draft's Plan approval on record of such a diff is no approval."""
+        approving = world.review(execution=None)
+        over = {**MARKED, "pulls/3": world.pull(draft=True)}
+        found = briefs((world.PLAN_OK, approving), over)
+        has(found[0], " REVIEW_PLAN: PR #3: review the Plan")
+
+    def test_a_plan_rejected_on_record_still_rejects(self) -> None:
+        """A review on record asking for changes of the Plan goes to the worker."""
+        mixed = world.review(plan="changes needed", execution="approved")
+        found = briefs((world.PLAN_OK, mixed), MARKED)
         has(found[0], " PUSH: PR #3: answer the review")
 
     def test_a_second_rejection_still_goes_to_a_ruling(self) -> None:
