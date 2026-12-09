@@ -196,6 +196,10 @@ def graded_of(r: Seen, last: ReviewNote) -> ft.Review:
 def review_of(r: Seen) -> ft.Review:
     """Read what the newest review of the head says.
 
+    A review that asked for changes of a body that has changed since is no review
+    of the head: the fix may be in the body alone, and the same head is reviewed
+    again (pitboss#645).
+
     Args:
         r: what was read.
 
@@ -207,6 +211,8 @@ def review_of(r: Seen) -> ft.Review:
         return ft.Review.NONE
     if last.digest not in {*r.flags.digests, ""}:
         return ft.Review.PLAN_EDITED
+    if rejecting(last) and last.body not in {r.subject.body_digest, ""}:
+        return ft.Review.NONE
     return graded_of(r, last)
 
 
