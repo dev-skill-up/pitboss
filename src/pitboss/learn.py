@@ -6,18 +6,19 @@ the parser can say whether one changed after the run began.
 """
 
 import base64
+import dataclasses
 import functools
 from collections.abc import Callable, Sequence
 
 from . import kinds
 from .handles import Input, Note
 from . import workflows
-from .fields import CHECK_TEXT_OR_EMPTY, RUN_TEXT, text_of, whole
+from .fields import CHECK_TEXT, CHECK_TEXT_OR_EMPTY, RUN_TEXT, text_of, whole
 from .bad import Bad, Fields
-from .causes import JOB
+from .causes import JOB, job_of, wants_log
 from .lights import red_runs
 from .reading import one
-from .runner import Runner, get as runner_get
+from .runner import Runner, get as runner_get, text as runner_text
 
 Get = Callable[[str], str]
 DEPTH = 3
@@ -101,11 +102,25 @@ def read_branches(get: Get, repo: str, own: str, row: Fields) -> Sequence[Input]
         found = floating_of(get, repo, row)
     except (Bad, ValueError):
         return []
-    notes = get(
-        f"repos/{repo}/check-runs/{whole(kinds.Source.CHECKS, row, 'id')}/annotations"
-    )
+    notes = annotations_of(get, repo, row)
     check = text_of(kinds.Source.CHECKS, row, "name")
     return [read_input(get, (check, r, ref), own, notes) for r, ref in found]
+
+
+def annotations_of(get: Get, repo: str, row: Fields) -> str:
+    """Read what a failed check run says of the lines that failed.
+
+    Args:
+        get: reads one REST path.
+        repo: ``owner/name`` of the PR.
+        row: the failed check run.
+
+    Returns:
+        Its annotations.
+    """
+    return get(
+        f"repos/{repo}/check-runs/{whole(kinds.Source.CHECKS, row, 'id')}/annotations"
+    )
 
 
 def read_input(get: Get, what: tuple[str, str, str], own: str, notes: str) -> Input:
@@ -151,39 +166,66 @@ def floating_of(get: Get, repo: str, row: Fields) -> Sequence[tuple[str, str]]:
     return sorted(set(floats(get, repo, where, DEPTH)))
 
 
-def note_of(get: Get, repo: str, row: Fields) -> Note:
-    """Read what one failed check run says of its failed lines.
+def note_of(get: Get, logs: Get, repo: str, row: Fields) -> Note:
+    """Read what one failed check run says of its failed lines, and its job.
+
+    The job's log is read only when nothing else can say the run lost its runner
+    (``causes.wants_log``): a later attempt, or a run cancelled or said lost, never
+    needs it.
 
     Args:
         get: reads one REST path.
+        logs: reads one REST path whose answer is text.
         repo: ``owner/name`` of the PR.
         row: the failed check run.
 
     Returns:
-        Its name and annotations.
+        Its name, annotations, its job of Actions (its attempt) and the job's log.
     """
-    run = whole(kinds.Source.CHECKS, row, "id")
-    return Note(
-        check=text_of(kinds.Source.CHECKS, row, "name"),
-        text=get(f"repos/{repo}/check-runs/{run}/annotations"),
+    job = job_of(row)
+    root = f"repos/{repo}/actions/jobs/{job}"
+    read = Note(
+        check=CHECK_TEXT(row, "name"),
+        text=annotations_of(get, repo, row),
+        job=get(root) if job else "",
     )
+    wanted = job and log_wanted(row, read)
+    return dataclasses.replace(read, log=logs(f"{root}/logs")) if wanted else read
 
 
-def notes(get: Get, repo: str, checks: str) -> Sequence[Note]:
+def log_wanted(row: Fields, read: Note) -> bool:
+    """Say whether the log of a failed run's job is to be read.
+
+    Args:
+        row: the failed check run.
+        read: what was read of it, before the log.
+
+    Returns:
+        Whether only the log can say it lost its runner; a job or annotations the
+        parser cannot read make it say so first, so no log is read.
+    """
+    try:
+        return wants_log(row, read)
+    except Bad:
+        return False
+
+
+def notes(get: Get, logs: Get, repo: str, checks: str) -> Sequence[Note]:
     """Read what each failed check run says of its failed lines.
 
     A check that cannot be read says nothing, so the check is left as it is.
 
     Args:
         get: reads one REST path.
+        logs: reads one REST path whose answer is text.
         repo: ``owner/name`` of the PR.
         checks: the check runs of its head.
 
     Returns:
-        Each failed check's name and annotations.
+        Each failed check's name, annotations, job and log.
     """
     try:
-        return [note_of(get, repo, row) for row in red_runs(checks)]
+        return [note_of(get, logs, repo, row) for row in red_runs(checks)]
     except Bad:
         return []
 
@@ -211,5 +253,5 @@ def checked(
         checks,
         statuses,
         inputs(asked, repo, head, checks),
-        notes(asked, repo, checks),
+        notes(asked, functools.partial(runner_text, run), repo, checks),
     )

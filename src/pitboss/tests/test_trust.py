@@ -38,6 +38,7 @@ AS_THE_JOB_READS = Case(
     pr=PITBOSS_589,
     associated="CONTRIBUTOR",
     permissions={"moshez": ADMIN},
+    # No check run: past the review, its required checks read as missing.
     checks=(),
 )
 
@@ -79,7 +80,7 @@ class TestCheckReadyTrust(unittest.TestCase):
         """#589 as it is, its comments MEMBER: ready, and no access is asked."""
         case = dataclasses.replace(AS_THE_JOB_READS, associated="", permissions={})
         code, state, log = ready(case)
-        assert_that((code, state), equal_to((0, "CHECKS_PENDING")))
+        assert_that((code, state), equal_to((0, "RECHECK_MISSING")))
         assert_that(
             log,
             contains_string("author_association MEMBER, permission not asked: trusted"),
@@ -88,7 +89,7 @@ class TestCheckReadyTrust(unittest.TestCase):
     def test_contributor_with_admin_access(self) -> None:
         """#589 as the job read it, moshez an admin of the repository: ready."""
         code, state, log = ready(AS_THE_JOB_READS)
-        assert_that((code, state), equal_to((0, "CHECKS_PENDING")))
+        assert_that((code, state), equal_to((0, "RECHECK_MISSING")))
         said = "by moshez: author_association CONTRIBUTOR, permission admin: trusted"
         assert_that(log, contains_string(said))
 

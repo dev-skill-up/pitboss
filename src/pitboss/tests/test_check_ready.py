@@ -25,6 +25,7 @@ from .readyworld import (
     RED_RUNS,
     RUNNING_RUNS,
     Case,
+    Runs,
     answers,
     plan_check,
 )
@@ -44,9 +45,28 @@ NOT_PULLS = {Tag[name] for name in """UNPRIORITIZED TICKET_NEEDS_PR TICKET_HAS_P
     TICKET_BLOCKED TICKET_CONDITIONAL TICKET_SPLIT TICKET_PIECE TICKET_PRESSED OVERDUE
     BRANCH_STALE
     PRESSURE_QUEUE PRESSURE_BACKLOG RECHECK_FINISHED
-    RECHECK_RUNNING RECHECK_MISSING RECHECK_SKIPPED RUN_WAITING
+    RECHECK_RUNNING RECHECK_PASSED RECHECK_SKIPPED RUN_WAITING
     RUN_NEVER_STARTED""".split()}
 QUEUE_BRANCH = "gh-readonly-queue/main/pr-{}-" + "c" * 40
+# The checks pitboss#584's base requires (its ``rules``), green, beside check-ready's
+# own run.
+REQUIRED: Runs = (
+    ("check-ready", "in_progress", None),
+    *[
+        (f"{name} on Python {version} (ubuntu-latest)", "completed", "success")
+        for name, version in (
+            ("branches", "3.14"),
+            ("build", "3.14"),
+            ("docs", "3.14"),
+            ("dry_release", "3.13"),
+            ("lint", "3.14"),
+            ("mypy", "3.14"),
+            ("tests-3.12", "3.12"),
+            ("tests-3.13", "3.13"),
+            ("tests-3.14", "3.14"),
+        )
+    ],
+)
 
 
 def plan_of_1157() -> str:
@@ -206,7 +226,7 @@ class TestCheckReadyStates(unittest.TestCase):
 
     def test_real_plan_check_and_review(self) -> None:
         """quire#1147 as it is: a real plan check and a review of the head: ready."""
-        assert_that(ready(REVIEWED), equal_to((0, "CHECKS_PENDING")))
+        assert_that(ready(REVIEWED), equal_to((0, "QUEUEABLE")))
 
     def test_rejected(self) -> None:
         """quire#1147 with a review of its head that asks for changes: not ready."""
@@ -219,9 +239,10 @@ class TestCheckReadyStates(unittest.TestCase):
     def test_relock(self) -> None:
         """xml-tree#77, the daily relock's PR, has no Plan to check: ready.
 
-        Its CI is not looked at, so it reads as waiting for its checks.
+        Its one required check green, it reads as the relock it is.
         """
-        assert_that(ready(Case(pr=RELOCK_PULL)), equal_to((0, "CHECKS_PENDING")))
+        case = Case(pr=RELOCK_PULL, checks=(("check / check", "completed", "success"),))
+        assert_that(ready(case), equal_to((0, "RELOCK")))
 
     def test_out_of_draft_unchecked(self) -> None:
         """quire#1157 out of draft with no plan check is not ready, as the draft."""
@@ -243,9 +264,22 @@ class TestCheckReadyConditions(unittest.TestCase):
         assert_that(found, equal_to({c: (1, "PLAN_UNCHECKED") for c in CONDITIONS}))
 
     def test_ci_and_base_do_not_change_a_ready_pr(self) -> None:
-        """Conflict, behind, red, running, none run: a reviewed PR is ready."""
+        """Conflict, behind, red, running, none run: a reviewed PR is ready.
+
+        The state named past the review is the one its checks are in, a failure
+        not read (pitboss#595): ``android / smoke-test``, which the base requires,
+        has no run in ``red`` and ``none run``.
+        """
         found = {c: ready(CONDITIONS[c](REVIEWED)) for c in CONDITIONS}
-        assert_that(found, equal_to({c: (0, "CHECKS_PENDING") for c in CONDITIONS}))
+        expected = {
+            "conflicting": (0, "QUEUEABLE"),
+            "behind": (0, "MERGEABLE"),
+            "red": (0, "RECHECK_MISSING"),
+            "running": (0, "CHECKS_PENDING"),
+            "none run": (0, "RECHECK_MISSING"),
+            "check-ready red": (0, "QUEUEABLE"),
+        }
+        assert_that(found, equal_to(expected))
 
     def test_merge_queue_branch(self) -> None:
         """Run for a merge queue's branch, the command reads the PR it names."""
@@ -253,7 +287,7 @@ class TestCheckReadyConditions(unittest.TestCase):
             ready(UNCHECKED, QUEUE_BRANCH.format(1157)),
             ready(REVIEWED, QUEUE_BRANCH.format(1147)),
         )
-        assert_that(found, equal_to(((1, "PLAN_UNCHECKED"), (0, "CHECKS_PENDING"))))
+        assert_that(found, equal_to(((1, "PLAN_UNCHECKED"), (0, "QUEUEABLE"))))
 
     def test_queue_branch_with_its_ref(self) -> None:
         """The branch may be given as its full ref."""
@@ -349,14 +383,11 @@ class TestPitbossCheckReady(unittest.TestCase):
 
     def test_plan_check_and_approval(self) -> None:
         """A passing plan check and an approving review of the head: green."""
-        case = Case(pr=PITBOSS_PULL, comments=(PLAN_OK, APPROVED))
-        assert_that(ready(case), equal_to((0, "CHECKS_PENDING")))
+        case = Case(pr=PITBOSS_PULL, comments=(PLAN_OK, APPROVED), checks=REQUIRED)
+        assert_that(ready(case), equal_to((0, "MERGEABLE")))
 
     def test_its_own_run_red(self) -> None:
         """The job's own earlier red run does not keep a ready PR red."""
-        own = (
-            ("check-ready", "completed", "failure"),
-            ("lint", "completed", "success"),
-        )
+        own = (("check-ready", "completed", "failure"), *REQUIRED)
         case = Case(pr=PITBOSS_PULL, comments=(PLAN_OK, APPROVED), checks=own)
-        assert_that(ready(case), equal_to((0, "CHECKS_PENDING")))
+        assert_that(ready(case), equal_to((0, "MERGEABLE")))

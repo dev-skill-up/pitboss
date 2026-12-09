@@ -1,8 +1,13 @@
-"""The lights of a head: the newest run of each check, and each commit status."""
+"""The lights of a head: the newest run of each check, and each commit status.
+
+A check the rules of the base require that has no run and no status at the head
+is a light of its own, ``MISSING`` (pitboss#595): no run is coming for it, so it is
+neither running nor green.
+"""
 
 import datetime
 import enum
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping, Sequence, Set
 
 from . import kinds
 from .bad import Fields
@@ -15,6 +20,7 @@ from .fields import (
     one_of,
     text_or_empty,
 )
+from .facet_types import Checks
 from .kinds import Form
 from .reading import joined
 
@@ -51,6 +57,7 @@ class Light(enum.Enum):
         PENDING: not finished.
         OUTDATED: failed before the newest finished check, and a comment reruns it.
         REFUSED: the lint refused the newest review comment.
+        MISSING: the base requires the check and the head has no run or status of it.
     """
 
     GREEN = enum.auto()
@@ -58,6 +65,7 @@ class Light(enum.Enum):
     PENDING = enum.auto()
     OUTDATED = enum.auto()
     REFUSED = enum.auto()
+    MISSING = enum.auto()
 
 
 def check_light(check: Mapping[str, object]) -> Light:
@@ -241,21 +249,29 @@ def read_statuses(
     ]
 
 
-def lights_of(checks: str, statuses: str) -> Sequence[tuple[str, Light]]:
-    """Read each check of a head: the newest run of each name, and each status.
+def lights_of(
+    checks: str, statuses: str, required: Set[str] = frozenset()
+) -> Sequence[tuple[str, Light]]:
+    """Read each check of a head: its newest runs, statuses and missing checks.
+
+    A check the base requires with no run and no status is ``MISSING``.
 
     Args:
         checks: the check runs.
         statuses: the commit statuses.
+        required: the checks the base requires, none by default.
 
     Returns:
         Each check's name and what it says.
     """
     runs = newest_checks(checks)
-    return [
+    lit = [
         *[(CHECK_TEXT(c, "name"), check_light(c)) for c in runs],
         *read_statuses(statuses, finished(runs)),
     ]
+    there = {name for name, _ in lit}
+    missing = sorted(required - there)
+    return [*lit, *[(name, Light.MISSING) for name in missing]]
 
 
 def gates_of(statuses: str) -> str:
@@ -289,6 +305,23 @@ def e2e_succeeded(checks: str) -> bool:
         and text_or_empty(CHECKS, c, "conclusion") == "success"
         for c in newest_checks(checks)
     )
+
+
+def checks_of(lights: Sequence[Light]) -> Checks:
+    """Read whether the checks of a head are green, running or missing.
+
+    Args:
+        lights: what each check says.
+
+    Returns:
+        ``GREEN`` when every check is; ``MISSING`` when a required one has no run
+        and none is running; else ``PENDING`` (a head with no check at all too).
+    """
+    rows = [
+        (bool(lights) and all(x is Light.GREEN for x in lights), Checks.GREEN),
+        (Light.MISSING in lights and Light.PENDING not in lights, Checks.MISSING),
+    ]
+    return next((x for on, x in rows if on), Checks.PENDING)
 
 
 def red_runs(checks: str) -> Sequence[Fields]:

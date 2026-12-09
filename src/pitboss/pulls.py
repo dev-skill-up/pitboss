@@ -10,7 +10,7 @@ from . import kinds
 from . import prose
 from .bad import Bad, Fields
 from .fields import PULL_TEXT, one_of, text_of, text_or_empty
-from .reading import joined, object_of, one, refs_at
+from .reading import joined, object_at, one, refs_at
 
 MERGEABLE = {
     "clean",
@@ -37,7 +37,7 @@ def ref_field(text: str, ref: str, field: str) -> str:
     """
     try:
         data = one(kinds.Source.PULL, text)
-        side = object_of(kinds.Source.PULL, ref, data.get(ref))
+        side = object_at(kinds.Source.PULL, data, ref)
         return text_of(kinds.Source.PULL, side, field)
     except Bad:
         return ""
@@ -65,7 +65,7 @@ def author_of(pull: Fields) -> str:
         Its author's login.
     """
     src = kinds.Source.PULL
-    return text_of(src, object_of(src, "user", pull.get("user")), "login")
+    return text_of(src, object_at(src, pull, "user"), "login")
 
 
 def queued_by(rules: str) -> bool:
@@ -191,7 +191,7 @@ def head_side(pull: Fields) -> Fields:
     Returns:
         Its head.
     """
-    return object_of(kinds.Source.PULL, "head", pull.get("head"))
+    return object_at(kinds.Source.PULL, pull, "head")
 
 
 def base_branch(pull: Fields) -> str:

@@ -2,13 +2,14 @@
 
 Each PR is a directory ``data/<owner>/<name>/<number>`` that holds the slurped
 answer of each call, as ``gh api --paginate --slurp`` gave it on 2026-12-01
-(pitboss#644 on 2026-12-09): ``pull``, ``comments``, ``files``, ``status`` (of
-the head), ``rules`` (of the base), ``queue`` (the PR's merge queue branches,
-quire#1367 on 2026-12-09), ``issues/<n>`` for each ticket the body
-fixes, and ``permissions/<login>`` for a commenter's permission on the
+(pitboss#644, quire#1239 and quire#1348 on 2026-12-09): ``pull``, ``comments``,
+``files``, ``status`` (of the head), ``rules`` (of the base), ``queue`` (the PR's
+merge queue branches, quire#1367 on 2026-12-09), ``issues/<n>`` for each ticket
+the body fixes, and ``permissions/<login>`` for a commenter's permission on the
 repository (keyword: trust): ``.json`` for an answer, ``.txt`` for what
 ``hub.get`` gives when gh fails (its error line).
-A test names its own check runs, which are not kept.
+A test names its own check runs; ``check-runs`` (of the head) is kept where a
+test reads them as GitHub gave them (quire#1239 and quire#1348, pitboss#595).
 """
 
 import dataclasses
@@ -72,8 +73,22 @@ def read_answers(repo: str, number: int) -> PullAnswers:
     )
 
 
-def first_page(pr: PullAnswers, name: str) -> Sequence[Row]:
+def page_of(pr: PullAnswers, name: str) -> object:
     """Read the first page of a slurped answer.
+
+    Args:
+        pr: the PR.
+        name: the answer.
+
+    Returns:
+        The page.
+    """
+    pages: list[object] = json.loads(pr.answers[name])
+    return pages[0]
+
+
+def first_page(pr: PullAnswers, name: str) -> Sequence[Row]:
+    """Read the first page of a slurped answer whose page is a list.
 
     Args:
         pr: the PR.
@@ -82,8 +97,24 @@ def first_page(pr: PullAnswers, name: str) -> Sequence[Row]:
     Returns:
         Its rows (a PR's answer is one row).
     """
-    pages: list[list[Row]] = json.loads(pr.answers[name])
-    return pages[0]
+    rows = page_of(pr, name)
+    assert isinstance(rows, list)
+    return rows
+
+
+def first_row(pr: PullAnswers, name: str) -> Row:
+    """Read the first page of a slurped answer whose page is one object.
+
+    Args:
+        pr: the PR.
+        name: the answer.
+
+    Returns:
+        The object.
+    """
+    row = page_of(pr, name)
+    assert isinstance(row, dict)
+    return row
 
 
 def pull_field(pr: PullAnswers, name: str) -> object:
@@ -96,5 +127,4 @@ def pull_field(pr: PullAnswers, name: str) -> object:
     Returns:
         Its value.
     """
-    pull: list[Row] = json.loads(pr.answers["pull"])
-    return pull[0][name]
+    return first_row(pr, "pull")[name]

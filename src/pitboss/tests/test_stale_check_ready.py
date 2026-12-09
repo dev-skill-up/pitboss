@@ -42,6 +42,7 @@ DONE: Sequence[Row] = (
     ("check-ready", "completed", "failure", 1),
     ("check", "completed", "success", 1),
     ("android / build-android", "completed", "success", 1),
+    ("android / smoke-test", "completed", "success", 1),
     ("plan", "completed", "success", 1),
 )
 ELSEWHERE: Sequence[Row] = (
@@ -155,7 +156,7 @@ class TestStaleCheckReady(unittest.TestCase):
         expected = (
             LINE.format("RECHECK_READY", "RERUN_JOB"),
             LINE.format("CHECKS_PENDING", "WAIT"),
-            LINE.format("CHECKS_PENDING", "WAIT"),
+            LINE.format("QUEUEABLE", "ENQUEUE"),
         )
         assert_that(found, equal_to(expected))
 

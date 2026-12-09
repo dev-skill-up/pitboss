@@ -221,20 +221,25 @@ class Checks(enum.Enum):
     """Whether every check of the head is green.
 
     Attributes:
-        PENDING: a check is not green.
+        PENDING: a check is not green, and one is running or none is required.
         GREEN: every check is green.
-        RECHECK: the newest run of ``check-ready`` failed, in a workflow run that is
-            done: it ran before the PR was ready, and GitHub runs it again only on
-            a push or by hand (keyword: check-ready).
+        RECHECK: the newest run of a job failed with no verdict on the PR as it is,
+            in a workflow run that is done: ``check-ready`` ran before the PR was
+            ready (keyword: check-ready), or a first attempt was cancelled or lost
+            its runner (pitboss#595); GitHub runs it again only on a push or by
+            hand.
         READY_RED: the newest run of ``check-ready`` failed in a done workflow run
             that started after the newest trusted comment in a form: it read the PR
             as it is, so its failure stands.
+        MISSING: no check is running and a check the base requires has no run
+            or status at the head (pitboss#595).
     """
 
     PENDING = enum.auto()
     GREEN = enum.auto()
     RECHECK = enum.auto()
     READY_RED = enum.auto()
+    MISSING = enum.auto()
 
 
 class Hold(enum.Enum):

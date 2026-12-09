@@ -1,0 +1,8 @@
+2026-12-07T01:21:57.2377238Z   ✓  2 [desktop] › e2e/sanitizer.spec.js:17:1 › the app opens and answers under AddressSanitizer, and the sanitizer reports nothing (4.5s)
+2026-12-07T01:21:57.6331495Z   ✓  3 [android] › e2e/sanitizer.spec.js:17:1 › the app opens and answers under AddressSanitizer, and the sanitizer reports nothing (4.7s)
+2026-12-07T01:22:04.0559127Z ##[error]The runner has received a shutdown signal. This can happen when the runner service is stopped, or a manually started runner is canceled.
+2026-12-07T01:22:04.2375747Z ##[error]The operation was canceled.
+2026-12-07T01:22:04.3201342Z Cleaning up orphan processes
+2026-12-07T01:22:04.3723292Z Terminate orphan process: pid (16237) (chrome)
+2026-12-07T01:22:04.3751739Z Terminate orphan process: pid (16238) (chrome)
+2026-12-07T01:22:04.3799755Z Terminate orphan process: pid (16259) (chrome)

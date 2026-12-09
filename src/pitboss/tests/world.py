@@ -10,6 +10,7 @@ from pitboss.trust import Commented
 from pitboss.actions import Write
 from pitboss.handles import Input
 import pitboss.ticket_states as ticket_states
+from . import noted
 
 HEAD = "a" * 40
 BODY = "## Plan\nDo it\n## Execution\nDone\nFixes #7\n"
@@ -173,7 +174,7 @@ def inputs(value: object) -> Sequence[Input]:
 
 
 def pull_texts(**over: object) -> Texts:
-    """The answers for one PR.
+    """The answers for one PR, each failed check run's note as ``noted`` reads it.
 
     Args:
         **over: fields of the PR to replace; ``thread`` (its trusted comments),
@@ -188,16 +189,16 @@ def pull_texts(**over: object) -> Texts:
     thread = strings(over.pop("thread", None), (PLAN_OK, review()))
     run = runs(over.pop("run", None))
     changed = strings(over.pop("changed", None), ("src/a.py",))
-    learned = inputs(over.pop("learned", ()))
-    return Texts(
+    texts = Texts(
+        learned=inputs(over.pop("learned", ())),
         pull=pull(**over),
         commented=Commented(comments=comments(*thread)),
         checks=extra.get("checks", checks(*run)),
         files=files(*changed),
         statuses=extra.get("statuses", "[]"),
         base=Base(rules=extra.get("rules", "[]")),
-        learned=learned,
     )
+    return noted.with_notes(texts)
 
 
 def why(found: object) -> tuple[kinds.Source, str]:

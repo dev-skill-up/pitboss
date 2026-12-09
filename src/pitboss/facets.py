@@ -11,7 +11,7 @@ from collections.abc import Sequence
 from . import facet_types as ft
 from . import kinds
 from .handles import explained
-from .lights import GATES, Light
+from .lights import GATES, Light, checks_of
 from .seen import Seen
 from .states import CheckRed, ChecksPending, RecheckReady
 from .marks import checked_plan, gate_head
@@ -291,9 +291,7 @@ def readiness_of(r: Seen) -> ft.Readiness:
     """
     own = GATES if r.flags.sections.relock and gate_of(r) is ft.Gate.MISSING else {}
     lights = [x for name, x in r.lights if name not in own]
-    green = bool(lights) and all(x is Light.GREEN for x in lights)
-    lit = ft.Checks.GREEN if green else ft.Checks.PENDING
-    red = ft.Checks.READY_RED if r.flags.reds.failed_ready else lit
+    red = ft.Checks.READY_RED if r.flags.reds.failed_ready else checks_of(lights)
     return ft.Readiness(
         e2e=ft.E2E.WANTED if r.flags.e2e else ft.E2E.NOT_WANTED,
         gate=gate_of(r),
@@ -339,8 +337,21 @@ def pending(case: Dossier) -> ChecksPending:
     return ChecksPending(pr=case.seen.pr, pending=names)
 
 
+def missing(case: Dossier) -> ChecksPending:
+    """Name the state of an approved PR whose required check has no run.
+
+    Args:
+        case: the case, whose checks are ``MISSING``.
+
+    Returns:
+        ``RECHECK_MISSING`` with the checks that have no run.
+    """
+    names = [n for n, x in case.seen.lights if x is Light.MISSING]
+    return ChecksPending(pr=case.seen.pr, pending=names, tag=kinds.Tag.RECHECK_MISSING)
+
+
 def rechecked(case: Dossier) -> RecheckReady:
-    """Name the state of an approved PR whose ``check-ready`` failed before it was.
+    """Name the state of an approved PR whose newest run of a job has no verdict.
 
     It is read before the state the PR merges in, so a PR whose auto-merge is on
     is rechecked too (keyword: check-ready).

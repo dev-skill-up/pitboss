@@ -10,6 +10,11 @@ from . import pressure_states
 from . import ticket_briefs, ticket_states
 from .kinds import Tag
 
+WAITED = {
+    Tag.CHECKS_PENDING: "wait for the checks",
+    Tag.RECHECK_MISSING: "no run at the head of the required checks",
+}
+
 
 def pr_line(pr: handles.Handle, what: str) -> str:
     """Say a PR's number, then what to do about it.
@@ -200,8 +205,8 @@ def brief_wait(state: s.PullState) -> str:
             return f"PR #{pr.number}: run the e2e checks"
         case s.Plain(tag=Tag.DRAFT_APPROVED, pr=pr):
             return f"PR #{pr.number}: mark it ready"
-        case s.ChecksPending(pr=pr, pending=pending):
-            return f"PR #{pr.number}: wait for the checks {', '.join(pending)}"
+        case s.ChecksPending(pr=pr, pending=pending, tag=tag):
+            return pr_line(pr, f"{WAITED[tag]} {', '.join(pending)}")
         case s.Held(pr=pr, waiting=waiting, why=why):
             return f"PR #{pr.number}: {waiting} is held by {why}"
         case _:

@@ -1,0 +1,4 @@
+2026-12-07T03:00:53.2450350Z gen-pwa test: hang evidence: /home/runner/work/quire/quire/pwa-evidence/android-sanitizer.spec.js-a-renderer-ended-by-the-sanitizer-leaves-its-report-in-log_path-no-sandbox-1.json (page did not answer an evaluate within 5 s)
+2026-12-07T03:01:21.4078193Z ##[error]The runner has received a shutdown signal. This can happen when the runner service is stopped, or a manually started runner is canceled.
+2026-12-07T03:01:22.2992349Z ##[error]The operation was canceled.
+2026-12-07T03:01:22.7516913Z Cleaning up orphan processes

@@ -229,6 +229,7 @@ CHECKED: Final[Mapping[fc.Checks, Stage]] = {
         case, "rerun", case.facets.readiness.hold, rd.rechecked(case)
     ),
     fc.Checks.READY_RED: rd.ready_red,
+    fc.Checks.MISSING: rd.missing,
 }
 GATED: Final[Mapping[fc.Gate, Stage]] = {
     fc.Gate.MISSING: gated,

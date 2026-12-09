@@ -97,7 +97,7 @@ class TestReviewForm(unittest.TestCase):
         code, comments = printed(OPEN, *APPROVE)
         assert_that((code, len(comments)), equal_to((0, 1)))
         assert_that(comments[0], equal_to(comments[0].strip()))
-        assert_that(ready_of(posted(OPEN, comments)), equal_to((0, "CHECKS_PENDING")))
+        assert_that(ready_of(posted(OPEN, comments)), equal_to((0, "QUEUEABLE")))
 
     def test_form_lines(self) -> None:
         """The comment has the lines the parser reads, with the PR's digests."""
@@ -141,7 +141,7 @@ class TestBodyFixed(unittest.TestCase):
         The state is ``UNREVIEWED``, which the machine maps to ``REVIEW``.
         """
         _, out = run(cli.main, "check-ready", *PITBOSS_644, call=answers(BODY_FIXED))
-        assert_that(out.split()[1:4], equal_to(["UNREVIEWED", "->", "REVIEW"]))
+        assert_that(out.split(": ")[1], equal_to("UNREVIEWED -> REVIEW"))
 
     def test_body_edited_gets_the_form(self) -> None:
         """pitboss#644: ``review-form`` writes the review of the same head."""
@@ -149,11 +149,15 @@ class TestBodyFixed(unittest.TestCase):
         assert_that((code, len(comments)), equal_to((0, 1)))
 
     def test_fresh_approval_ends_the_rejection(self) -> None:
-        """pitboss#644: the fresh approval of the head is the review that decides."""
+        """pitboss#644: the fresh approval of the head is the review that decides.
+
+        Its check runs are quire's names, not the ones pitboss's base requires, so
+        past the review they read as missing (pitboss#595).
+        """
         _, comments = printed(BODY_FIXED, *APPROVE, pr=PITBOSS_644)
         assert_that(
             ready_of(posted(BODY_FIXED, comments), PITBOSS_644),
-            equal_to((0, "CHECKS_PENDING")),
+            equal_to((0, "RECHECK_MISSING")),
         )
 
     def test_body_unchanged_is_still_rejected(self) -> None:
@@ -177,13 +181,13 @@ class TestBodyFixed(unittest.TestCase):
     def test_body_edited_after_approval_stays_approved(self) -> None:
         """An approval, then the body edited: still approved, no review is due.
 
-        The review grades ``APPROVED``; with green checks the state is
-        ``CHECKS_PENDING``, as for any approved head.
+        The review grades ``APPROVED``; with green checks under the merge queue
+        the state is ``QUEUEABLE``, as for any approved head.
         """
         _, comments = printed(OPEN, *APPROVE)
         body = "Fixed.\n\n" + str(pull_field(QUIRE_PULL, "body"))
         edited = with_body(posted(OPEN, comments), body)
-        assert_that(ready_of(edited), equal_to((0, "CHECKS_PENDING")))
+        assert_that(ready_of(edited), equal_to((0, "QUEUEABLE")))
 
     def test_plan_edited_stales_the_plan_check(self) -> None:
         """A Plan edited after the rejection: its plan check is due first, as before."""
