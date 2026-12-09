@@ -10,11 +10,12 @@ from . import kinds
 from . import recheck_states as rs
 from .bad import Bad, Fields
 from .fields import CHECK_TEXT, current, newest_by_id, one_of, suite_of, whole
-from .lights import PENDING
+from .lights import GREEN, PENDING
 from .reading import joined
 from .refusal import unparseable
 
 CHECKS = kinds.Source.CHECKS
+PASSED = GREEN - {"skipped"}
 
 
 def number_of(row: Fields) -> int:
@@ -67,8 +68,11 @@ def found(runs: Sequence[Fields], job: str) -> rs.Recheck:
     busy = [c for c in runs if suite_of(c) == suite and not done(c)]
     if busy:
         return rs.RecheckRunning(job=job, id=number)
-    if CHECK_TEXT(newest, "conclusion") == "skipped":
+    conclusion = CHECK_TEXT(newest, "conclusion")
+    if conclusion == "skipped":
         return rs.RecheckSkipped(job=job, id=number)
+    if conclusion in PASSED:
+        return rs.RecheckPassed(job=job, id=number)
     return rs.RecheckFinished(job=job, id=number)
 
 

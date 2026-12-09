@@ -3,54 +3,74 @@
 The parser reads every PR the same way; the sight only takes inputs away from what
 was read before its facets are made, so a PR still has one state.
 
-* The check ``check-ready`` is never read: it is the plan check's own light, which
-  the stage ``PLANNED`` of the parser already reads from the comments. Read as a
-  failure, it would put a PR whose Plan is unchecked before the plan check.
-* ``WITHOUT_CI`` is how ``check-ready`` reads the PR it runs for: no check run or
-  status (its own run is one of them, still running), no conflict with the base and
-  not behind it, so the stages before the plan check that CI and the base decide
-  are not reached and the state is the one the comments, the body and the review
-  give, and a failed run of ``check-ready`` is not read either.
+* The run of the check ``check-ready`` is never read: it is the plan check's own
+  light, which the stage ``PLANNED`` of the parser already reads from the comments.
+  Read as a failure, it would put a PR whose Plan is unchecked before the plan
+  check. A required ``check-ready`` with no run at the head is read: no comment
+  says that (pitboss#595).
+* ``WITHOUT_CI`` is how ``check-ready`` reads the PR it runs for: no failure of a
+  check run or status (its own run is one of them, still running), no conflict with
+  the base and not behind it, so the stages before the plan check that CI and the
+  base decide are not reached and the state is the one the comments, the body and
+  the review give, and a failed run of ``check-ready`` is not read either. Which
+  checks are green, running or missing is read, so the state it names past the
+  review is the one CI is in (pitboss#595); none of them is a failure.
 """
 
 import dataclasses
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence, Set
 from typing import Final
 
 from . import facet_types as fc
 from .handles import Reds
+from .lights import Light
 from .ready_runs import OWN
 from .seen import Seen
 
 
+def kept(r: Seen, lights: Set[Light]) -> Sequence[tuple[str, Light]]:
+    """Keep the lights of some kinds, and of ``check-ready`` only its absence.
+
+    Args:
+        r: what was read.
+        lights: the kinds kept.
+
+    Returns:
+        The lights kept.
+    """
+    return [
+        (n, x) for n, x in r.lights if x in lights and (n != OWN or x is Light.MISSING)
+    ]
+
+
 def unowned(r: Seen) -> Seen:
-    """Read a PR without the check ``check-ready``.
+    """Read a PR without the run of the check ``check-ready``.
 
     Args:
         r: what was read.
 
     Returns:
-        The same, less that check's light and its stale jobs.
+        The same, less that check's run and its stale jobs.
     """
     reds = dataclasses.replace(
         r.flags.reds, jobs=[j for j in r.flags.reds.jobs if j.name != OWN]
     )
     return dataclasses.replace(
         r,
-        lights=[(n, x) for n, x in r.lights if n != OWN],
+        lights=kept(r, set(Light)),
         flags=dataclasses.replace(r.flags, reds=reds),
     )
 
 
 def without_ci(r: Seen) -> Seen:
-    """Read a PR as if its CI and its base were not looked at.
+    """Read a PR as if its CI's failures and its base were not looked at.
 
     Args:
         r: what was read.
 
     Returns:
-        The same, with no check run or status, no failure explained, no conflict,
-        not behind and no failed run of ``check-ready``.
+        The same, with only its green, running and missing checks, no failure
+        explained, no conflict, not behind and no failed run of ``check-ready``.
     """
     flags = dataclasses.replace(
         r.flags,
@@ -58,7 +78,8 @@ def without_ci(r: Seen) -> Seen:
         behind=False,
         reds=Reds(jobs=(), causes=(), secrets=()),
     )
-    return dataclasses.replace(r, lights=(), flags=flags)
+    unfailed = kept(r, {Light.GREEN, Light.PENDING, Light.MISSING})
+    return dataclasses.replace(r, lights=unfailed, flags=flags)
 
 
 SIGHTS: Final[Mapping[fc.Sight, Callable[[Seen], Seen]]] = {

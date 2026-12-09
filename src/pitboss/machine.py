@@ -183,9 +183,20 @@ RULES: Mapping[Tag, Rule] = {
     Tag.RECHECK_RUNNING: waits(
         Awaited.WORKFLOW_RUN, WORKFLOW_RUN_HOURS, Tag.RECHECK_RUNNING
     ),
+    # pitboss#595: of a PR too, a required check with no run at its head.
     Tag.RECHECK_MISSING: waits(
-        Awaited.WORKFLOW_RUN, WORKFLOW_RUN_HOURS, Tag.RECHECK_MISSING
+        Awaited.WORKFLOW_RUN,
+        WORKFLOW_RUN_HOURS,
+        Tag.RECHECK_MISSING,
+        Tag.RECHECK_RUNNING,
+        Tag.CHECKS_PENDING,
+        Tag.CHECK_RED,
+        Tag.MERGEABLE,
+        Tag.QUEUEABLE,
+        Tag.QUEUED,
     ),
+    # pitboss#607: a run that passed is not run again.
+    Tag.RECHECK_PASSED: waits(Awaited.NEW_HEAD, NEW_HEAD_HOURS, Tag.RECHECK_PASSED),
     # pitboss#614, keyword: check-ready
     Tag.RECHECK_SKIPPED: waits(Awaited.NEW_HEAD, NEW_HEAD_HOURS, Tag.RECHECK_SKIPPED),
     Tag.OVERDUE: then_do(Verb.STALLED, Tag.OVERDUE),
@@ -224,6 +235,7 @@ MERGE_READY: Mapping[Tag, bool] = {
     Tag.RELOCK: True,
     Tag.RELOCK_UNGATED: False,
     Tag.CHECKS_PENDING: True,
+    Tag.RECHECK_MISSING: True,
     Tag.RECHECK_READY: True,
     Tag.MERGEABLE: True,
     Tag.QUEUEABLE: True,

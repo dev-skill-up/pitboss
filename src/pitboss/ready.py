@@ -25,6 +25,7 @@ from typing import TextIO
 from . import (
     any_state,
     asks,
+    briefs,
     census,
     hub,
     learn,
@@ -78,7 +79,7 @@ def without_ci(
 def check_ready_command(
     read: Read, options: argparse.Namespace, call: hub.Runner, git: hub.Runner
 ) -> int:
-    """Print a PR's state as its CI reads it, and whether it may merge.
+    """Print a PR's state as its CI reads it, its brief, and whether it may merge.
 
     The association and the access each comment's trust is read from go to
     standard error first, so the job's log says why a form counted or not
@@ -95,7 +96,7 @@ def check_ready_command(
         0 when the state may merge, else 1.
     """
     state = without_ci(read, options, call, options.pr)
-    print(census.line(options.repo, state))
+    print(census.line(options.repo, state), briefs.brief(state), sep=": ")
     return int(not machine.merge_ready(state))
 
 

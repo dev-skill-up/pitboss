@@ -194,25 +194,27 @@ class RejectedAgain:
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
 class ChecksPending:
-    """Approved and ready, a check is still running.
+    """Approved and ready, a check is not green and none failed.
 
     Attributes:
         pr: the PR.
-        pending: the names of the checks still running.
-        tag: its tag.
+        pending: the names of the checks waited for.
+        tag: ``CHECKS_PENDING`` while a check runs; ``RECHECK_MISSING`` when none
+            runs and ``pending`` are the required checks with no run (pitboss#595).
     """
 
     pr: Handle
     pending: Sequence[str]
-    tag: ClassVar[Tag] = Tag.CHECKS_PENDING
+    tag: Literal[Tag.CHECKS_PENDING, Tag.RECHECK_MISSING] = Tag.CHECKS_PENDING
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
 class RecheckReady:
-    """Approved and ready, and the newest run of ``check-ready`` at the head failed.
+    """Approved and ready, and the newest run of a job at the head has no verdict.
 
-    That run read the PR before it was ready; GitHub runs it again only on a push
-    or by hand, so its job is run again (keyword: check-ready).
+    ``check-ready``'s run read the PR before it was ready (keyword: check-ready), or
+    a first attempt was cancelled or lost its runner (pitboss#595); GitHub runs it
+    again only on a push or by hand, so its job is run again.
 
     Attributes:
         pr: the PR.

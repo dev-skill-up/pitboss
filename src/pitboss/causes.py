@@ -7,6 +7,10 @@ again as a person, by ``workflow_dispatch``.
 
 A failed job that started before an input it reads changed is stale. A failure whose
 lines name a file of another repository that the PR does not have is that file's.
+
+A newest run that was cancelled, or whose runner was lost (its annotations say so,
+quire#1357), ended with no verdict on the PR (pitboss#595): on its first attempt
+its job is run again by itself. A later attempt that ends the same way is a failure.
 """
 
 import datetime
@@ -24,10 +28,15 @@ from .fields import (
     moment,
     text_of,
     text_or_empty,
+    whole,
 )
-from .reading import joined, object_of
+from .reading import joined, object_of, one
 
 JOB = re.compile(r"/actions/runs/(\d+)/job/(\d+)")
+LOST = (
+    "The hosted runner lost communication with the server",
+    "The runner has received a shutdown signal",
+)
 DEPENDABOT = "dependabot[bot]"
 MISSING = re.compile(r"\bNo ([A-Z][A-Z0-9_]*) secret\b")
 PATH = re.compile(r"[\w.-]+(?:/[\w.-]+)+")
@@ -176,6 +185,76 @@ def secret_failures(notes: Sequence[Note], again: Set[str]) -> Sequence[Unsecret
         for note in joined(src, n.text)
         if (found := MISSING.search(line := text_or_empty(src, note, "message")))
     ]
+
+
+def runner_lost(note: Note) -> bool:
+    """Say whether a failed check run's annotations say its runner was lost.
+
+    Args:
+        note: what it says.
+
+    Returns:
+        Whether a line says so.
+    """
+    src = kinds.Source.ANNOTATIONS
+    return any(
+        lost in text_or_empty(src, line, "message")
+        for line in joined(src, note.text)
+        for lost in LOST
+    )
+
+
+def first_attempt(note: Note) -> bool:
+    """Say whether a failed check run is the first attempt of its job.
+
+    Args:
+        note: what was read of it.
+
+    Returns:
+        Whether its job's ``run_attempt`` is 1.
+    """
+    src = kinds.Source.RUNS
+    return whole(src, one(src, note.job), "run_attempt") == 1
+
+
+def unfinished(
+    reds: Sequence[Fields], notes: Sequence[Note]
+) -> tuple[Sequence[Fields], Sequence[Fields]]:
+    """Split the failed runs by whether they ended with no verdict on the PR.
+
+    A run with no job of Actions cannot be run again by itself and is not one.
+
+    Args:
+        reds: the newest run of each failed check.
+        notes: what each failed check run says, and its job.
+
+    Returns:
+        The runs that were cancelled or lost their runner, on their job's first
+        attempt, and the others.
+    """
+    said = {n.check: n for n in notes}
+    unread = Note(check="", text="[]")
+    ended = [
+        row
+        for row in reds
+        if job_of(row) and no_verdict(row, said.get(CHECK_TEXT(row, "name"), unread))
+    ]
+    return ended, [row for row in reds if row not in ended]
+
+
+def no_verdict(row: Fields, note: Note) -> bool:
+    """Say whether a failed run of a job ended with no verdict, on a first attempt.
+
+    Args:
+        row: the check run.
+        note: what it says, and its job; a candidate whose job was not read
+            cannot be read.
+
+    Returns:
+        Whether it was cancelled or lost its runner, on its job's first attempt.
+    """
+    ended = CHECK_TEXT(row, "conclusion") == "cancelled" or runner_lost(note)
+    return ended and first_attempt(note)
 
 
 def reds_of(

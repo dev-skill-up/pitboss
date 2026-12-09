@@ -51,6 +51,20 @@ def object_of(source: Source, field: str, value: object) -> Fields:
     return value
 
 
+def object_at(source: Source, data: Fields, field: str) -> Fields:
+    """Read the object a field of an object holds.
+
+    Args:
+        source: the input.
+        data: the object.
+        field: the field.
+
+    Returns:
+        The object it holds.
+    """
+    return object_of(source, field, data.get(field))
+
+
 def items(source: Source, field: str, value: object) -> Sequence[Fields]:
     """Read a list of objects.
 

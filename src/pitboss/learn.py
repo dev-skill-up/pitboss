@@ -14,7 +14,7 @@ from .handles import Input, Note
 from . import workflows
 from .fields import CHECK_TEXT_OR_EMPTY, RUN_TEXT, text_of, whole
 from .bad import Bad, Fields
-from .causes import JOB
+from .causes import JOB, job_of
 from .lights import red_runs
 from .reading import one
 from .runner import Runner, get as runner_get
@@ -152,7 +152,7 @@ def floating_of(get: Get, repo: str, row: Fields) -> Sequence[tuple[str, str]]:
 
 
 def note_of(get: Get, repo: str, row: Fields) -> Note:
-    """Read what one failed check run says of its failed lines.
+    """Read what one failed check run says of its failed lines, and its job.
 
     Args:
         get: reads one REST path.
@@ -160,12 +160,14 @@ def note_of(get: Get, repo: str, row: Fields) -> Note:
         row: the failed check run.
 
     Returns:
-        Its name and annotations.
+        Its name, annotations and job of Actions (its attempt).
     """
     run = whole(kinds.Source.CHECKS, row, "id")
+    job = job_of(row)
     return Note(
         check=text_of(kinds.Source.CHECKS, row, "name"),
         text=get(f"repos/{repo}/check-runs/{run}/annotations"),
+        job=get(f"repos/{repo}/actions/jobs/{job}") if job else "",
     )
 
 
@@ -180,7 +182,7 @@ def notes(get: Get, repo: str, checks: str) -> Sequence[Note]:
         checks: the check runs of its head.
 
     Returns:
-        Each failed check's name and annotations.
+        Each failed check's name, annotations and job.
     """
     try:
         return [note_of(get, repo, row) for row in red_runs(checks)]

@@ -8,7 +8,7 @@ from .kinds import Tag
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
 class RecheckFinished:
-    """The newest run of the job is in a workflow run that is done, and not skipped.
+    """The newest run of the job is in a workflow run that is done, and did not pass.
 
     Attributes:
         job: the job's name.
@@ -52,6 +52,23 @@ class RecheckMissing:
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
+class RecheckPassed:
+    """The newest run of the job passed, in a workflow run that is done.
+
+    Run again, it reads the head it read; nothing is run (pitboss#607).
+
+    Attributes:
+        job: the job's name.
+        id: the number of its newest run.
+        tag: its tag.
+    """
+
+    job: str
+    id: int
+    tag: ClassVar[Tag] = Tag.RECHECK_PASSED
+
+
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
 class RecheckSkipped:
     """The newest run of the job is skipped, in a workflow run that is done.
 
@@ -70,4 +87,6 @@ class RecheckSkipped:
     tag: ClassVar[Tag] = Tag.RECHECK_SKIPPED
 
 
-Recheck = RecheckFinished | RecheckRunning | RecheckMissing | RecheckSkipped
+Recheck = (
+    RecheckFinished | RecheckRunning | RecheckMissing | RecheckPassed | RecheckSkipped
+)

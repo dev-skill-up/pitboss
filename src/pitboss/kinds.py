@@ -19,7 +19,7 @@ class Source(enum.Enum):
         CHECKS: the check runs of a head.
         FILES: the files a PR changes.
         ISSUE: a ticket.
-        RUNS: the workflow runs of a head.
+        RUNS: the workflow runs of a head, and a job of one.
         STATUSES: the commit statuses of a head.
         RULES: the rules that apply to a branch.
         WORKFLOW: a workflow file.
@@ -220,8 +220,9 @@ class Tag(enum.Enum):
         DRAFT_NEEDS_E2E: an approved draft that needs the e2e label.
         DRAFT_APPROVED: a draft that is approved.
         CHECKS_PENDING: approved and ready, a check is running.
-        RECHECK_READY: approved and ready, and the newest run of the check
-            ``check-ready`` at the head failed: it ran before the PR was ready.
+        RECHECK_READY: approved and ready, and the newest run of a job at the head
+            ended with no verdict on the PR as it is: ``check-ready`` ran before
+            the PR was ready, or a first attempt was cancelled or lost its runner.
         MERGEABLE: approved, ready, every check green.
         QUEUEABLE: mergeable, and the base requires a queue.
         QUEUED: auto-merge is enabled, or the merge queue has the PR.
@@ -244,7 +245,9 @@ class Tag(enum.Enum):
         RECHECK_FINISHED: the newest run of a job of a head, not skipped, is in a
             finished run.
         RECHECK_RUNNING: the newest run of a job of a head is in a run not done.
-        RECHECK_MISSING: no run of a job of a head.
+        RECHECK_MISSING: no run of a job of a head; of a PR, approved and ready,
+            no check running and a check its base requires has no run at the head.
+        RECHECK_PASSED: the newest run of a job of a head passed, its run done.
         RECHECK_SKIPPED: the newest run of a job of a head is skipped, its run done.
         OVERDUE: a state that waits and has waited longer than its bound.
         UNPARSEABLE: an input the parser could not classify.
@@ -297,6 +300,7 @@ class Tag(enum.Enum):
     RECHECK_FINISHED = enum.auto()
     RECHECK_RUNNING = enum.auto()
     RECHECK_MISSING = enum.auto()
+    RECHECK_PASSED = enum.auto()
     RECHECK_SKIPPED = enum.auto()
     OVERDUE = enum.auto()
     UNPARSEABLE = enum.auto()

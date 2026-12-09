@@ -96,10 +96,13 @@ class Note:
     Attributes:
         check: the name of the failed check.
         text: the annotations of the check run.
+        job: the answer for its job of Actions, which names its attempt; empty for
+            a run that is no job of Actions.
     """
 
     check: str
     text: str
+    job: str = ""
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
@@ -130,6 +133,8 @@ class Reds:
             read the PR before it was ready (keyword: check-ready).
         failed_ready: that job when its run started after that comment: it read
             the PR as it is.
+        unfinished: the jobs whose newest run ended with no verdict on the PR, on
+            their first attempt: cancelled, or their runner lost (pitboss#595).
     """
 
     jobs: Sequence[Job]
@@ -137,6 +142,7 @@ class Reds:
     secrets: Sequence[Unsecreted]
     recheck: Sequence[Job] = ()
     failed_ready: Sequence[Job] = ()
+    unfinished: Sequence[Job] = ()
 
 
 def explained(reds: Reds) -> Set[str]:
@@ -146,11 +152,11 @@ def explained(reds: Reds) -> Set[str]:
         reds: why the failed checks failed.
 
     Returns:
-        The checks of the stale jobs, the other repository's files and the secrets
-        a Dependabot run is not given.
+        The checks of the stale jobs, the other repository's files, the secrets
+        a Dependabot run is not given and the jobs that ended with no verdict.
     """
     return (
-        {j.name for j in reds.jobs}
+        {j.name for j in [*reds.jobs, *reds.unfinished]}
         | {c.check for c in reds.causes}
         | {u.check for u in reds.secrets}
     )

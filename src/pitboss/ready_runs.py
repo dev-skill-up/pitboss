@@ -21,6 +21,47 @@ from .kinds import Source
 OWN = "check-ready"
 
 
+def settled(runs: Sequence[Fields], reds: Sequence[Fields]) -> Sequence[Fields]:
+    """Keep the failed runs whose workflow run is done, which GitHub runs again.
+
+    Args:
+        runs: the check runs of the head.
+        reds: some failed runs.
+
+    Returns:
+        Those of a check suite with no run not completed.
+    """
+    going = {suite_of(run) for run in runs if CHECK_TEXT(run, "status") != "completed"}
+    return [run for run in reds if suite_of(run) not in going]
+
+
+def rerun(runs: Sequence[Fields], ended: Sequence[Fields]) -> Sequence[Job]:
+    """Name the jobs of the runs with no verdict that GitHub runs again now.
+
+    Args:
+        runs: the check runs of the head.
+        ended: the runs that ended with no verdict on the PR.
+
+    Returns:
+        The jobs of those whose workflow run is done.
+    """
+    return jobs_of(settled(runs, ended))
+
+
+def jobs_of(runs: Sequence[Fields]) -> Sequence[Job]:
+    """Name the jobs of some check runs of Actions, each the job of its number.
+
+    Args:
+        runs: the runs.
+
+    Returns:
+        Each run's check and job.
+    """
+    return [
+        Job(name=CHECK_TEXT(r, "name"), id=whole(Source.CHECKS, r, "id")) for r in runs
+    ]
+
+
 def failures(runs: Sequence[Fields], reds: Sequence[Fields]) -> Sequence[Fields]:
     """Read the newest run of ``check-ready`` when it failed in a done workflow run.
 
@@ -31,12 +72,7 @@ def failures(runs: Sequence[Fields], reds: Sequence[Fields]) -> Sequence[Fields]
     Returns:
         That run, or nothing.
     """
-    going = {suite_of(run) for run in runs if CHECK_TEXT(run, "status") != "completed"}
-    return [
-        run
-        for run in reds
-        if CHECK_TEXT(run, "name") == OWN and suite_of(run) not in going
-    ]
+    return [run for run in settled(runs, reds) if CHECK_TEXT(run, "name") == OWN]
 
 
 def started_before(

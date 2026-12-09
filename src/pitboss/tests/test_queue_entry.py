@@ -58,26 +58,45 @@ class TestQueueEntry(unittest.TestCase):
         same("ENQUEUE" in out, False)
 
 
+# The checks quire#1367's base requires.
+REQUIRED = ("check", "android / build-android", "android / smoke-test", "check-ready")
+
+
+def quire_1367(*green: str) -> object:
+    """quire#1367 read as the edge reads it, some checks green at its head.
+
+    Args:
+        *green: the names of the green checks.
+
+    Returns:
+        Its state.
+    """
+    pr = read_answers("bats-lang/quire", 1367)
+    fake_gh = Table(
+        answers={
+            "pulls/1367/files": pr.answers["files"],
+            "issues/1367/comments": pr.answers["comments"],
+            "issues/1353": pr.tickets[1353],
+            "check-runs": world.checks(*[(n, "completed", "success") for n in green]),
+            "/status": pr.answers["status"],
+            "rules/branches": pr.answers["rules"],
+            "matching-refs": pr.answers["queue"],
+            "pulls/1367": pr.answers["pull"],
+        }
+    )
+    return cli.read_pull(fake_gh, pr.repo, pr.number, parse.Gates())
+
+
 class TestQuire1367(unittest.TestCase):
     """quire#1367 in the merge queue, ``auto_merge`` null, read as the edge reads it."""
 
     def test_it_is_queued(self) -> None:
-        """Its state is QUEUED, not QUEUEABLE."""
-        pr = read_answers("bats-lang/quire", 1367)
-        fake_gh = Table(
-            answers={
-                "pulls/1367/files": pr.answers["files"],
-                "issues/1367/comments": pr.answers["comments"],
-                "issues/1353": pr.tickets[1353],
-                "check-runs": world.checks(*world.GREEN),
-                "/status": pr.answers["status"],
-                "rules/branches": pr.answers["rules"],
-                "matching-refs": pr.answers["queue"],
-                "pulls/1367": pr.answers["pull"],
-            }
-        )
-        found = cli.read_pull(fake_gh, pr.repo, pr.number, parse.Gates())
-        typed(found, Tag.QUEUED)
+        """Its required checks green: its state is QUEUED, not QUEUEABLE."""
+        typed(quire_1367(*REQUIRED), Tag.QUEUED)
+
+    def test_a_missing_check_comes_before_the_queue(self) -> None:
+        """Its queue branch there and check-ready with no run: RECHECK_MISSING."""
+        typed(quire_1367(*REQUIRED[:-1]), Tag.RECHECK_MISSING)
 
 
 class TestTheRead(unittest.TestCase):

@@ -24,6 +24,7 @@ from .lights import (
     red_runs,
     refused_by,
 )
+from .required import required_of
 from .pulls import (
     author_of,
     base_branch,
@@ -229,16 +230,24 @@ def reds_of(texts: Texts, pull: Fields) -> Reds:
 
     Returns:
         The stale jobs, the failures another repository's file or a secret causes,
-        and the failed run of ``check-ready``, by whether it read the PR as it was.
+        the failed run of ``check-ready`` by whether it read the PR as it was, and
+        the jobs that ended with no verdict; those of a done workflow run and the
+        early ``check-ready`` are run again.
     """
     runs = red_runs(texts.checks)
-    found = causes.reds_of(runs, texts.learned, texts.notes, author_of(pull))
-    own = ready_runs.failures(joined(kinds.Source.CHECKS, texts.checks), runs)
+    every = joined(kinds.Source.CHECKS, texts.checks)
+    ended, lasting = causes.unfinished(runs, texts.notes)
+    found = causes.reds_of(lasting, texts.learned, texts.notes, author_of(pull))
+    own = ready_runs.failures(every, lasting)
     since = formed_at(texts.commented) if own else causes.EPOCH
     return dataclasses.replace(
         found,
-        recheck=ready_runs.started_before(own, since, True),
+        recheck=[
+            *ready_runs.started_before(own, since, True),
+            *ready_runs.rerun(every, ended),
+        ],
         failed_ready=ready_runs.started_before(own, since, False),
+        unfinished=ready_runs.jobs_of(ended),
     )
 
 
@@ -371,7 +380,7 @@ def look(texts: Texts, repo: str, gates: Gates) -> Seen:
         events=events,
         texts=said,
         reviews=reviews,
-        lights=lights_of(texts.checks, texts.statuses),
+        lights=lights_of(texts.checks, texts.statuses, required_of(texts.base.rules)),
         flags=flags_of(texts, pull, body, gates),
         refusal=refused_by(texts.statuses),
         blocked=still_open(texts.blockers),

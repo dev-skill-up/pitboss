@@ -78,10 +78,15 @@ class TestNoSecrets(unittest.TestCase):
                 same(found.waiting, "dispatch")
 
     def test_the_edge_reads_the_annotations_of_each_failed_check(self) -> None:
-        """The note of a failed check is its annotations; a green check has none."""
+        """The note of a failed check is its annotations and its job (job 88).
+
+        A green check has none; a failed run with no job of Actions has no job.
+        """
+        job = '[{"run_attempt": 1}]'
+        answers = {"/check-runs/1/annotations": ANNOTATED, "/actions/jobs/88": job}
 
         def get(path: str) -> str:
-            """Answer the annotations of the one failed check run.
+            """Answer the annotations and the job of the one failed check run.
 
             Args:
                 path: the path.
@@ -89,10 +94,14 @@ class TestNoSecrets(unittest.TestCase):
             Returns:
                 The answer.
             """
-            return ANNOTATED if path.endswith("/check-runs/1/annotations") else "[]"
+            return next((v for k, v in answers.items() if path.endswith(k)), "[]")
 
         same(
             learn.notes(get, "o/r", world.failed()),
+            [Note(check="canonical-files", text=ANNOTATED, job=job)],
+        )
+        same(
+            learn.notes(get, "o/r", world.failed(None)),
             [Note(check="canonical-files", text=ANNOTATED)],
         )
         same(learn.notes(get, "o/r", world.checks(*world.GREEN)), [])
