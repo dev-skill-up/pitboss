@@ -9,7 +9,7 @@ changes. The briefs of the worker and of the reviews say the rule.
 
 import json
 import unittest
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 
 from pitboss import cli
 
@@ -101,21 +101,35 @@ class TestMarkupLines(unittest.TestCase):
         has(out, "REVIEW_PLAN")
 
     def test_the_worker_and_review_briefs_say_the_rule(self) -> None:
-        """``next`` says the rule in a PR_CREATE, a plan check and a review line."""
-        lines = [*briefs(()), *briefs((world.PLAN_OK,))]
-        for verb in ("PR_CREATE", "PLAN_CHECK", "REVIEW"):
+        """``next`` says the rule in a PR_CREATE, a plan check and each review line."""
+        draft = {"pulls/3": world.pull(draft=True)}
+        lines = [
+            *briefs(()),
+            *briefs((world.PLAN_OK,)),
+            *briefs((world.PLAN_OK,), draft),
+        ]
+        for verb in ("PR_CREATE", "PLAN_CHECK", "REVIEW", "REVIEW_PLAN"):
             said = next(x for x in lines if f" {verb}: " in x)
             has(said, "add no line to a .md or .rst file")
 
+    def test_an_approval_on_record_does_not_merge(self) -> None:
+        """An approving review already posted is not one: the head is reviewed again."""
+        found = briefs((world.PLAN_OK, world.review()), {"pulls/3/files": ADDS})
+        has(found[0], " REVIEW: PR #3: review head")
 
-def briefs(thread: Sequence[str]) -> Sequence[str]:
+
+def briefs(
+    thread: Sequence[str], over: Mapping[str, str] | None = None
+) -> Sequence[str]:
     """Print ``next`` for the repository of PR 3.
 
     Args:
         thread: the comments of PR 3.
+        over: answers that replace the faked ones, by path.
 
     Returns:
         The lines it printed.
     """
-    _, out = run_with(cli.main, "next", "--repo", "o/r", call=fake(thread=thread))
+    call = fake(thread=thread, runs=over)
+    _, out = run_with(cli.main, "next", "--repo", "o/r", call=call)
     return out.splitlines()

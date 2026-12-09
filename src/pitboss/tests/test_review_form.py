@@ -179,6 +179,15 @@ class TestBodyFixed(unittest.TestCase):
             equal_to((0, "RECHECK_MISSING")),
         )
 
+    def test_an_approval_on_record_is_no_approval(self) -> None:
+        """pitboss#644's approval posted onto its real files (SPEC.md +1) does not
+        pass check-ready: the head is reviewed again (#635)."""
+        _, comments = printed(BODY_FIXED, *APPROVE, pr=PITBOSS_644)
+        assert_that(
+            ready_of(posted(Case(pr=REAL_644), comments), PITBOSS_644),
+            equal_to((1, "UNREVIEWED")),
+        )
+
     def test_body_unchanged_is_still_rejected(self) -> None:
         """A body as the review read it: still rejected, and no review is due."""
         _, comments = printed(OPEN, "--execution", "changes-needed", *CHECKS)
