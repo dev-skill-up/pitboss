@@ -22,6 +22,22 @@ DEPENDABOT: Mapping[str, object] = {"user": {"login": "dependabot[bot]"}}
 
 
 ANNOTATED = json.dumps([[dict(message=m) for m in ("Process completed.", LINE)]])
+LOG_88 = "the log at repos/o/r/actions/jobs/88/logs"
+FAILED_LOG = json.dumps([{"text": f"##[error]{LINE}\n"}])
+
+
+def logs(path: str) -> str:
+    """Answer the log of a job by its path.
+
+    Args:
+        path: the path.
+
+    Returns:
+        The answer.
+    """
+    return f"the log at {path}"
+
+
 OTHER = json.dumps([[dict(message="Process completed with exit code 1.")]])
 
 
@@ -38,7 +54,7 @@ def of(
     Returns:
         The state.
     """
-    note = Note(check="canonical-files", text=said)
+    note = Note(check="canonical-files", text=said, log=FAILED_LOG)
     texts = world.pull_texts(checks=world.failed(), **who)
     return parse.pull(dataclasses.replace(texts, notes=[note]), "o/r", 3, gates)
 
@@ -78,7 +94,7 @@ class TestNoSecrets(unittest.TestCase):
                 same(found.waiting, "dispatch")
 
     def test_the_edge_reads_the_annotations_of_each_failed_check(self) -> None:
-        """The note of a failed check is its annotations and its job (job 88).
+        """The note of a failed check is its annotations, its job (job 88) and its log.
 
         A green check has none; a failed run with no job of Actions has no job.
         """
@@ -97,18 +113,18 @@ class TestNoSecrets(unittest.TestCase):
             return next((v for k, v in answers.items() if path.endswith(k)), "[]")
 
         same(
-            learn.notes(get, "o/r", world.failed()),
-            [Note(check="canonical-files", text=ANNOTATED, job=job)],
+            learn.notes(get, logs, "o/r", world.failed()),
+            [Note(check="canonical-files", text=ANNOTATED, job=job, log=LOG_88)],
         )
         same(
-            learn.notes(get, "o/r", world.failed(None)),
+            learn.notes(get, logs, "o/r", world.failed(None)),
             [Note(check="canonical-files", text=ANNOTATED)],
         )
-        same(learn.notes(get, "o/r", world.checks(*world.GREEN)), [])
+        same(learn.notes(get, logs, "o/r", world.checks(*world.GREEN)), [])
 
     def test_checks_that_cannot_be_read_have_no_notes(self) -> None:
         """An answer that is not check runs says nothing."""
-        same(learn.notes(lambda path: "[]", "o/r", "not json"), [])
+        same(learn.notes(lambda path: "[]", logs, "o/r", "not json"), [])
 
     def test_next_prints_the_dispatch_for_the_failing_line(self) -> None:
         """The command line shows the dispatch of check.yml, from the log line."""

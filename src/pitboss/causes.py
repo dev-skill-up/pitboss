@@ -9,8 +9,9 @@ A failed job that started before an input it reads changed is stale. A failure w
 lines name a file of another repository that the PR does not have is that file's.
 
 A newest run that was cancelled, or whose runner was lost (its annotations say so,
-quire#1357), ended with no verdict on the PR (pitboss#595): on its first attempt
-its job is run again by itself. A later attempt that ends the same way is a failure.
+or its job's log has the runner's shutdown line, quire#1357), ended with no verdict
+on the PR (pitboss#595): on its first attempt its job is run again by itself. A later
+attempt that ends the same way is a failure.
 """
 
 import datetime
@@ -40,6 +41,9 @@ LOST = (
 DEPENDABOT = "dependabot[bot]"
 MISSING = re.compile(r"\bNo ([A-Z][A-Z0-9_]*) secret\b")
 PATH = re.compile(r"[\w.-]+(?:/[\w.-]+)+")
+SHUTDOWN = re.compile(
+    r"^\S+ ##\[error\]The runner has received a shutdown signal\.", re.MULTILINE
+)
 EPOCH = kinds.EPOCH
 
 
@@ -188,20 +192,26 @@ def secret_failures(notes: Sequence[Note], again: Set[str]) -> Sequence[Unsecret
 
 
 def runner_lost(note: Note) -> bool:
-    """Say whether a failed check run's annotations say its runner was lost.
+    """Say whether a failed run's annotations or its job's log say it lost its runner.
+
+    The log is read only when no annotation says so; a log that was not read
+    cannot be read.
 
     Args:
-        note: what it says.
+        note: what it says, and its job's log.
 
     Returns:
-        Whether a line says so.
+        Whether a line of the annotations says so, or the runner's error line
+        of a shutdown is in the log.
     """
     src = kinds.Source.ANNOTATIONS
-    return any(
+    said = any(
         lost in text_or_empty(src, line, "message")
         for line in joined(src, note.text)
         for lost in LOST
     )
+    logs = kinds.Source.LOGS
+    return said or bool(SHUTDOWN.search(text_of(logs, one(logs, note.log), "text")))
 
 
 def first_attempt(note: Note) -> bool:

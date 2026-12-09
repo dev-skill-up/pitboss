@@ -98,11 +98,13 @@ class Note:
         text: the annotations of the check run.
         job: the answer for its job of Actions, which names its attempt; empty for
             a run that is no job of Actions.
+        log: the log of that job, as ``runner.text`` reads it; empty likewise.
     """
 
     check: str
     text: str
     job: str = ""
+    log: str = ""
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)

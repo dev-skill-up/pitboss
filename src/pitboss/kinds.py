@@ -31,6 +31,7 @@ class Source(enum.Enum):
         RUNNERS: the workflow runs of a repository, which say its runner pressure.
         PERMISSIONS: a commenter's permission on a repository (keyword: trust).
         QUEUE: the merge queue branches of a PR (keyword: merge-queue-entry).
+        LOGS: the log of a job of Actions.
     """
 
     LIST = enum.auto()
@@ -51,6 +52,7 @@ class Source(enum.Enum):
     RUNNERS = enum.auto()
     PERMISSIONS = enum.auto()
     QUEUE = enum.auto()
+    LOGS = enum.auto()
 
 
 class Action(enum.Enum):
