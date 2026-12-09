@@ -11,7 +11,7 @@ from collections.abc import Sequence
 from . import facet_types as ft
 from . import kinds
 from .handles import explained
-from .lights import Light
+from .lights import GATES, Light
 from .seen import Seen
 from .states import CheckRed, ChecksPending, RecheckReady
 from .marks import checked_plan, gate_head
@@ -274,13 +274,17 @@ def standing_of(r: Seen) -> ft.Standing:
 def readiness_of(r: Seen) -> ft.Readiness:
     """Read what stands between a PR and its merge.
 
+    A relock does not wait on a gate's own status: no CI run ends it, and the merge
+    GitHub refuses for it is the action's ``Failed`` (pitboss#611).
+
     Args:
         r: what was read.
 
     Returns:
         The facets.
     """
-    lights = [x for _, x in r.lights]
+    own = GATES if r.flags.sections.relock else {}
+    lights = [x for name, x in r.lights if name not in own]
     green = bool(lights) and all(x is Light.GREEN for x in lights)
     lit = ft.Checks.GREEN if green else ft.Checks.PENDING
     red = ft.Checks.READY_RED if r.flags.reds.failed_ready else lit

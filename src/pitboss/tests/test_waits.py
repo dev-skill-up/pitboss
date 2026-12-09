@@ -30,7 +30,7 @@ from . import world
 from . import doubles as dbl
 from . import cliworld
 from .cliworld import fake
-from .patterns import has, same, world_pr
+from .patterns import has, same, status_row, world_pr
 
 
 def act_ticket(row: Mapping[str, object]) -> tuple[int, str, dbl.Writing]:
@@ -92,17 +92,21 @@ RELOCK_BRANCH = "relock/2026-12-08"
 RELOCK = "The daily relock (bats-lang/repository-prototype#269)."
 
 
-def relocked(git: Runner, bats: Runner) -> tuple[int, str, dbl.Writing]:
+def relocked(
+    git: Runner, bats: Runner, table: Mapping[str, str] | None = None
+) -> tuple[int, str, dbl.Writing]:
     """Act on the relock PR with the programs it runs given.
 
     Args:
         git: the ``git`` it runs.
         bats: the ``bats`` it runs.
+        table: what the repository answers, the green relock's by default.
 
     Returns:
         The exit status, what it printed and the ``gh`` it ran.
     """
-    return command(["act", "o/r", "3"], cliworld.answers(relock_pull()), (git, bats))
+    answered = table or cliworld.answers(relock_pull())
+    return command(["act", "o/r", "3"], answered, (git, bats))
 
 
 def relock_pull() -> str:
@@ -149,6 +153,20 @@ class TestRelock(unittest.TestCase):
         has(out, "status=128")
         has(out, "couldn't find remote ref")
         same((bats.ran, gh.written), ([], []))
+
+    def test_a_pending_gate_does_not_hold_the_relock_back(self) -> None:
+        """No CI run ends the pending ``adversarial-review``: the merge is tried.
+
+        GitHub refuses it for the pending required status, and the refusal is the
+        action's own outcome with GitHub's message.
+        """
+        gate = json.dumps([status_row("adversarial-review", "pending")])
+        table = {**cliworld.answers(relock_pull()), "/status": gate}
+        _, out, _ = command(["next", "o/r", "3"], table)
+        has(out, "MERGE_RELOCK: PR #3: a relock PR")
+        code, out, gh = relocked(dbl.Program(), dbl.Program(), table)
+        same(code, 0)
+        same([c[-3] for c in gh.written], ["repos/o/r/pulls/3/merge"])
 
     def test_a_relock_waiting_for_its_checks_is_not_merged(self) -> None:
         """A relock with a running check waits, as any PR does."""
