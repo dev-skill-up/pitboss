@@ -3,14 +3,15 @@
 import dataclasses
 import enum
 import re
-from collections.abc import Sequence, Set
+from collections.abc import Callable, Mapping, Sequence, Set
 
+from . import form_lines as first
 from .kinds import Source
 from .bad import Bad, Fields
 from .marks import read_body, recorded_plan
 from .fields import COMMENT_TEXT, COMMENT_TEXT_OR_EMPTY, one_of, text_of
 
-GRADE = re.compile(r"(approved|changes needed)(?:\s*(?:\(.*\)|[,;:.].*))?")
+GRADE = re.compile(first.GRADE_WORDS)
 
 
 TRUSTED = {"OWNER", "MEMBER", "COLLABORATOR"}
@@ -23,12 +24,6 @@ ASSOCIATIONS = TRUSTED | {
     "MANNEQUIN",
     "NONE",
 }
-
-
-HEADER = re.compile(r"^Independent review .* of head ([0-9a-f]{7,40}): (.+?)\s*$")
-
-
-OLD_HEADER = re.compile(r"^Verdict: (.+?)\.? Reviewed head ([0-9a-f]{7,40})\.?\s*$")
 
 
 RULING = re.compile(r"^Ruling: (.+?)\s*$", re.M)
@@ -68,6 +63,9 @@ class Event(enum.Enum):
     PLAN_REFUSED = enum.auto()
     GATE_APPROVED = enum.auto()
     GATE_OTHER = enum.auto()
+
+
+Reader = Callable[[str], Event]
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
@@ -151,16 +149,11 @@ def read_review(text: str) -> ReviewNote:
     Raises:
         Bad: when its head or a grade cannot be read.
     """
-    first = text.split("\n", 1)[0]
-    if head := HEADER.match(first):
-        sha, said = head[1], head[2]
-    elif old := OLD_HEADER.match(first):
-        sha, said = old[2], old[1]
-    else:
-        raise Bad(Source.COMMENTS, "head", first)
-    grade_of("grade", said)
+    found = first.REVIEW.match(text) or first.OLD_REVIEW.match(text)
+    if not found:
+        raise Bad(Source.COMMENTS, "head", text.partition("\n")[0])
     return ReviewNote(
-        sha=sha,
+        sha=found["sha"],
         plan=grade_line(text, "Plan"),
         execution=grade_line(text, "Execution") or grade_line(text, "Verdict"),
         digest=recorded_plan(text),
@@ -333,7 +326,7 @@ def trusted_bodies(comments: Sequence[Fields], writers: Set[str]) -> Sequence[st
     ]
 
 
-def comment_form(each: Fields, writers: Set[str]) -> tuple[str, str] | None:
+def comment_form(each: Fields, writers: Set[str]) -> tuple[Reader, str] | None:
     """Pick the trusted comments that are one of the forms.
 
     Args:
@@ -341,11 +334,11 @@ def comment_form(each: Fields, writers: Set[str]) -> tuple[str, str] | None:
         writers: the authors with write access (keyword: trust).
 
     Returns:
-        The form's name and the comment text, None for any other comment.
+        The form's reader and the comment text, None for any other comment.
     """
     body = COMMENT_TEXT_OR_EMPTY(each, "body")
-    names = [n for n in FORMS if body.startswith(n)]
-    return (names[0], body) if trusted(each, writers) and names else None
+    readers = [r for lines, r in FORMS.items() if lines.match(body)]
+    return (readers[0], body) if trusted(each, writers) and readers else None
 
 
 def review_event(text: str) -> Event:
@@ -360,13 +353,14 @@ def review_event(text: str) -> Event:
     return Event.REVIEW
 
 
-FORMS = {
-    "Independent review": review_event,
-    "Verdict:": review_event,
-    "Opus ruling": ruling,
-    "Ruling steps done": steps_done,
-    "Plan check\nPlan check:": plan_check,
-    "## Adversarial review": gate_review,
+FORMS: Mapping[re.Pattern[str], Reader] = {
+    first.REVIEW: review_event,
+    first.OLD_REVIEW: review_event,
+    first.RULING: ruling,
+    first.OLD_RULING: ruling,
+    first.STEPS_DONE: steps_done,
+    first.PLAN_CHECK: plan_check,
+    first.GATE: gate_review,
 }
 
 
@@ -385,9 +379,9 @@ def thread(
         The events in order, what each says, and the reviews in order.
     """
     every = [f for f in (comment_form(c, writers) for c in comments) if f is not None]
-    done = [i for i, (n, _) in enumerate(every) if FORMS[n] is steps_done]
+    done = [i for i, (r, _) in enumerate(every) if r is steps_done]
     start = max(done, default=0)
     found = every[start:]
-    reviews = [read_review(b) for n, b in found if FORMS[n] is review_event]
-    events = [FORMS[n](b) for n, b in found]
+    reviews = [read_review(b) for r, b in found if r is review_event]
+    events = [r(b) for r, b in found]
     return events, [b for _, b in found], reviews

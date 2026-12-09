@@ -1,6 +1,8 @@
 """Every wording a ticket states its dependency in names its items (pitboss#559).
 
-The samples are lines of open tickets of bats-lang, as they are written there.
+The samples are lines of open tickets of bats-lang, as they are written there; a
+wording that was found only inside a sentence has those words as a sentence of
+their own, since a wording inside a sentence is ordinary text (pitboss#597).
 """
 
 import unittest
@@ -53,7 +55,7 @@ SAMPLES: Mapping[fc.Wording, Sample] = {
         [("bats-lang/bridge", 267)],
     ),
     fc.Wording.NOT_STARTED_UNTIL: (
-        "Done-when: the form is gone; not started until bats-lang/array#82 is "
+        "Done-when: the form is gone. Not started until bats-lang/array#82 is "
         "published and no dependent's newest archive uses it.",
         [("bats-lang/array", 82)],
     ),
@@ -83,13 +85,13 @@ SAMPLES: Mapping[fc.Wording, Sample] = {
         [(BATS, 12)],
     ),
     fc.Wording.HELD_BY: (
-        "The change cannot be done with the current compiler and is held by "
+        "The change cannot be done with the current compiler. Held by "
         "bats-lang/bats#660.\n\n## Done-when",
         [(BATS, 660)],
     ),
     fc.Wording.ONCE_MERGED: (
-        "Removes the form once bats-lang/quire#1115 has merged (overlap rule, "
-        "repository-prototype#681).",
+        "Removes the form. Once bats-lang/quire#1115 has merged (overlap rule, "
+        "repository-prototype#681), it is removed.",
         [("bats-lang/quire", 1115)],
     ),
 }
@@ -105,6 +107,17 @@ NOT_A_DEPENDENCY = [
     "A flag that holds #5 once.",
     "## Not before\n\nEvery dependent has moved. See #7.",
     "Not started while a dependent's newest archive calls the old form.",
+    # Inside a sentence: what holds a file, a step, a quote (pitboss#597).
+    "Done-when: the form is gone; not started until bats-lang/array#82 is published.",
+    "The change cannot be done with the current compiler and is held by bats#660.",
+    "Removes the form once bats-lang/quire#1115 has merged (overlap rule).",
+    "Quire check.yml is held by templates (#651), so the fix is a template: "
+    "quire#1243 form.",
+    "PR #3: in the merge queue or bound for it; wait for the queue",
+    "ticket #1353: wait for PR #1367",
+    "Blocked on: bats#879 is not needed unless the file is a template.",
+    "`Blocked by #5`, a quote.\n\n```\nBlocked by #6\n```\n\n> Blocked by #8",
+    "| #1279 | Blocked on bats#667 |",
 ]
 
 

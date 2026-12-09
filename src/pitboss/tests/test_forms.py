@@ -69,13 +69,13 @@ class TestOldForms(unittest.TestCase):
             [
                 ("Plan", [{"plan": "maybe (fixed)"}]),
                 ("Plan check", ["Plan check\nPlan check: later, maybe"]),
-                ("Ruling", ["Opus ruling at head x."]),
+                ("Ruling", [f"Opus ruling at head {world.HEAD}."]),
             ],
         )
 
     def test_rulings_with_steps(self) -> None:
         """The steps of a ruling are pending until the PR is changed."""
-        steps = "Opus ruling at head x.\nSteps: 1. do it"
+        steps = f"Opus ruling at head {world.HEAD}.\nSteps: 1. do it"
         unchanged = ruling_at(world.HEAD, BODY_NOW)
         body = ruling_at(world.HEAD, "0" * 16)
         head = ruling_at("b" * 40, BODY_NOW)

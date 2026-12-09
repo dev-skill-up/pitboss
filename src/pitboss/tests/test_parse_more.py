@@ -67,14 +67,11 @@ class TestRefusals(unittest.TestCase):
 
     def test_unknown_grades(self) -> None:
         """A grade the parser does not know is named."""
-        header = f"Independent review (x) of head {world.HEAD}: perhaps"
         shapes.sweep_thread(
             self,
             [
                 ("Plan", [{"plan": "maybe"}]),
                 ("Verdict", [{"execution": "fine"}]),
-                ("grade", [header]),
-                ("head", ["Independent review of nothing"]),
                 ("Plan-digest", [{"digest": "XYZ"}]),
             ],
         )
@@ -84,7 +81,7 @@ class TestRefusals(unittest.TestCase):
         shapes.sweep_thread(
             self,
             [
-                ("Ruling", ["Opus ruling"]),
+                ("Ruling", [f"Opus ruling at head {world.HEAD}."]),
                 ("Ruling", ["Opus ruling\nRuling: shrug"]),
                 ("Plan check", ["Plan check\nPlan check:"]),
                 ("Plan check", ["Plan check\nPlan check: maybe"]),
