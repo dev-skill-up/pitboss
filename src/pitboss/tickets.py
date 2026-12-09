@@ -92,47 +92,61 @@ def ticket(
     """
     n = whole(kinds.Source.ISSUE, data, "number")
     state = one_of(kinds.Source.ISSUE, "state", issue_text(data, "state"), STATES)
-    fixed = by.get(handles.Ref(repo=repo, number=n))
+    ref = handles.Ref(repo=repo, number=n)
+    fixed = by.get(ref)
     if state == "closed":
         return None
     if fixed is None:
-        return unfixed(data, n, repo, known)
+        return unfixed(data, ref, known)
     return TicketHasPr(number=n, pull=fixed)
 
 
-def unfixed(
-    data: Mapping[str, object], n: int, repo: str, known: handles.Known
-) -> TicketState:
-    """Read an open ticket that no PR fixes.
+def unfixed(data: Fields, ref: handles.Ref, known: handles.Known) -> TicketState:
+    """Read an open ticket that no PR fixes, by its priority label.
 
     Args:
         data: the issue.
-        n: its number.
-        repo: ``owner/name``.
+        ref: the ticket.
         known: what was read of the items the ticket names.
 
     Returns:
-        ``Unprioritized`` when it has no priority label, ``LowPriority`` when it
-        is labeled p3, ``TicketSplit`` when it
-        is a step an open item lists, ``TicketPiece`` when it is a piece of an open
-        item, ``TicketBlocked`` when an item it waits for is open, else
-        ``TicketNeedsPr``.
+        ``Unprioritized`` unlabeled, ``LowPriority`` for p3, else ``worked``'s state.
     """
-    priority = priority_of(data)
-    if priority is None:
-        return Unprioritized(number=n)
-    if priority is ticketed.Priority.LOW:
-        return LowPriority(number=n)
-    split = splitting.split_of(n, form_of(data, priority), repo, known)
+    match priority_of(data):
+        case None:
+            return Unprioritized(number=ref.number)
+        case ticketed.Priority.LOW:
+            return LowPriority(number=ref.number)
+        case priority:
+            return worked(data, ref, priority, known)
+
+
+def worked(
+    data: Fields, ref: handles.Ref, priority: ticketed.Priority, known: handles.Known
+) -> TicketState:
+    """Read an open ticket that no PR fixes, labeled p0, p1 or p2.
+
+    Args:
+        data: the issue.
+        ref: the ticket.
+        priority: its priority label.
+        known: what was read of the items the ticket names.
+
+    Returns:
+        A step (``TicketSplit``), a piece (``TicketPiece``), waiting for open items
+        (``TicketBlocked``) or for words (``TicketConditional``), or ``TicketNeedsPr``.
+    """
+    split = splitting.split_of(ref.number, form_of(data, priority), ref.repo, known)
     if split:
         return split
-    waits = blocking.open_among(known.answers, wanted(data, repo))
+    named = wanted(data, ref.repo)
+    waits = blocking.open_among(known.answers, named)
     if waits:
-        return TicketBlocked(number=n, refs=waits)
-    said = [] if wanted(data, repo) else blocking.conditions(issue_empty(data, "body"))
+        return TicketBlocked(number=ref.number, refs=waits)
+    said = [] if named else blocking.conditions(issue_empty(data, "body"))
     if said:
-        return TicketConditional(number=n, conditions=said)
-    return TicketNeedsPr(number=n, form=form_of(data, priority))
+        return TicketConditional(number=ref.number, conditions=said)
+    return TicketNeedsPr(number=ref.number, form=form_of(data, priority))
 
 
 def body_text(text: str) -> str:
