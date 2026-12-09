@@ -117,14 +117,28 @@ def pull_seen(draft: bool) -> str:
     return json.dumps([then])
 
 
-def comments_seen() -> str:
+def comments_seen(*more: Row) -> str:
     """The comments posted before the ticket saw the PR.
+
+    Args:
+        *more: comments posted after them.
 
     Returns:
         The slurped answer.
     """
     rows = first_page(BATS_697, "comments")
-    return json.dumps([[c for c in rows if str(c["created_at"]) < SEEN]])
+    return json.dumps([[*(c for c in rows if str(c["created_at"]) < SEEN), *more]])
+
+
+def refusal() -> Row:
+    """A plan check that refuses the Plan as it is, made of bats#697's first.
+
+    Returns:
+        The comment, posted after the ruling and before the ticket saw the PR.
+    """
+    first = first_page(BATS_697, "comments")[0]
+    body = "Plan check\nPlan check: refused\nPlan-digest: 718beedbf5bdd7b8\n\nNo row."
+    return {**first, "id": 1, "body": body, "created_at": "2026-12-03T06:30:00Z"}
 
 
 # The answers kept as GitHub gave them, by the part of the path each answers.
@@ -143,11 +157,13 @@ class Then:
         checks: the check runs of its head.
         statuses: the commit statuses of its head.
         draft: whether it is a draft.
+        comments: the comments of the PR.
     """
 
     checks: str
     statuses: str = BATS_697.answers["status"]
     draft: bool = True
+    comments: str = comments_seen()
 
 
 def bats_697(then: Then) -> Writing:
@@ -162,7 +178,7 @@ def bats_697(then: Then) -> Writing:
     kept = {path: BATS_697.answers[name] for path, name in KEPT.items()}
     open_items = {"pulls?state=open": f"[{pull_seen(then.draft)}]"}
     seen = {
-        "issues/697/comments": comments_seen(),
+        "issues/697/comments": then.comments,
         "issues/562": BATS_697.tickets[562],
         "check-runs": then.checks,
         "/status": then.statuses,
@@ -232,3 +248,17 @@ class TestWhatIsWaitedFor(unittest.TestCase):
     def test_check_ready_does_not_wait(self) -> None:
         """Read without its CI, as check-ready reads it: the plan check."""
         typed(state_of(RUN, Sight.WITHOUT_CI), Tag.PLAN_UNCHECKED)
+
+
+class TestRefusedPlan(unittest.TestCase):
+    """A draft whose Plan the newest plan check refused waits for its run too."""
+
+    def test_it_waits_for_the_run(self) -> None:
+        """Its checks running: the run, not the plan check again."""
+        refused = dataclasses.replace(RUN, comments=comments_seen(refusal()))
+        typed(state_of(refused), Tag.DRAFT_CHECKS_PENDING)
+
+    def test_once_the_run_ended_green_it_is_plan_checked_again(self) -> None:
+        """Every check green: the refused Plan is checked again, as before."""
+        refused = dataclasses.replace(GREEN, comments=comments_seen(refusal()))
+        typed(state_of(refused), Tag.PLAN_REFUSED)
