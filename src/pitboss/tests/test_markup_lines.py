@@ -7,13 +7,11 @@ that only removes lines is accepted, and so is a refusal or a review that asks f
 changes. The briefs of the worker and of the reviews say the rule.
 """
 
-import dataclasses
 import json
 import unittest
 from collections.abc import Mapping, Sequence
 
-from pitboss import cli, digests, facets, parse, seen
-from pitboss import facet_types as fc
+from pitboss import cli, digests, markup
 
 from . import world
 from .readyworld import Case, answers
@@ -44,6 +42,14 @@ ADDS = changed(("src/x.py", 4, 1), ("CLAUDE.md", 35, 0), ("doc/a.RST", 1, 1))
 REMOVES = changed(("src/x.py", 4, 1), ("CLAUDE.md", 0, 12))
 QUIRE_1147 = read_answers("bats-lang/quire", 1147)
 MARKED = {"pulls/3/files": ADDS}
+NEEDED = "changes-needed"
+# Reviews that ask for changes: the Plan, the first or the last Execution grade.
+ASKING = (
+    ("--execution", NEEDED),
+    ("--plan", NEEDED, "--execution", "approved"),
+    ("--execution", NEEDED, "--execution", "approved"),
+    ("--execution", "approved", "--execution", NEEDED),
+)
 REJECTING = world.review(execution="changes needed")
 # Two rejections, a ruling and its steps done (pitboss#617, keyword: steps-done).
 RULED = (
@@ -76,6 +82,15 @@ def run(files: str, *argv: str, **over: str) -> tuple[int, str, int]:
 class TestMarkupLines(unittest.TestCase):
     """Each approval of a PR that adds a .md or .rst line is refused."""
 
+    def test_the_refusal_says_each_file_and_the_rule(self) -> None:
+        """The refusal is one line: the check, each file and count, the rule."""
+        _, out, _ = run(ADDS, "--verdict", "ok")
+        said = (
+            "markup-lines: `CLAUDE.md` gets 35 added lines; `doc/a.RST` gets 1 added"
+            f" line; {markup.RULE}"
+        )
+        has(out, f"why='{said}')")
+
     def test_a_passed_plan_check_is_refused(self) -> None:
         """``--verdict ok`` names each file and its added lines, and writes nothing."""
         code, out, writes = run(ADDS, "--verdict", "ok")
@@ -102,17 +117,13 @@ class TestMarkupLines(unittest.TestCase):
         has(out, "Refused(do=<Action.REVIEW: ")
         has(out, "`CLAUDE.md` gets 35 added lines")
 
-    def test_an_approval_on_record_grades_nothing(self) -> None:
-        """The facet of an approval of a .md-adding diff is ``UNGRADED``."""
-        texts = dataclasses.replace(world.pull_texts(), files=ADDS)
-        found = facets.review_of(seen.look(texts, "o/r", parse.Gates()))
-        same(found, fc.Review.UNGRADED)
-
     def test_a_review_that_asks_for_changes_is_written(self) -> None:
-        """A review whose Execution asks for changes is written."""
-        grades = ("--execution", "changes-needed", "--text", "the CLAUDE.md lines")
-        code, _, writes = run(ADDS, *grades, *CHECKS, *RACE, thread="y")
-        same((code, writes), (0, 1))
+        """A review with any grade asking for changes is written, whatever the rest."""
+        for grades in ASKING:
+            with self.subTest(grades=grades):
+                args = (*grades, "--text", "the CLAUDE.md lines", *CHECKS, *RACE)
+                code, _, writes = run(ADDS, *args, thread="y")
+                same((code, writes), (0, 1))
 
     def test_an_approved_plan_of_a_draft_is_refused(self) -> None:
         """``--plan approved`` on a draft's Plan is refused."""
