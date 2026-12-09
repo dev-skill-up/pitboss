@@ -224,7 +224,10 @@ def brief_merge(state: s.PullState) -> str:
                 f"{repo}#{pr.number} at head {pr.head}"
             )
         case s.Plain(tag=Tag.QUEUED, pr=pr):
-            return f"PR #{pr.number}: auto-merge is enabled; wait for the queue"
+            return (
+                f"PR #{pr.number}: in the merge queue or bound for it; "
+                "wait for the queue"
+            )
         case _:
             return f"PR #{state.pr.number}: merge it"
 

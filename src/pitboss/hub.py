@@ -6,7 +6,7 @@ import subprocess
 import urllib.parse
 from collections.abc import Mapping, Sequence
 
-from . import learn, outcomes, pulls, seen, trust, vouching, waiting, writes
+from . import based, learn, outcomes, pulls, seen, trust, vouching, waiting, writes
 from .runner import Runner as Runner, get as get
 from . import handles
 from .kinds import Action as Verb
@@ -101,20 +101,6 @@ def plans(
     return [(r, get(run, f"repos/{r.repo}/issues/{r.number}/comments")) for r in refs]
 
 
-def on_base(run: Runner, root: str, base: str) -> str:
-    """Read the rules of a base branch.
-
-    Args:
-        run: runs ``gh``.
-        root: ``repos/owner/name``.
-        base: the branch, empty when the PR could not be read.
-
-    Returns:
-        The answer, an empty list without a branch.
-    """
-    return get(run, f"{root}/rules/branches/{base}") if base else "[]"
-
-
 def permission(run: Runner, repo: str, login: str) -> tuple[str, str]:
     """Read a commenter's permission on the repository (keyword: trust).
 
@@ -130,35 +116,20 @@ def permission(run: Runner, repo: str, login: str) -> tuple[str, str]:
     return login, get(run, f"repos/{repo}/collaborators/{quoted}/permission")
 
 
-def asked(run: Runner, repo: str, comments: str) -> trust.Commented:
-    """Read the permission of each author the comments' association does not trust.
-
-    Args:
-        run: runs ``gh``.
-        repo: ``owner/name``.
-        comments: the comments answer.
-
-    Returns:
-        The comments, with each such login and its answer (keyword: trust).
-    """
-    found = [permission(run, repo, x) for x in vouching.unvouched(comments)]
-    return trust.Commented(comments=comments, permissions=found)
-
-
-def judged(run: Runner, repo: str, number: int, pull: str) -> tuple[str, str]:
-    """Read what a PR changes and the rules of its base.
+def asked(run: Runner, repo: str, number: int) -> trust.Commented:
+    """Read a PR's comments, and the access of each author not trusted by association.
 
     Args:
         run: runs ``gh``.
         repo: ``owner/name``.
         number: the PR.
-        pull: the PR's answer.
 
     Returns:
-        The files it changes, and the rules of its base branch.
+        The comments, with each such login and its answer (keyword: trust).
     """
-    files = get(run, f"repos/{repo}/pulls/{number}/files")
-    return files, on_base(run, f"repos/{repo}", pulls.base_of(pull))
+    comments = get(run, f"repos/{repo}/issues/{number}/comments")
+    found = [permission(run, repo, x) for x in vouching.unvouched(comments)]
+    return trust.Commented(comments=comments, permissions=found)
 
 
 def fetch(run: Runner, repo: str, number: int) -> seen.Texts:
@@ -173,10 +144,9 @@ def fetch(run: Runner, repo: str, number: int) -> seen.Texts:
         The text of each answer.
     """
     pull = get(run, f"repos/{repo}/pulls/{number}")
-    commented = asked(run, repo, get(run, f"repos/{repo}/issues/{number}/comments"))
+    commented = asked(run, repo, number)
     tickets = items(run, pulls.refs_of(pull, repo))
     checks, statuses, learned, notes = learn.checked(run, repo, pulls.head_of(pull))
-    files, rules = judged(run, repo, number, pull)
     return seen.Texts(
         tickets=tickets,
         learned=learned,
@@ -185,9 +155,9 @@ def fetch(run: Runner, repo: str, number: int) -> seen.Texts:
         pull=pull,
         commented=commented,
         checks=checks,
-        files=files,
+        files=get(run, f"repos/{repo}/pulls/{number}/files"),
         statuses=statuses,
-        rules=rules,
+        base=based.read(run, repo, number, pull),
     )
 
 
