@@ -9,14 +9,14 @@ import dataclasses
 from collections.abc import Sequence
 
 from . import facet_types as ft
-from . import kinds
+from . import kinds, markup
 from .handles import explained
 from .lights import GATES, Light, checks_of
 from .seen import Seen
 from .states import CheckRed, ChecksPending, RecheckReady
 from .marks import checked_plan, gate_head
 from .plan_waits import plan_wait_of
-from .thread import Event, ReviewNote, ruling_marks
+from .thread import Event, ReviewNote, rejecting, ruling_marks
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
@@ -141,18 +141,6 @@ def plan_of(r: Seen) -> ft.PlanCheck:
     return checks[marks[-1][0]] if marks else ft.PlanCheck.UNCHECKED
 
 
-def rejecting(note: ReviewNote) -> bool:
-    """Say whether a review asks for changes.
-
-    Args:
-        note: the review.
-
-    Returns:
-        Whether it grades the Plan or the Execution as changes needed.
-    """
-    return "changes needed" in (note.plan, note.execution)
-
-
 def last_of(r: Seen) -> ReviewNote | None:
     """Read the newest review that names the head.
 
@@ -205,14 +193,17 @@ def review_of(r: Seen) -> ft.Review:
         r: what was read.
 
     Returns:
-        The facet.
+        The facet; an approval of a diff that adds a .md or .rst line approves
+        nothing (``markup.held``, pitboss#635), so the head is reviewed again.
     """
     last = last_of(r)
     if last is None:
         return ft.Review.NONE
     if last.digest not in {*r.flags.digests, ""}:
         return ft.Review.PLAN_EDITED
-    return graded_of(r, last)
+    graded = graded_of(r, last)
+    held = markup.held(r.subject.markup, graded is ft.Review.APPROVED)
+    return ft.Review.UNGRADED if held else graded
 
 
 def gate_of(r: Seen) -> ft.Gate:

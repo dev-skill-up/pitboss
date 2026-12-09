@@ -7,7 +7,7 @@ a type guard, so an action never gets a state it was not written for.
 from collections.abc import Callable, Mapping
 from typing import TypeGuard, TypeVar
 
-from . import actions, breaking, noting
+from . import actions, approvals, breaking, noting
 from . import briefs, outcomes, pending, taking
 from .kinds import Action as Verb, Do, Tag, Unparseable
 from . import states as s
@@ -320,11 +320,15 @@ ACTIONS: Mapping[Verb, Act] = {
     Verb.UPDATE_BRANCH: only(conflicted, actions.update_branch),
     Verb.DISPATCH: only(needs_e2e, actions.dispatch),
     Verb.PUSH: only(pushable, actions.push),
-    Verb.REVIEW: only(reviewable, actions.review),
-    Verb.REVIEW_PLAN: only(plannable, actions.review_plan),
+    Verb.REVIEW: only(reviewable, approvals.unmarked(Verb.REVIEW, actions.review)),
+    Verb.REVIEW_PLAN: only(
+        plannable, approvals.unmarked(Verb.REVIEW_PLAN, actions.review_plan)
+    ),
     Verb.RERUN: only(outdated, actions.rerun),
     Verb.RERUN_JOB: only(recheck_ready, actions.rerun_job),
-    Verb.PLAN_CHECK: only(plan_open, actions.plan_check),
+    Verb.PLAN_CHECK: only(
+        plan_open, approvals.unmarked(Verb.PLAN_CHECK, actions.plan_check)
+    ),
     Verb.STEPS_DONE: only(ruling_steps, actions.steps_done),
     Verb.RULING: only(rejected_again, actions.ruling),
     Verb.PR_CREATE: only(ticket_needs_pr, actions.pr_create),

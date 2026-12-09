@@ -72,7 +72,7 @@ def overall_of(ask: asks.Ask) -> str:
     Returns:
         The words of the lowest grade.
     """
-    return GRADE_TEXT[min([ask.plan, *ask.execution])]
+    return GRADE_TEXT[asks.lowest(ask)]
 
 
 def review_text(ask: asks.Ask, state: Reviewable) -> str:

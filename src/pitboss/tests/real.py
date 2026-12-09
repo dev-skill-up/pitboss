@@ -139,3 +139,24 @@ REOPENED_TICKET = DATA / "bats-lang" / "bats" / "716"
 REOPENED_ISSUE = (REOPENED_TICKET / "issue.json").read_text()
 REOPENED_TIMELINE = (REOPENED_TICKET / "timeline.json").read_text()
 REOPENED_ROW: Row = json.loads(REOPENED_ISSUE)[0]
+
+
+def unmarked(pr: PullAnswers) -> PullAnswers:
+    """Leave a real PR's .md and .rst files out of its files answer.
+
+    A recorded PR that was approved with a .md line added (quire#1147,
+    pitboss#644) is no approval now (pitboss#635); a test of what follows its
+    approval reads it without those files.
+
+    Args:
+        pr: the PR.
+
+    Returns:
+        The same answers, its files without any .md or .rst file.
+    """
+    pages = json.loads(pr.answers["files"])
+    kept = [
+        [f for f in page if not str(f["filename"]).lower().endswith((".md", ".rst"))]
+        for page in pages
+    ]
+    return dataclasses.replace(pr, answers={**pr.answers, "files": json.dumps(kept)})

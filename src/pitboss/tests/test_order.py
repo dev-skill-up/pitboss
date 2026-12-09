@@ -8,6 +8,7 @@ from collections.abc import Mapping, Sequence
 from hamcrest import assert_that, contains_string, equal_to
 
 from pitboss import cli, hub
+from pitboss.markup import RULE
 
 from . import world
 from .cliworld import one_issue
@@ -143,7 +144,8 @@ class TestOrder(unittest.TestCase):
             ticket=repository([row(8, 3, "p0")]),
         )
         assert_that(
-            lines[0], equal_to("p0 o/ticket PR_CREATE: ticket #8: open a PR for T8")
+            lines[0],
+            equal_to(f"p0 o/ticket PR_CREATE: ticket #8: open a PR for T8; {RULE}"),
         )
         assert_that(lines[1], contains_string("p1 o/review REVIEW: PR #3"))
         assert_that(lines[2], equal_to("p2 o/step MERGE: PR #3: merge it"))
@@ -166,7 +168,7 @@ class TestOrder(unittest.TestCase):
             lines,
             equal_to(
                 [
-                    "p2 o/r PR_CREATE: ticket #10: open a PR for T10",
+                    f"p2 o/r PR_CREATE: ticket #10: open a PR for T10; {RULE}",
                     "none o/r OWNER: ticket #9: no priority label; "
                     "only the owner sets it, skip",
                 ]
@@ -202,8 +204,8 @@ class TestOrder(unittest.TestCase):
             lines,
             equal_to(
                 [
-                    "p0 o/a PR_CREATE: ticket #8: open a PR for T8",
-                    "p2 o/b PR_CREATE: ticket #5: open a PR for T5",
+                    f"p0 o/a PR_CREATE: ticket #8: open a PR for T8; {RULE}",
+                    f"p2 o/b PR_CREATE: ticket #5: open a PR for T5; {RULE}",
                     "none o/a FILE_BUG: #9: fix the parsing issue: "
                     "ISSUE field labels held 'p0,p1'",
                 ]
@@ -225,7 +227,8 @@ class TestTickets(unittest.TestCase):
         rows = [row(272, 3, "p3"), row(265, 2, "p2"), row(241, 1, "p3")]
         lines = next_lines(r=repository(rows))
         assert_that(
-            lines, equal_to(["p2 o/r PR_CREATE: ticket #265: open a PR for T265"])
+            lines,
+            equal_to([f"p2 o/r PR_CREATE: ticket #265: open a PR for T265; {RULE}"]),
         )
 
     def test_ticket_order_is_priority_then_oldest(self) -> None:

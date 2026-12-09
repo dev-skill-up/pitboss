@@ -31,10 +31,11 @@ from . import world
 from .cliworld import run
 from .doubles import Answering, Table, Writing
 from .readyworld import Case, table_of
-from .real import read_answers
+from .real import read_answers, unmarked
 
-# quire#1147 as GitHub answered it: plan-checked, reviewed and approved at its head.
-REVIEWED = Case(pr=read_answers("bats-lang/quire", 1147))
+# quire#1147 as GitHub answered it: plan-checked, reviewed and approved at its head;
+# its .md files left out (``unmarked``), since that approval is none (pitboss#635).
+REVIEWED = Case(pr=unmarked(read_answers("bats-lang/quire", 1147)))
 JOB = 147676660127
 # A check run: its name, status, conclusion and its workflow run's check suite.
 Row = tuple[str, str, str | None, int]

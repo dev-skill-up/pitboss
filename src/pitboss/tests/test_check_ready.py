@@ -29,10 +29,10 @@ from .readyworld import (
     answers,
     plan_check,
 )
-from .real import PullAnswers, pull_field, read_answers
+from .real import PullAnswers, pull_field, read_answers, unmarked
 
 UNCHECKED_PULL = read_answers("bats-lang/quire", 1157)
-REVIEWED_PULL = read_answers("bats-lang/quire", 1147)
+REVIEWED_PULL = unmarked(read_answers("bats-lang/quire", 1147))
 RELOCK_PULL = read_answers("bats-lang/xml-tree", 77)
 # pitboss#584 at its head, as pitboss's own check-ready job (pitboss#587) reads it.
 PITBOSS_PULL = read_answers("dev-skill-up/pitboss", 584)
@@ -226,7 +226,7 @@ class TestCheckReadyStates(unittest.TestCase):
         assert_that(ready(CHECKED), equal_to((1, "DRAFT_UNREVIEWED")))
 
     def test_real_plan_check_and_review(self) -> None:
-        """quire#1147 as it is: a real plan check and a review of the head: ready."""
+        """quire#1147 without its .md files: a real plan check and review: ready."""
         assert_that(ready(REVIEWED), equal_to((0, "QUEUEABLE")))
 
     def test_rejected(self) -> None:

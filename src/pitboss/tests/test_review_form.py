@@ -6,7 +6,9 @@ What the command prints is posted back as the PR's next comments, and
 ``check-ready`` reads them.
 """
 
+import contextlib
 import dataclasses
+import io
 import json
 import re
 import unittest
@@ -18,7 +20,7 @@ from pitboss import cli, composed, digests, ready
 
 from .cliworld import run
 from .readyworld import Case, answers, plan_check, with_statuses
-from .real import pull_field, read_answers
+from .real import pull_field, read_answers, unmarked
 
 QUIRE_PULL = read_answers("bats-lang/quire", 1157)
 QUIRE_1157 = ("bats-lang/quire", "1157")
@@ -41,7 +43,10 @@ GATED = dataclasses.replace(
 )
 HEAD = str(json.loads(QUIRE_PULL.answers["pull"])[0]["head"]["sha"])
 # pitboss#644: a changes-needed review of its head, then its body edited (pitboss#645).
-BODY_FIXED = Case(pr=read_answers("dev-skill-up/pitboss", 644))
+# Its diff changed a line of SPEC.md, which an approval refuses (pitboss#635), so the
+# cases that approve it read its files without that one.
+REAL_644 = read_answers("dev-skill-up/pitboss", 644)
+BODY_FIXED = Case(pr=unmarked(REAL_644))
 PITBOSS_644 = ("dev-skill-up/pitboss", "644")
 
 
@@ -148,6 +153,14 @@ class TestBodyFixed(unittest.TestCase):
         code, comments = printed(BODY_FIXED, *APPROVE, pr=PITBOSS_644)
         assert_that((code, len(comments)), equal_to((0, 1)))
 
+    def test_the_real_head_is_not_approved(self) -> None:
+        """pitboss#644 as it was: its SPEC.md line refuses the approval (#635)."""
+        said = io.StringIO()
+        with contextlib.redirect_stderr(said):
+            code, comments = printed(Case(pr=REAL_644), *APPROVE, pr=PITBOSS_644)
+        named = "`SPEC.md` gets 1 added line;" in said.getvalue()
+        assert_that((code, comments, named), equal_to((1, [], True)))
+
     def test_fresh_approval_ends_the_rejection(self) -> None:
         """pitboss#644: the fresh approval of the head is the review that decides.
 
@@ -158,6 +171,18 @@ class TestBodyFixed(unittest.TestCase):
         assert_that(
             ready_of(posted(BODY_FIXED, comments), PITBOSS_644),
             equal_to((0, "RECHECK_MISSING")),
+        )
+
+    def test_an_approval_on_record_is_no_approval(self) -> None:
+        """pitboss#644's approval, posted on its real files, is no approval (#635).
+
+        Its files add a line to SPEC.md, so check-ready does not pass it and the
+        head is reviewed again.
+        """
+        _, comments = printed(BODY_FIXED, *APPROVE, pr=PITBOSS_644)
+        assert_that(
+            ready_of(posted(Case(pr=REAL_644), comments), PITBOSS_644),
+            equal_to((1, "UNREVIEWED")),
         )
 
     def test_body_unchanged_is_still_rejected(self) -> None:

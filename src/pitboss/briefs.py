@@ -4,7 +4,7 @@ import datetime
 from collections.abc import Mapping
 
 from . import handles
-from . import kinds
+from . import kinds, markup
 from . import states as s
 from . import any_state
 from . import pressure_states
@@ -127,7 +127,7 @@ def brief_check(state: s.PullState) -> str:
         case s.CheckRed(pr=pr, failed=failed):
             return f"PR #{pr.number}: fix the failed checks {', '.join(failed)}"
         case s.Subjected(tag=Tag.PLAN_UNCHECKED, pr=pr):
-            return f"PR #{pr.number}: check the Plan"
+            return f"PR #{pr.number}: check the Plan; {markup.RULE}"
         case s.PlanRefused(pr=pr, grounds=grounds):
             return f"PR #{pr.number}: the plan check refused the Plan: {grounds}"
         case _:
@@ -166,9 +166,11 @@ def brief_waiting(state: s.PullState) -> str:
             return pr_line(pr, f"cannot be worked on until {handles.waits_of(on)}")
         case s.Subjected(tag=Tag.DRAFT_UNREVIEWED, pr=pr):
             how = "the Execution waits until it leaves draft"
-            return pr_line(pr, f"review the Plan of head {pr.head}; {how}")
+            return pr_line(
+                pr, f"review the Plan of head {pr.head}; {how}; {markup.RULE}"
+            )
         case s.Subjected(tag=Tag.UNREVIEWED, pr=pr):
-            return f"PR #{pr.number}: review head {pr.head}"
+            return f"PR #{pr.number}: review head {pr.head}; {markup.RULE}"
         case _:
             return brief_review(state)
 
