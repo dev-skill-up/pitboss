@@ -4,22 +4,22 @@ import argparse
 from collections.abc import Sequence
 
 from . import branches, hub, machine, outcomes, sweeping, writes
-from .branch_states import Branch
+from .branch_states import BranchKept, Judged
 from .kinds import Unparseable, described
 
 EDGES = {True: hub.Github, False: hub.Dry}
 PAST = {True: "deleted", False: "would delete"}
 
 
-def read(call: hub.Runner, repo: str) -> Sequence[Branch] | Unparseable:
-    """Read the branches of a repository into their states.
+def read(call: hub.Runner, repo: str) -> Sequence[Judged] | Unparseable:
+    """Read the branches of a repository and judge each: stale or kept.
 
     Args:
         call: runs ``gh``.
         repo: ``owner/name``.
 
     Returns:
-        A state for each branch, or the ``Unparseable`` that names the input.
+        Each branch, stale or kept, or the ``Unparseable`` that names the input.
     """
     return branches.states(
         hub.at(call, "repos", repo, "branches"),
@@ -29,10 +29,28 @@ def read(call: hub.Runner, repo: str) -> Sequence[Branch] | Unparseable:
     )
 
 
+def disposed(state: Judged, edge: writes.Hub, past: str) -> tuple[str, bool]:
+    """Say a kept branch, or run the machine's action on a stale one and say it.
+
+    Args:
+        state: the branch.
+        edge: the edge that writes.
+        past: ``deleted`` for a run, ``would delete`` for a dry run.
+
+    Returns:
+        Its line, and whether its delete failed.
+    """
+    if isinstance(state, BranchKept):
+        return branches.said_kept(state), False
+    outcome = sweeping.run(machine.next_rule(state).do, state, edge)
+    failed = isinstance(outcome, outcomes.Failed)
+    return sweeping.said(outcome, state.name, past), failed
+
+
 def stale_branches_command(
     options: argparse.Namespace, call: hub.Runner, git: hub.Runner
 ) -> int:
-    """List the remote branches whose PRs are all merged or closed, or delete them.
+    """Say each remote branch: kept and why, or stale and deleted (or would be).
 
     Args:
         options: the command line; the branches are deleted only with
@@ -48,7 +66,6 @@ def stale_branches_command(
         print(f"{options.repo}: {described(found)}")
         return 1
     edge: writes.Hub = EDGES[options.no_dry_run](_repo=options.repo, _run=call)
-    done = [(x, sweeping.run(machine.next_rule(x).do, x, edge)) for x in found]
-    past = PAST[options.no_dry_run]
-    print("\n".join(sweeping.said(o, x.name, past) for x, o in done))
-    return int(any(isinstance(o, outcomes.Failed) for _, o in done))
+    done = [disposed(x, edge, PAST[options.no_dry_run]) for x in found]
+    print("\n".join(line for line, _ in done))
+    return int(any(failed for _, failed in done))

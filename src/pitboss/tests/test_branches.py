@@ -16,7 +16,7 @@ from pitboss import (
     outcomes,
     writes,
 )
-from pitboss.branch_states import Branch, BranchStale
+from pitboss.branch_states import BranchKept, BranchStale, Judged, Why
 from pitboss.kinds import Action as Verb, Source, Tag
 
 from .cliworld import run
@@ -71,7 +71,14 @@ REPOSITORY = json.dumps([{"default_branch": "main"}])
 STALE = BranchStale(name="done", pull=4, note="its newest PR #4 is merged or closed")
 
 
-EXPECTED: Sequence[Branch] = [STALE]
+EXPECTED: Sequence[Judged] = [
+    BranchKept(name="main", why=Why.DEFAULT),
+    BranchKept(name="guarded", why=Why.PROTECTED),
+    BranchKept(name="busy", why=Why.OPEN_PR),
+    STALE,
+    BranchKept(name="forked", why=Why.NO_PR),
+    BranchKept(name="claude/new one", why=Why.NO_PR),
+]
 ANSWERS = {
     "branches": BRANCHES,
     "pulls?state=all": PULLS,
@@ -140,13 +147,20 @@ CASES: Mapping[str, Case] = {
     "refused": (REAL, Failing(), 1, "done: not deleted: 403"),
     "unreadable": (["o/r"], Table(broken=True), 1, "o/r: Unparseable(source=REPOS"),
 }
+KEPT_LINES: Mapping[str, str] = {
+    "default": "main: kept, the default branch",
+    "protected": "guarded: kept, a protected branch",
+    "open PR": "busy: kept, a PR of it is open",
+    "no PR": "claude/new one: kept, no PR was opened from it",
+    "only a fork's PR": "forked: kept, no PR was opened from it",
+}
 
 
 class TestBranches(unittest.TestCase):
     """Each branch is one state."""
 
-    def test_only_a_stale_branch_is_listed(self) -> None:
-        """A kept branch (protected, open PR, no PR) is no work item and not listed."""
+    def test_each_branch_is_stale_or_kept_and_why(self) -> None:
+        """Only a branch whose every PR is merged or closed is stale (pitboss#653)."""
         same(branches.states(BRANCHES, PULLS, REPOSITORY, "o/r"), EXPECTED)
 
     def test_an_input_that_cannot_be_read_says_which(self) -> None:
@@ -178,6 +192,25 @@ class TestCommand(unittest.TestCase):
             with self.subTest(name):
                 code, out = run(cli.main, "stale-branches", *argv, call=call)
                 same((code, said in out), (status, True))
+
+    def test_a_kept_branch_is_said_with_its_reason(self) -> None:
+        """Each kept branch has its line, dry run and real (pitboss#653)."""
+        for argv in (["o/r"], REAL):
+            code, out = run(
+                cli.main,
+                "stale-branches",
+                *argv,
+                call=Answering(inner=Table(answers=ANSWERS)),
+            )
+            for name, line in KEPT_LINES.items():
+                with self.subTest(name, argv=argv):
+                    same((code, line in out.splitlines()), (0, True))
+
+    def test_each_branch_has_one_line(self) -> None:
+        """Every branch read is said, the kept ones too, each once (pitboss#653)."""
+        names = [b["name"] for b in json.loads(BRANCHES)[0]]
+        _, out = run(cli.main, "stale-branches", "o/r", call=Table(answers=ANSWERS))
+        same([line.split(":")[0] for line in out.splitlines()], names)
 
     def test_only_a_real_run_deletes(self) -> None:
         """With --no-dry-run the ref of each stale branch is deleted, once."""
