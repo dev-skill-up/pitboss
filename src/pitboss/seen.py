@@ -6,7 +6,7 @@ from collections.abc import Sequence, Set
 
 from . import states as s
 from . import handles, kinds
-from .handles import Input, Note, Reds
+from .handles import Input, Job, Note, Reds
 from .bodies import Sectioned, sections_of
 from .digests import plan_digests, text_digest
 from .bad import Fields
@@ -218,22 +218,43 @@ def reds_of(texts: Texts, pull: Fields) -> Reds:
         The stale jobs, the failures another repository's file or a secret causes,
         the failed run of ``check-ready`` by whether it read the PR as it was, and
         the jobs that ended with no verdict; those of a done workflow run and the
-        early ``check-ready`` are run again.
+        early ``check-ready`` are run again, and so is every failed ``check-ready``
+        of a PR bound for the merge queue (pitboss#660).
     """
     runs = red_runs(texts.checks)
     every = joined(kinds.Source.CHECKS, texts.checks)
     ended, lasting = causes.unfinished(runs, texts.notes)
     found = causes.reds_of(lasting, texts.learned, texts.notes, author_of(pull))
     own = ready_runs.failures(every, lasting)
-    since = formed_at(texts.commented) if own else causes.EPOCH
+    early, late = ready_split(texts, pull, own)
     return dataclasses.replace(
         found,
-        recheck=[
-            *ready_runs.started_before(own, since, True),
-            *ready_runs.rerun(every, ended),
-        ],
-        failed_ready=ready_runs.started_before(own, since, False),
+        recheck=[*early, *ready_runs.rerun(every, ended)],
+        failed_ready=late,
         unfinished=ready_runs.jobs_of(ended),
+    )
+
+
+def ready_split(
+    texts: Texts, pull: Fields, own: Sequence[Fields]
+) -> tuple[Sequence[Job], Sequence[Job]]:
+    """Split the failed runs of ``check-ready`` by whether they read the PR as it was.
+
+    Args:
+        texts: what was read.
+        pull: the PR.
+        own: the failed runs of ``check-ready``.
+
+    Returns:
+        The jobs that started before the newest trusted comment in a form, written
+        or edited, and the others; every job is the first for a PR bound for the
+        merge queue (pitboss#660).
+    """
+    bound = pulls.bound_for_queue(texts.base, pull)
+    since = ready_runs.read_until(formed_at(texts.commented), bound)
+    return (
+        ready_runs.started_before(own, since, True),
+        ready_runs.started_before(own, since, False),
     )
 
 

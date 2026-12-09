@@ -19,6 +19,8 @@ from .handles import Job
 from .kinds import Source
 
 OWN = "check-ready"
+# A PR bound for the merge queue has every run read as it was: none is after this.
+LATEST = datetime.datetime(datetime.MAXYEAR, 12, 31, tzinfo=datetime.UTC)
 
 
 def settled(runs: Sequence[Fields], reds: Sequence[Fields]) -> Sequence[Fields]:
@@ -95,3 +97,20 @@ def started_before(
         for run in own
         if (CHECK_MOMENT(run, "started_at") < since) is before
     ]
+
+
+def read_until(since: datetime.datetime, bound: bool) -> datetime.datetime:
+    """Say until when a failed run of ``check-ready`` read the PR as it was.
+
+    A PR bound for the merge queue (auto-merge on, no queue entry) has every failed
+    run read as it was: the queue does not take a PR whose required check is red, so
+    only a run of the job again can turn it green (pitboss#660).
+
+    Args:
+        since: when the newest trusted comment in a form was written.
+        bound: whether the PR is bound for the merge queue.
+
+    Returns:
+        The time before which a run started when it read the PR as it was.
+    """
+    return {True: LATEST, False: since}[bound]
