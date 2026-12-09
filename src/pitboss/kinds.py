@@ -221,6 +221,7 @@ class Tag(enum.Enum):
         DRAFT_PLAN_EDITED: the Plan of a draft changed since the review pinned it.
         REJECTED: the review says changes needed.
         REJECTED_AGAIN: the PR was rejected twice.
+        REJECTED_AFTER_RULING: rejected after a ruling's steps: paused for the owner.
         DRAFT_NEEDS_E2E: an approved draft that needs the e2e label.
         DRAFT_APPROVED: a draft that is approved.
         CHECKS_PENDING: approved and ready, a check is running.
@@ -282,6 +283,7 @@ class Tag(enum.Enum):
     DRAFT_PLAN_EDITED = enum.auto()
     REJECTED = enum.auto()
     REJECTED_AGAIN = enum.auto()
+    REJECTED_AFTER_RULING = enum.auto()
     DRAFT_NEEDS_E2E = enum.auto()
     DRAFT_APPROVED = enum.auto()
     CHECKS_PENDING = enum.auto()

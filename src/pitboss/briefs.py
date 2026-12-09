@@ -185,6 +185,9 @@ def brief_review(state: s.PullState) -> str:
     match state:
         case s.Pinned(pr=pr, pinned=pinned):
             return f"PR #{pr.number}: the Plan changed since the review pinned {pinned}"
+        case s.Rejected(pr=pr, reasons=reasons, tag=Tag.REJECTED_AFTER_RULING):
+            how = "asked for changes after the ruling's steps; paused for the owner"
+            return pr_line(pr, f"{how}: {reasons}")
         case s.Rejected(pr=pr, reasons=reasons):
             return f"PR #{pr.number}: answer the review: {reasons}"
         case s.RejectedAgain(pr=pr, reasons=reasons):

@@ -167,12 +167,12 @@ class Rejected:
     Attributes:
         pr: the PR.
         reasons: what the review says.
-        tag: its tag.
+        tag: ``REJECTED_AFTER_RULING`` after a ruling's steps are done (pitboss#619).
     """
 
     pr: Handle
     reasons: Sequence[str]
-    tag: ClassVar[Tag] = Tag.REJECTED
+    tag: Literal[Tag.REJECTED, Tag.REJECTED_AFTER_RULING] = Tag.REJECTED
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)

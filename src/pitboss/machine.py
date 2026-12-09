@@ -104,6 +104,7 @@ PRIORITY = "L186-L189"
 NOT_WORKED = "L184-L189"
 BLOCKED_TICKET = "L235-L246"
 SPLIT_ONLY = "L190-L195"
+PAUSED = "L328-L333"
 
 RULES: Mapping[Tag, Rule] = {
     Tag.BLOCKED: waits(Awaited.ITEMS, ITEMS_HOURS, Tag.BLOCKED),
@@ -145,6 +146,7 @@ RULES: Mapping[Tag, Rule] = {
     Tag.PLAN_EDITED: REVIEW,
     Tag.REJECTED: then_do(Verb.PUSH, *WORKED),
     Tag.REJECTED_AGAIN: then_do(Verb.RULING, Tag.RULING_STEPS, Tag.RULING_OWNER),
+    Tag.REJECTED_AFTER_RULING: owned(PAUSED, Tag.REJECTED_AFTER_RULING),
     Tag.DRAFT_NEEDS_E2E: then_do(
         Verb.DISPATCH, Tag.DRAFT_APPROVED, Tag.DRAFT_NEEDS_E2E
     ),
@@ -245,6 +247,7 @@ MERGE_READY: Mapping[Tag, bool] = {
     Tag.DRAFT_PLAN_EDITED: False,
     Tag.REJECTED: False,
     Tag.REJECTED_AGAIN: False,
+    Tag.REJECTED_AFTER_RULING: False,
     Tag.DRAFT_NEEDS_E2E: False,
     Tag.DRAFT_APPROVED: False,
     Tag.UNGATED: False,

@@ -6,7 +6,8 @@ import unittest
 from hamcrest import assert_that, equal_to, has_length
 
 from pitboss import digests
-from pitboss.kinds import Tag
+from pitboss import machine
+from pitboss.kinds import Owner, Tag
 from pitboss import states as s
 
 from . import shapes, world
@@ -195,17 +196,30 @@ class TestGraded(unittest.TestCase):
     def test_the_steps_of_a_ruling_are_done(self) -> None:
         """The steps done answer the refusals before them (pitboss#617).
 
-        The Plan is checked again, and a review after it counts afresh.
+        The Plan is checked again, a refused plan check is refused again, and the
+        first review after it that asks for changes pauses the PR for the owner
+        (pitboss#619, keyword: steps-done).
         """
+        after = [*ANSWERED, world.PLAN_OK]
+        paused = Tag.REJECTED_AFTER_RULING
         shapes.sweep_kinds(
             self,
             [
                 (Tag.PLAN_UNCHECKED, {"thread": ANSWERED}, {}),
                 (Tag.PLAN_REFUSED, {"thread": [*ANSWERED, world.PLAN_NO]}, {}),
-                (Tag.UNREVIEWED, {"thread": [*ANSWERED, world.PLAN_OK]}, {}),
-                (Tag.REJECTED, {"thread": [*ANSWERED, world.PLAN_OK, CHANGES]}, {}),
+                (Tag.UNREVIEWED, {"thread": after}, {}),
+                (paused, {"thread": [*after, CHANGES]}, {"reasons": has_length(1)}),
+                (paused, {"thread": [*after, CHANGES, CHANGES]}, {}),
+                (Tag.MERGEABLE, {"thread": [*after, world.review()]}, {}),
             ],
         )
+
+    def test_a_review_after_the_steps_goes_to_the_owner(self) -> None:
+        """Its rule is the owner's pause, cited, never a push or a ruling."""
+        found = shapes.pull_of({"thread": [*ANSWERED, world.PLAN_OK, CHANGES]})
+        ruling = f"{machine.RULES_OF_THE_SWEEP}#L328-L333"
+        expected = Owner(ruling=ruling, paused=True)
+        assert_that(machine.RULES[found.tag].do, equal_to(expected))
 
     def test_a_draft(self) -> None:
         """A draft is approved, or needs its e2e, or is red."""

@@ -155,6 +155,7 @@ class Review(enum.Enum):
         PLAN_EDITED: the Plan is not the one it recorded.
         REJECTED: it asked for changes.
         REJECTED_AGAIN: a second review asked for changes.
+        REJECTED_AFTER_RULING: it asked for changes after a ruling's steps were done.
         APPROVED: it approves.
         UNGRADED: it grades nothing that decides.
     """
@@ -163,6 +164,7 @@ class Review(enum.Enum):
     PLAN_EDITED = enum.auto()
     REJECTED = enum.auto()
     REJECTED_AGAIN = enum.auto()
+    REJECTED_AFTER_RULING = enum.auto()
     APPROVED = enum.auto()
     UNGRADED = enum.auto()
 

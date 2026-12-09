@@ -30,6 +30,7 @@ CASES: Sequence[tuple[any_state.State, str]] = [
     (s.DraftPlanEdited(pr=PR, subject=SUBJECT, pinned="older"), "older"),
     (s.Outdated(pr=PR, checks=["guidelines-lint"]), "guidelines-lint"),
     (s.Rejected(pr=PR, reasons=["no"]), "no"),
+    (s.Rejected(pr=PR, reasons=["no"], tag=kinds.Tag.REJECTED_AFTER_RULING), "owner"),
     (s.RejectedAgain(pr=PR, reasons=["no", "never"], subject=SUBJECT), "never"),
     (s.DraftNeedsE2E(pr=PR), "e2e"),
     (s.DraftApproved(pr=PR), "ready"),

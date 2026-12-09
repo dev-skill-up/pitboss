@@ -244,6 +244,9 @@ REVIEWED: Final[Mapping[fc.Review, Stage]] = {
     fc.Review.UNGRADED: unreviewed,
     fc.Review.PLAN_EDITED: table(PLAN_EDITED, lambda f: f.grading.draft),
     fc.Review.REJECTED: lambda c: s.Rejected(pr=pr_of(c), reasons=rd.reasons(c)),
+    fc.Review.REJECTED_AFTER_RULING: lambda c: s.Rejected(
+        pr=pr_of(c), reasons=rd.reasons(c), tag=kinds.Tag.REJECTED_AFTER_RULING
+    ),
     fc.Review.REJECTED_AGAIN: lambda c: s.RejectedAgain(
         pr=pr_of(c), reasons=rd.reasons(c), subject=subject_of(c)
     ),

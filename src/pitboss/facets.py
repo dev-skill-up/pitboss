@@ -181,12 +181,15 @@ def graded_of(r: Seen, last: ReviewNote) -> ft.Review:
         The facet, for a review whose Plan is the one in the body. A first review
         that asked for changes of a body that has changed since is no review of the
         head: the fix may be in the body alone, and the same head is reviewed again
-        (pitboss#645). A second stays ``REJECTED_AGAIN``, for the ruling.
+        (pitboss#645). A second stays ``REJECTED_AGAIN``, for the ruling; any after
+        a ruling's steps are done is ``REJECTED_AFTER_RULING`` (pitboss#619).
     """
+    ruled = Event.STEPS_DONE in r.events
     again = len([x for x in r.reviews if rejecting(x)]) >= 2
     moved = last.body not in {r.subject.body_digest, ""}
     ok = last.execution == "approved" or (last.plan == "approved" and r.flags.draft)
     rows = [
+        (rejecting(last) and ruled, ft.Review.REJECTED_AFTER_RULING),
         (rejecting(last) and again, ft.Review.REJECTED_AGAIN),
         (rejecting(last) and moved, ft.Review.NONE),
         (rejecting(last), ft.Review.REJECTED),
