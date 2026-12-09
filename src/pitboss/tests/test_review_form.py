@@ -136,8 +136,12 @@ class TestBodyFixed(unittest.TestCase):
     """A changes-needed review, then a fix made in the body alone (pitboss#645)."""
 
     def test_body_edited_is_reviewed_again(self) -> None:
-        """pitboss#644: its body is not the one its review read, so a review is due."""
-        assert_that(ready_of(BODY_FIXED, PITBOSS_644), equal_to((1, "UNREVIEWED")))
+        """pitboss#644: its body is not the one its review read: REVIEW is due.
+
+        The state is ``UNREVIEWED``, which the machine maps to ``REVIEW``.
+        """
+        _, out = run(cli.main, "check-ready", *PITBOSS_644, call=answers(BODY_FIXED))
+        assert_that(out.split()[1:4], equal_to(["UNREVIEWED", "->", "REVIEW"]))
 
     def test_body_edited_gets_the_form(self) -> None:
         """pitboss#644: ``review-form`` writes the review of the same head."""
@@ -160,6 +164,15 @@ class TestBodyFixed(unittest.TestCase):
             (ready_of(rejected), printed(rejected, *APPROVE)),
             equal_to(((1, "REJECTED"), (1, []))),
         )
+
+    def test_second_rejection_stays_for_the_ruling(self) -> None:
+        """Two rejections, then the body edited: still REJECTED_AGAIN, for a ruling."""
+        _, comments = printed(OPEN, "--execution", "changes-needed", *CHECKS)
+        body = "Fixed.\n\n" + str(pull_field(QUIRE_PULL, "body"))
+        edited = dataclasses.replace(
+            posted(OPEN, [*comments, *comments]), pull={"draft": False, "body": body}
+        )
+        assert_that(ready_of(edited), equal_to((1, "REJECTED_AGAIN")))
 
     def test_plan_edited_stales_the_plan_check(self) -> None:
         """A Plan edited after the rejection: its plan check is due first, as before."""

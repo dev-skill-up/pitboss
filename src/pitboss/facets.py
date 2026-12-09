@@ -181,12 +181,17 @@ def graded_of(r: Seen, last: ReviewNote) -> ft.Review:
         last: the newest review of the head.
 
     Returns:
-        The facet, for a review whose Plan is the one in the body.
+        The facet, for a review whose Plan is the one in the body. A first review
+        that asked for changes of a body that has changed since is no review of the
+        head: the fix may be in the body alone, and the same head is reviewed again
+        (pitboss#645). A second stays ``REJECTED_AGAIN``, for the ruling.
     """
     again = len([x for x in r.reviews if rejecting(x)]) >= 2
+    moved = last.body not in {r.subject.body_digest, ""}
     ok = last.execution == "approved" or (last.plan == "approved" and r.flags.draft)
     rows = [
         (rejecting(last) and again, ft.Review.REJECTED_AGAIN),
+        (rejecting(last) and moved, ft.Review.NONE),
         (rejecting(last), ft.Review.REJECTED),
         (ok, ft.Review.APPROVED),
     ]
@@ -195,10 +200,6 @@ def graded_of(r: Seen, last: ReviewNote) -> ft.Review:
 
 def review_of(r: Seen) -> ft.Review:
     """Read what the newest review of the head says.
-
-    A review that asked for changes of a body that has changed since is no review
-    of the head: the fix may be in the body alone, and the same head is reviewed
-    again (pitboss#645).
 
     Args:
         r: what was read.
@@ -211,8 +212,6 @@ def review_of(r: Seen) -> ft.Review:
         return ft.Review.NONE
     if last.digest not in {*r.flags.digests, ""}:
         return ft.Review.PLAN_EDITED
-    if rejecting(last) and last.body not in {r.subject.body_digest, ""}:
-        return ft.Review.NONE
     return graded_of(r, last)
 
 
