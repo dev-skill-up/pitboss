@@ -7,7 +7,7 @@ pitboss#597). A ``Fixes owner/repo#N`` line names a ticket of that repository.
 
 import unittest
 
-from pitboss import cli, thread
+from pitboss import cli, handles, pulls, thread
 from pitboss.bad import Bad
 from pitboss.kinds import Tag
 
@@ -95,3 +95,11 @@ class TestFixesElsewhere(unittest.TestCase):
         same(out.strip(), "MERGE: PR #3: merge it")
         same("repos/o/tickets/issues/5" in asked, True)
         same([a for a in asked if a.startswith("repos/o/r/issues/5")], [])
+
+    def test_a_fixes_line_in_code_is_quoted(self) -> None:
+        """``Fixes`` in a code span or a block names no ticket (pitboss#649's body)."""
+        body = (
+            "Fixes #7\n\n`next` on a PR with `Fixes o/tickets#5` asks it.\n\n"
+            "```\nFixes o/x#6\n```\n"
+        )
+        same(pulls.refs(body, "o/r"), [handles.Ref(repo="o/r", number=7)])

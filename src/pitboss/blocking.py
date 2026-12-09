@@ -17,6 +17,7 @@ from typing import Final
 
 from . import facet_types as fc
 from . import handles
+from . import prose
 from .bad import Bad
 from .fields import one_of, text_of
 from .kinds import Source
@@ -29,13 +30,6 @@ LEAD = r"(?:^|[.!?]\s+)(?:\d+[.)]\s+)?[^\w\n]*"
 # The work a sentence that opens with "cannot be worked on" or "not started" is
 # about: "This ticket is not started while", "It cannot be worked on until".
 SUBJECT = r"(?:(?:this(?:\s+\w+)?|it)\s+(?:is\s+)?)?"
-# Text that is no prose of the text's own: a fenced code block, a code span, and a
-# line that is a table row or a quote (pitboss#606, pitboss#648). No wording is
-# found in them; a clause keeps its code spans, which name what it is about.
-OPEN_FENCE = r"^ {0,3}(`{3,}|~{3,})[^\n]*\n"
-FENCE = re.compile(OPEN_FENCE + r".*?(?:^ {0,3}\1[^\n]*$|\Z)", re.M | re.S)
-SPAN = re.compile(r"``[^\n]*?``|`[^`\n]*`")
-ROW = re.compile(r"^ {0,3}[|>][^\n]*$", re.M)
 # Words that take back what a clause names: it is not needed, or only if it is.
 TAKEN_BACK = re.compile(r"\b(?:not|no longer|unless|if)\b|n't\b", re.I)
 REST = r"(?P<clause>[^\n]*)"
@@ -125,21 +119,6 @@ def clause_of(text: str, found: re.Match[str]) -> str:
     return SENTENCE_END.split(said if said.strip() else paragraph)[0]
 
 
-def blanked(text: str, hidden: Sequence[re.Pattern[str]]) -> str:
-    """Blank what patterns find in a text, keeping every other character in place.
-
-    Args:
-        text: the text.
-        hidden: what to blank.
-
-    Returns:
-        The text, each character found a space, each line break kept.
-    """
-    for each in hidden:
-        text = each.sub(lambda found: re.sub(r"[^\n]", " ", found[0]), text)
-    return text
-
-
 def unnoted(text: str) -> str:
     """Take the words of a text outside its notes in parentheses.
 
@@ -162,11 +141,13 @@ def fields(text: str) -> Sequence[tuple[fc.Wording, str]]:
         text: a body or a comment.
 
     Returns:
-        Each field's wording and clause, in the order of ``PHRASES``; a clause
-        that takes its item back ("is not needed unless", pitboss#609) is none.
+        Each field's wording and clause, in the order of ``PHRASES``; none is
+        found in what the text quotes (``prose``), though a clause keeps its code
+        spans, which name what it is about, and a clause that takes its item back
+        ("is not needed unless", pitboss#609) is none.
     """
-    kept = blanked(text, [FENCE, ROW])
-    plain = blanked(kept, [SPAN])
+    kept = prose.blanked(text, [prose.FENCE, prose.ROW])
+    plain = prose.blanked(kept, [prose.SPAN])
     found = [
         (wording, clause_of(kept, each))
         for wording, pattern in PHRASES.items()
