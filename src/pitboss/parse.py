@@ -267,7 +267,9 @@ def relocking(c: rd.Dossier) -> s.PullState:
     Returns:
         ``Relock``, held while a hold or runner pressure is on.
     """
-    return held_or(c, "merge", c.facets.readiness.hold, s.Relock(pr=pr_of(c)))
+    ungated = c.facets.readiness.gate is fc.Gate.MISSING
+    state = (s.RelockUngated if ungated else s.Relock)(pr=pr_of(c))
+    return held_or(c, "merge", c.facets.readiness.hold, state)
 
 
 RELOCKED: Final[Mapping[fc.Checks, Stage]] = {

@@ -35,7 +35,7 @@ class TestActions(unittest.TestCase):
         """Merge."""
         out, wrote = pat.ran(Verb.MERGE, dbl.mergeable(dbl.PR))
         same(out, actions.Done(do=Verb.MERGE))
-        same(wrote, [actions.Write(do=Verb.MERGE, number=3)])
+        same(wrote, [actions.Write(do=Verb.MERGE, number=3, head=dbl.PR.head)])
 
     def test_a_state_the_action_does_not_take_is_refused(self) -> None:
         """An action given a state it was not written for writes nothing."""

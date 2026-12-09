@@ -109,6 +109,16 @@ def relocked(
     return command(["act", "o/r", "3"], answered, (git, bats))
 
 
+def gated() -> Mapping[str, str]:
+    """Make what the repository answers for a green relock whose gate is pending.
+
+    Returns:
+        The answers by the path they are asked for.
+    """
+    status = json.dumps([status_row("adversarial-review", "pending")])
+    return {**cliworld.answers(relock_pull()), "/status": status}
+
+
 def relock_pull() -> str:
     """Make the daily relock's PR 3, green.
 
@@ -118,6 +128,20 @@ def relock_pull() -> str:
     return world.pull(
         body=RELOCK, head={"sha": world.HEAD, "ref": RELOCK_BRANCH}, labels=[]
     )
+
+
+def unpinned(table: Mapping[str, str] | None, said: str) -> None:
+    """Assert that a pins-check that fails is ``Unpinned`` and writes nothing.
+
+    Args:
+        table: what the repository answers, the green relock's by default.
+        said: what the check says.
+    """
+    bats = dbl.Program(status=1, message=said)
+    code, out, gh = relocked(dbl.Program(), bats, table)
+    same((code, gh.written), (1, []))
+    has(out, "Unpinned(")
+    has(out, said)
 
 
 class TestRelock(unittest.TestCase):
@@ -132,16 +156,11 @@ class TestRelock(unittest.TestCase):
         has(out, "Done(do=<Action.MERGE_RELOCK")
         same(git.ran, [["fetch", "origin", "main", "pull/3/head"]])
         same(bats.ran, [["pins-check", "origin/main", world.HEAD]])
-        same([c[-3] for c in gh.written], ["repos/o/r/pulls/3/merge"])
+        same([c[3] for c in gh.written], ["repos/o/r/pulls/3/merge"])
 
     def test_a_check_that_exits_non_zero_is_its_own_outcome(self) -> None:
         """Nothing is merged, and the outcome says what the check said."""
-        bats = dbl.Program(status=1, message="NOT OK: bats.lock: moves a version")
-        code, out, gh = relocked(dbl.Program(), bats)
-        same(code, 1)
-        has(out, "Unpinned(")
-        has(out, "NOT OK: bats.lock")
-        same(gh.written, [])
+        unpinned(None, "NOT OK: bats.lock: moves a version")
 
     def test_a_fetch_that_fails_is_a_failure_and_the_check_is_not_run(self) -> None:
         """The program's status and message are the outcome; no pins-check, no merge."""
@@ -154,19 +173,46 @@ class TestRelock(unittest.TestCase):
         has(out, "couldn't find remote ref")
         same((bats.ran, gh.written), ([], []))
 
-    def test_a_pending_gate_does_not_hold_the_relock_back(self) -> None:
-        """No CI run ends the pending ``adversarial-review``: the merge is tried.
+    def test_a_pending_gate_names_the_action_that_sets_it(self) -> None:
+        """A relock whose ``adversarial-review`` is pending is not merged (#612)."""
+        _, out, _ = command(["next", "o/r", "3"], gated())
+        has(out, "GATE_RELOCK: PR #3: a relock PR whose gate is pending")
 
-        GitHub refuses it for the pending required status, and the refusal is the
-        action's own outcome with GitHub's message.
-        """
-        gate = json.dumps([status_row("adversarial-review", "pending")])
-        table = {**cliworld.answers(relock_pull()), "/status": gate}
-        _, out, _ = command(["next", "o/r", "3"], table)
-        has(out, "MERGE_RELOCK: PR #3: a relock PR")
-        code, out, gh = relocked(dbl.Program(), dbl.Program(), table)
+    def test_the_action_posts_the_gate_review_of_the_head_after_the_check(
+        self,
+    ) -> None:
+        """The comment is in the gate's form, names the head, and no merge follows."""
+        bats = dbl.Program()
+        code, out, gh = relocked(dbl.Program(), bats, gated())
         same(code, 0)
-        same([c[-3] for c in gh.written], ["repos/o/r/pulls/3/merge"])
+        has(out, "Done(do=<Action.GATE_RELOCK")
+        same(bats.ran, [["pins-check", "origin/main", world.HEAD]])
+        [call] = gh.written
+        same(call[3], "repos/o/r/issues/3/comments")
+        has(call[-1], "body=## Adversarial review")
+        has(call[-1], f"Reviewed: {world.HEAD}")
+        has(call[-1], "Verdict: approved")
+
+    def test_a_failed_check_posts_no_review(self) -> None:
+        """The gate is not set from a pins-check that exits non-zero."""
+        unpinned(gated(), "NOT OK")
+
+    def test_after_the_review_the_relock_waits_for_the_status_not_the_merge(
+        self,
+    ) -> None:
+        """With the review posted GitHub would refuse the merge: it is not asked."""
+        _, _, gh = relocked(dbl.Program(), dbl.Program(), gated())
+        review = gh.written[0][-1].removeprefix("body=")
+        table = {**gated(), "issues/3/comments": world.comments(review)}
+        _, out, _ = command(["next", "o/r", "3"], table)
+        has(out, "WAIT: PR #3: wait for the checks adversarial-review")
+
+    def test_the_merge_names_the_head_the_check_read(self) -> None:
+        """A push after the check is refused by GitHub (409), not merged."""
+        bats = dbl.Program()
+        _, _, gh = relocked(dbl.Program(), bats)
+        [call] = gh.written
+        same(call[-2:], ["-f", f"sha={bats.ran[0][-1]}"])
 
     def test_a_relock_waiting_for_its_checks_is_not_merged(self) -> None:
         """A relock with a running check waits, as any PR does."""

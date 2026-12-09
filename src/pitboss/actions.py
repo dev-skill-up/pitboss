@@ -6,6 +6,7 @@ What it would branch on is already in the state the parser gave.
 from collections.abc import Sequence
 
 from . import composed
+from .handles import Handle
 from . import states as s
 from . import ticket_states
 from .asks import Ask as Ask
@@ -23,6 +24,34 @@ Reviewing = composed.Reviewable
 PlanChecking = s.Subjected | s.PlanRefused
 
 
+def merge_at_head(pr: Handle, hub: Hub) -> Outcome:
+    """Merge a PR at the head that was read: GitHub refuses it when the head moved.
+
+    Args:
+        pr: the PR.
+        hub: the edge that writes.
+
+    Returns:
+        ``Done``.
+    """
+    return written(hub, Write(do=Verb.MERGE, number=pr.number, head=pr.head))
+
+
+def pins_checked(pr: Handle, hub: Hub) -> Outcome:
+    """Run ``bats pins-check`` on a PR's head; a check that fails raises.
+
+    Args:
+        pr: the PR.
+        hub: the edge that checks.
+
+    Returns:
+        ``Done``.
+    """
+    return written(
+        hub, Write(do=Verb.PINS_CHECK, number=pr.number, branch=pr.base, head=pr.head)
+    )
+
+
 def merge(state: s.Plain, ask: Ask, hub: Hub) -> Outcome:
     """Merge the PR.
 
@@ -34,7 +63,7 @@ def merge(state: s.Plain, ask: Ask, hub: Hub) -> Outcome:
     Returns:
         ``Done``.
     """
-    return written(hub, Write(do=Verb.MERGE, number=state.pr.number))
+    return merge_at_head(state.pr, hub)
 
 
 def enqueue(state: s.Queueable, ask: Ask, hub: Hub) -> Outcome:
@@ -318,8 +347,29 @@ def pr_create(state: ticket_states.TicketNeedsPr, ask: Ask, hub: Hub) -> Outcome
 def merge_relock(state: s.Plain, ask: Ask, hub: Hub) -> Outcome:
     """Run ``bats pins-check`` on the relock's PR, then merge it.
 
-    A pins-check that does not print ``OK`` stops it (``Unpinning``), so the merge
-    is never written.
+    A pins-check that exits non-zero stops it (``Unpinning``), so the merge is never
+    written. The merge names the head the check read: GitHub refuses it (409) when
+    the branch moved since.
+
+    Args:
+        state: the PR.
+        ask: unused.
+        hub: the edge that checks and writes.
+
+    Returns:
+        ``Done``.
+    """
+    pins_checked(state.pr, hub)
+    merge_at_head(state.pr, hub)
+    return Done(do=Verb.MERGE_RELOCK)
+
+
+def gate_relock(state: s.Plain, ask: Ask, hub: Hub) -> Outcome:
+    """Run ``bats pins-check`` on the relock's PR, then post the gate's review.
+
+    The review is the comment in the gate's form that ``check-ready`` turns into the
+    ``adversarial-review`` status; a pins-check that exits non-zero (``Unpinning``)
+    writes none. The merge follows once the status is green.
 
     Args:
         state: the PR.
@@ -330,8 +380,7 @@ def merge_relock(state: s.Plain, ask: Ask, hub: Hub) -> Outcome:
         ``Done``.
     """
     pr = state.pr
-    written(
-        hub, Write(do=Verb.PINS_CHECK, number=pr.number, branch=pr.base, head=pr.head)
-    )
-    written(hub, Write(do=Verb.MERGE, number=pr.number))
-    return Done(do=Verb.MERGE_RELOCK)
+    pins_checked(pr, hub)
+    said = f"`bats pins-check origin/{pr.base} {pr.head}` exited zero: only pins moved."
+    text = composed.gate_text(Ask(text=said), state)
+    return writes(hub, Verb.GATE_RELOCK, pr.number, [text])

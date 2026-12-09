@@ -274,8 +274,9 @@ def standing_of(r: Seen) -> ft.Standing:
 def readiness_of(r: Seen) -> ft.Readiness:
     """Read what stands between a PR and its merge.
 
-    A relock does not wait on a gate's own status: no CI run ends it, and the merge
-    GitHub refuses for it is the action's ``Failed`` (pitboss#611).
+    A relock whose gate has not approved the head does not count the gate's own
+    status as a check, since no CI run ends it and the action that posts the review
+    does (pitboss#611).
 
     Args:
         r: what was read.
@@ -283,7 +284,7 @@ def readiness_of(r: Seen) -> ft.Readiness:
     Returns:
         The facets.
     """
-    own = GATES if r.flags.sections.relock else {}
+    own = GATES if r.flags.sections.relock and gate_of(r) is ft.Gate.MISSING else {}
     lights = [x for name, x in r.lights if name not in own]
     green = bool(lights) and all(x is Light.GREEN for x in lights)
     lit = ft.Checks.GREEN if green else ft.Checks.PENDING

@@ -247,6 +247,18 @@ def relocked(state: any_state.State) -> TypeGuard[s.Plain]:
     return state.tag is Tag.RELOCK
 
 
+def relock_ungated(state: any_state.State) -> TypeGuard[s.Plain]:
+    """Say whether the state is a relock whose gate has not approved the head.
+
+    Args:
+        state: the state.
+
+    Returns:
+        Whether it is.
+    """
+    return state.tag is Tag.RELOCK_UNGATED
+
+
 def splitting(state: any_state.State) -> TypeGuard[ticket_states.TicketSplit]:
     """Say whether the state is one of the kind the action takes.
 
@@ -299,6 +311,7 @@ ACTIONS: Mapping[Verb, Act] = {
     Verb.ENQUEUE: only(queueable, actions.enqueue),
     Verb.MERGE: only(mergeable, actions.merge),
     Verb.MERGE_RELOCK: only(relocked, actions.merge_relock),
+    Verb.GATE_RELOCK: only(relock_ungated, actions.gate_relock),
     Verb.SPLIT: only(splitting, breaking.split),
     Verb.IMPOSSIBLE: only(anything, noting.impossible),
     Verb.STALLED: only(lapsed, noting.stalled),

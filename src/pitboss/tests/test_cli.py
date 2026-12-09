@@ -41,7 +41,7 @@ def failing() -> hub.Runner:
         Raises:
             outcomes.Failure: the merge call.
         """
-        if "merge" in args[-1]:
+        if args[3].endswith("/merge"):
             raise outcomes.Failure.of(status=1, message=QUEUE_MESSAGE)
         return rest(args)
 
@@ -96,7 +96,10 @@ class TestCli(unittest.TestCase):
         code, out = run("act", "o/r", "3", call=call)
         same(code, 0)
         has(out, "Done")
-        same(call.written[-1][-2:], ["-f", "merge_method=merge"])
+        same(
+            call.written[-1][-4:],
+            ["-f", "merge_method=merge", "-f", f"sha={world.HEAD}"],
+        )
 
     def test_act_held_writes_nothing(self) -> None:
         """Act held writes nothing."""

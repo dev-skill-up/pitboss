@@ -123,7 +123,7 @@ def ascii_only(said: str) -> str:
     return swapped.replace("Verdict:", "Verdict -").replace("Reviewed:", "Reviewed -")
 
 
-def gate_text(ask: asks.Ask, state: Reviewable) -> str:
+def gate_text(ask: asks.Ask, state: Reviewable | s.Plain) -> str:
     """Compose a review comment in the form of a gate.
 
     Args:

@@ -237,11 +237,11 @@ def edge_of(
         repository for the ticket of an input that could not be read.
     """
     github = blocks.github_of(options, call)
+    pinning = hub.Pinning(_github=github, _git=git, _bats=options.bats)
     return {
         kinds.Action.PUSH: hub.Git(_run=git),
-        kinds.Action.MERGE_RELOCK: hub.Pinning(
-            _github=github, _git=git, _bats=options.bats
-        ),
+        kinds.Action.MERGE_RELOCK: pinning,
+        kinds.Action.GATE_RELOCK: pinning,
         kinds.Action.FILE_BUG: hub.Github(_repo=PITBOSS, _run=call),
     }
 

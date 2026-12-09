@@ -193,11 +193,12 @@ def fetch(run: Runner, repo: str, number: int) -> seen.Texts:
 
 Route = tuple[str, str, Sequence[str]]
 ROUTES: Mapping[Verb, Route] = {
-    Verb.MERGE: ("PUT", "pulls/{n}/merge", ("merge_method=merge",)),
+    Verb.MERGE: ("PUT", "pulls/{n}/merge", ("merge_method=merge", "sha={head}")),
     Verb.ENQUEUE: ("PUT", "pulls/{n}/ccr/auto_merge", ("merge_method=merge",)),
     Verb.UPDATE_BRANCH: ("PUT", "pulls/{n}/update-branch", ()),
     Verb.UNDRAFT: ("POST", "pulls/{n}/ccr/ready_for_review", ()),
     Verb.REVIEW: ("POST", "issues/{n}/comments", ("body={text}",)),
+    Verb.GATE_RELOCK: ("POST", "issues/{n}/comments", ("body={text}",)),
     Verb.REVIEW_PLAN: ("POST", "issues/{n}/comments", ("body={text}",)),
     Verb.STEPS_DONE: ("POST", "issues/{n}/comments", ("body={text}",)),
     Verb.RERUN: ("POST", "issues/{n}/comments", ("body={text}",)),
@@ -243,7 +244,7 @@ def send(run: Runner, repo: str, route: Route, w: writes.Write) -> str:
     tail = path.format(n=w.number, job=w.job, branch=urllib.parse.quote(w.branch, "/"))
     base = ["api", "-X", method, f"repos/{repo}/{tail}"]
     filled = [
-        f.format(text=w.text, branch=w.branch, body=w.body, label=w.label)
+        f.format(text=w.text, branch=w.branch, body=w.body, label=w.label, head=w.head)
         for f in fields
     ]
     return run([*base, *[x for f in filled for x in ("-f", f)]])

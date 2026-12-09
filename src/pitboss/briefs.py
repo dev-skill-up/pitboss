@@ -74,6 +74,15 @@ def brief_stale(state: s.PullState) -> str:
             return brief_crossed(state)
 
 
+RELOCKS = {
+    Tag.RELOCK: "a relock PR: run `bats pins-check` on it and merge it when it exits 0",
+    Tag.RELOCK_UNGATED: (
+        "a relock PR whose gate is pending: run `bats pins-check` on it and, "
+        "when it exits 0, post the gate review"
+    ),
+}
+
+
 def brief_crossed(state: s.PullState) -> str:
     """Say what to do about a PR whose check fails on another repository's file.
 
@@ -92,9 +101,8 @@ def brief_crossed(state: s.PullState) -> str:
             )
             how = "fix it in the other repository, then run the check again"
             return f"PR #{pr.number}: {how}: {why}"
-        case s.Plain(tag=Tag.RELOCK, pr=pr):
-            how = "run `bats pins-check` on it and merge it when that prints OK"
-            return pr_line(pr, f"a relock PR: {how}")
+        case s.Plain(tag=tag, pr=pr) if tag in RELOCKS:
+            return pr_line(pr, RELOCKS[tag])
         case _:
             return brief_check(state)
 

@@ -115,6 +115,7 @@ RULES: Mapping[Tag, Rule] = {
     Tag.RULING_OWNER: owned(ESCALATED, Tag.RULING_OWNER),
     Tag.NO_SECTIONS: then_do(Verb.PUSH, Tag.NO_SECTIONS, *WORKED),
     Tag.RELOCK: then_do(Verb.MERGE_RELOCK),
+    Tag.RELOCK_UNGATED: then_do(Verb.GATE_RELOCK),
     Tag.CONFLICT: then_do(Verb.UPDATE_BRANCH, *WORKED),
     Tag.BEHIND: then_do(Verb.UPDATE_BRANCH, *WORKED),
     Tag.CROSS_REPO: waits(
@@ -221,6 +222,7 @@ MERGE_READY: Mapping[Tag, bool] = {
     Tag.UNGATED: False,
     Tag.HELD: False,
     Tag.RELOCK: True,
+    Tag.RELOCK_UNGATED: False,
     Tag.CHECKS_PENDING: True,
     Tag.RECHECK_READY: True,
     Tag.MERGEABLE: True,
@@ -255,6 +257,7 @@ PRESSURE_HOLDS = frozenset(
         Verb.PR_CREATE,
         Verb.MERGE,
         Verb.MERGE_RELOCK,
+        Verb.GATE_RELOCK,
         Verb.ENQUEUE,
         Verb.RERUN,
         Verb.RERUN_JOB,

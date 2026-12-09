@@ -75,6 +75,8 @@ class Action(enum.Enum):
         DELETE_BRANCH: delete a remote branch.
         MERGE_RELOCK: run ``bats pins-check`` on the daily relock's PR and merge it.
         PINS_CHECK: run ``bats pins-check`` on a PR (the write of ``MERGE_RELOCK``).
+        GATE_RELOCK: run ``bats pins-check`` on the relock's PR and, when it exits zero,
+            post the gate's review of its head.
         SPLIT: file each step a parent lists and close the parent, ``Broken into``.
         NOTE: comment on a ticket.
         CLOSE: close a ticket.
@@ -103,6 +105,7 @@ class Action(enum.Enum):
     DELETE_BRANCH = enum.auto()
     MERGE_RELOCK = enum.auto()
     PINS_CHECK = enum.auto()
+    GATE_RELOCK = enum.auto()
     SPLIT = enum.auto()
     NOTE = enum.auto()
     CLOSE = enum.auto()
@@ -198,6 +201,7 @@ class Tag(enum.Enum):
         RULING_OWNER: a ruling that goes to the owner.
         NO_SECTIONS: the body lacks a section.
         RELOCK: the daily relock's PR, whose review is ``bats pins-check``.
+        RELOCK_UNGATED: a relock whose gate has not approved the head.
         CONFLICT: the PR conflicts with its base.
         BEHIND: the branch is behind its base.
         CROSS_REPO: a file of another repository fails a check.
@@ -253,6 +257,7 @@ class Tag(enum.Enum):
     RULING_OWNER = enum.auto()
     NO_SECTIONS = enum.auto()
     RELOCK = enum.auto()
+    RELOCK_UNGATED = enum.auto()
     CONFLICT = enum.auto()
     BEHIND = enum.auto()
     CROSS_REPO = enum.auto()
