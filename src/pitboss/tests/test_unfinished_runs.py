@@ -237,6 +237,18 @@ class TestRunnerLost(unittest.TestCase):
         has(out, f"RERUN_JOB: PR #3: recheck e2e (reading-tools): run its job {LOST}")
         same("PUSH" in out, False)
 
+    def test_check_ready_reads_the_log_and_is_mergeable(self) -> None:
+        """check-ready reads the job and its log, and the run lost only there.
+
+        On a public repository both reads need no ``actions: read`` (GitHub's
+        docs), so check-ready reads them; the run with no verdict is dropped as
+        any failure is, and the state is the one the review gives.
+        """
+        own = own_of(LOST, AGAIN, saved(str(LOST)), logged(LOST))
+        code, out = on_pr_3("check-ready", own)
+        same((code, out), (0, "o/r#3: MERGEABLE -> MERGE: PR #3: merge it\n"))
+        has(" ".join(own.paths), f"actions/jobs/{LOST}/logs")
+
     def test_a_first_attempt_with_no_shutdown_line_is_a_failure(self) -> None:
         """The same, with a log that has no shutdown line: PUSH."""
         quiet = "".join(logged(LOST).splitlines(keepends=True)[3:])
