@@ -13,6 +13,7 @@ import dataclasses
 import json
 import unittest
 from collections.abc import Mapping, Sequence
+from typing import Protocol
 
 from pitboss import cli, hub, kinds, outcomes, parse, runner
 from pitboss.handles import Note
@@ -68,20 +69,16 @@ def head_of(job: int) -> str:
     return json.dumps([{"check_runs": [*green, row]}])
 
 
-@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
-class Own:
-    """A ``gh`` that answers a job's own paths first, else as another does.
+class Asked(Protocol):
+    """A ``gh`` that remembers the paths it was asked for."""
 
-    The path of a job's annotations holds ``check-runs``, which the faked ``gh``
-    answers with the check runs, and the path of its log holds the job's.
+    @property
+    def paths(self) -> Sequence[str]:
+        """The paths it was asked for, in order.
 
-    Attributes:
-        answers: the answer for each path it contains, in order.
-        rest: answers every other call.
-    """
-
-    answers: Mapping[str, str]
-    rest: hub.Runner
+        Returns:
+            The paths.
+        """
 
     def __call__(self, args: Sequence[str]) -> str:
         """Answer one call.
@@ -92,12 +89,76 @@ class Own:
         Returns:
             The answer.
         """
+
+
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
+class Own:
+    """A ``gh`` that answers a job's own paths first, else as another does.
+
+    The path of a job's annotations holds ``check-runs``, which the faked ``gh``
+    answers with the check runs, and the path of its log holds the job's. An
+    answer that starts with ``gh: `` is what ``gh`` says when the read fails, so
+    the call fails with it.
+
+    Attributes:
+        answers: the answer for each path it contains, in order.
+        rest: answers every other call.
+    """
+
+    answers: Mapping[str, str]
+    rest: hub.Runner
+    _asked: list[str] = dataclasses.field(default_factory=list)
+
+    @property
+    def paths(self) -> Sequence[str]:
+        """The paths it was asked for, in order.
+
+        Returns:
+            The paths.
+        """
+        return self._asked
+
+    def __call__(self, args: Sequence[str]) -> str:
+        """Answer one call.
+
+        Args:
+            args: the arguments of the program.
+
+        Returns:
+            The answer.
+
+        Raises:
+            outcomes.Failure: the answer is what ``gh`` says when it fails.
+        """
+        self._asked.append(args[-1])
         found = [v for k, v in self.answers.items() if k in args[-1]]
+        if found and found[0].startswith("gh: "):
+            raise outcomes.Failure.of(status=1, message=found[0])
         return found[0] if found else self.rest(args)
 
 
+def own_of(job: int, notes: int, answer: str, log: str) -> Asked:
+    """The ``gh`` of PR 3, approved, whose newest run of a check is a real job's.
+
+    Args:
+        job: the job whose check run is at the head.
+        notes: the job whose annotations its check run has.
+        answer: what the job's read gives (its attempt).
+        log: the job's log, as GitHub gives it.
+
+    Returns:
+        The runner.
+    """
+    own = {
+        f"check-runs/{job}/annotations": saved(f"{notes}-annotations"),
+        f"actions/jobs/{job}/logs": log,
+        f"actions/jobs/{job}": answer,
+    }
+    return Own(answers=own, rest=fake(runs={"check-runs": head_of(job)}))
+
+
 def next_line(job: int, notes: int, attempt: int, log: str = "") -> str:
-    """Run ``next`` on PR 3, approved, whose newest run of a check is a real job's.
+    """Run ``next`` on PR 3 (``own_of``), the job's answer a real job's.
 
     Args:
         job: the job whose check run is at the head.
@@ -108,13 +169,7 @@ def next_line(job: int, notes: int, attempt: int, log: str = "") -> str:
     Returns:
         What ``next`` printed.
     """
-    own = {
-        f"check-runs/{job}/annotations": saved(f"{notes}-annotations"),
-        f"actions/jobs/{job}/logs": log,
-        f"actions/jobs/{job}": saved(str(attempt)),
-    }
-    rest = fake(runs={"check-runs": head_of(job)})
-    return on_pr_3("next", Own(answers=own, rest=rest))[1]
+    return on_pr_3("next", own_of(job, notes, saved(str(attempt)), log))[1]
 
 
 def unread(note: Note, job: int) -> tuple[kinds.Source, str]:
@@ -202,8 +257,68 @@ class TestRunnerLost(unittest.TestCase):
         )
 
 
+GONE = "gh: Server Error (HTTP 410)"  # a log past its retention, as gh says it
+REFUSED = "gh: Resource not accessible by integration (HTTP 403)"  # no actions: read
+
+
+def asked_logs(job: int, answer: str) -> tuple[str, Sequence[str]]:
+    """Run ``next`` on PR 3 (``own_of``), its job's log gone, and say what was read.
+
+    Args:
+        job: the job whose check run (and annotations) is at the head.
+        answer: what the job's read gives.
+
+    Returns:
+        What ``next`` printed, and the paths of the logs it asked for.
+    """
+    own = own_of(job, job, answer, GONE)
+    out = on_pr_3("next", own)[1]
+    return out, [p for p in own.paths if p.endswith("/logs")]
+
+
+class TestLogWithheld(unittest.TestCase):
+    """A job or a log GitHub withholds (410, 403) says nothing of a lost runner."""
+
+    def test_an_expired_log_of_a_first_attempt_is_a_failure(self) -> None:
+        """The log of attempt 1 is gone (410): PUSH, as before the log was read."""
+        out = next_line(LOST, AGAIN, LOST, GONE)
+        has(out, "PUSH: PR #3: fix the failed checks")
+
+    def test_a_refused_log_of_a_first_attempt_is_a_failure(self) -> None:
+        """The token may not read the log (403): PUSH."""
+        has(next_line(LOST, AGAIN, LOST, REFUSED), "PUSH: PR #3: fix the failed checks")
+
+    def test_a_second_attempt_never_reads_its_log(self) -> None:
+        """Attempt 2 with its log read failing is PUSH; its log is not asked for."""
+        out, logs = asked_logs(AGAIN, saved(str(AGAIN)))
+        has(out, "PUSH: PR #3: fix the failed checks")
+        same(logs, [])
+
+    def test_a_cancelled_run_never_reads_its_log(self) -> None:
+        """A cancelled first attempt is run again without its log."""
+        out, logs = asked_logs(CANCELLED, saved(str(CANCELLED)))
+        has(out, f"run its job {CANCELLED} again")
+        same(logs, [])
+
+    def test_a_job_that_cannot_be_read_reads_no_log(self) -> None:
+        """A job answer that is not one: Unparseable, named, and no log is read."""
+        out, logs = asked_logs(LOST, "not json")
+        has(out, "RUNS field json held 'not json'")
+        same(logs, [])
+
+    def test_a_refused_job_is_a_failure(self) -> None:
+        """The token may not read the job (403): its attempt is unknown, PUSH."""
+        own = own_of(CANCELLED, CANCELLED, REFUSED, GONE)
+        has(on_pr_3("next", own)[1], "PUSH: PR #3: fix the failed checks")
+
+    def test_check_ready_reads_past_a_refused_job(self) -> None:
+        """check-ready's token has no ``actions: read``: it drops the failure."""
+        code, out = on_pr_3("check-ready", own_of(LOST, LOST, REFUSED, REFUSED))
+        same((code, out), (0, "o/r#3: MERGEABLE -> MERGE: PR #3: merge it\n"))
+
+
 class TestLogUnread(unittest.TestCase):
-    """A failed job whose log was not read cannot be read."""
+    """A failed job whose log was not read, and not withheld, cannot be read."""
 
     def test_it_is_unparseable(self) -> None:
         """The log is named, not guessed: ``gh`` said it could not read it."""

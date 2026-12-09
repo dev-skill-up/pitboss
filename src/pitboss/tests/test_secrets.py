@@ -23,6 +23,7 @@ DEPENDABOT: Mapping[str, object] = {"user": {"login": "dependabot[bot]"}}
 
 ANNOTATED = json.dumps([[dict(message=m) for m in ("Process completed.", LINE)]])
 LOG_88 = "the log at repos/o/r/actions/jobs/88/logs"
+FIRST = '[{"run_attempt": 1}]'
 FAILED_LOG = json.dumps([{"text": f"##[error]{LINE}\n"}])
 
 
@@ -54,7 +55,7 @@ def of(
     Returns:
         The state.
     """
-    note = Note(check="canonical-files", text=said, log=FAILED_LOG)
+    note = Note(check="canonical-files", text=said, job=FIRST, log=FAILED_LOG)
     texts = world.pull_texts(checks=world.failed(), **who)
     return parse.pull(dataclasses.replace(texts, notes=[note]), "o/r", 3, gates)
 
@@ -98,7 +99,7 @@ class TestNoSecrets(unittest.TestCase):
 
         A green check has none; a failed run with no job of Actions has no job.
         """
-        job = '[{"run_attempt": 1}]'
+        job = FIRST
         answers = {"/check-runs/1/annotations": ANNOTATED, "/actions/jobs/88": job}
 
         def get(path: str) -> str:

@@ -11,7 +11,8 @@ lines name a file of another repository that the PR does not have is that file's
 A newest run that was cancelled, or whose runner was lost (its annotations say so,
 or its job's log has the runner's shutdown line, quire#1357), ended with no verdict
 on the PR (pitboss#595): on its first attempt its job is run again by itself. A later
-attempt that ends the same way is a failure.
+attempt that ends the same way is a failure. A job or a log GitHub withholds (403,
+410) says nothing of a lost runner, so its run is a failure, as before the log was read.
 """
 
 import datetime
@@ -44,6 +45,7 @@ PATH = re.compile(r"[\w.-]+(?:/[\w.-]+)+")
 SHUTDOWN = re.compile(
     r"^\S+ ##\[error\]The runner has received a shutdown signal\.", re.MULTILINE
 )
+WITHHELD = re.compile(r"^gh: .*\(HTTP (?:403|410)\)$", re.MULTILINE)
 EPOCH = kinds.EPOCH
 
 
@@ -191,40 +193,77 @@ def secret_failures(notes: Sequence[Note], again: Set[str]) -> Sequence[Unsecret
     ]
 
 
-def runner_lost(note: Note) -> bool:
-    """Say whether a failed run's annotations or its job's log say it lost its runner.
-
-    The log is read only when no annotation says so; a log that was not read
-    cannot be read.
+def said_lost(row: Fields, note: Note) -> bool:
+    """Say whether a failed run was cancelled, or its annotations say it was lost.
 
     Args:
-        note: what it says, and its job's log.
+        row: the check run.
+        note: what it says.
 
     Returns:
-        Whether a line of the annotations says so, or the runner's error line
-        of a shutdown is in the log.
+        Whether it was cancelled, or a line of its annotations says so.
     """
     src = kinds.Source.ANNOTATIONS
-    said = any(
+    return CHECK_TEXT(row, "conclusion") == "cancelled" or any(
         lost in text_or_empty(src, line, "message")
         for line in joined(src, note.text)
         for lost in LOST
     )
-    logs = kinds.Source.LOGS
-    return said or bool(SHUTDOWN.search(text_of(logs, one(logs, note.log), "text")))
+
+
+def withheld(answer: str) -> bool:
+    """Say whether GitHub answered that it gives nothing to read.
+
+    Args:
+        answer: what a read of a job or of its log gave.
+
+    Returns:
+        Whether ``gh`` said the read was refused (403: the token may not read
+        Actions) or is gone (410: the log expired); any other failure is no
+        answer, which cannot be read.
+    """
+    return bool(WITHHELD.search(answer))
 
 
 def first_attempt(note: Note) -> bool:
     """Say whether a failed check run is the first attempt of its job.
 
     Args:
-        note: what was read of it.
+        note: what was read of it; a job GitHub withheld is no first attempt.
 
     Returns:
         Whether its job's ``run_attempt`` is 1.
     """
     src = kinds.Source.RUNS
-    return whole(src, one(src, note.job), "run_attempt") == 1
+    return not withheld(note.job) and whole(src, one(src, note.job), "run_attempt") == 1
+
+
+def wants_log(row: Fields, note: Note) -> bool:
+    """Say whether only its job's log can say a failed run lost its runner.
+
+    Args:
+        row: the check run.
+        note: what was read of it, before its log.
+
+    Returns:
+        Whether it is its job's first attempt and neither cancelled nor said lost.
+    """
+    return first_attempt(note) and not said_lost(row, note)
+
+
+def logged_lost(note: Note) -> bool:
+    """Say whether a job's log has the runner's error line of a shutdown.
+
+    Args:
+        note: what was read of the run, and its job's log.
+
+    Returns:
+        Whether the line is there; a log GitHub withheld has none.
+    """
+    logs = kinds.Source.LOGS
+    return not withheld(note.log) and bool(
+        SHUTDOWN.search(text_of(logs, one(logs, note.log), "text"))
+    )
 
 
 def unfinished(
@@ -255,16 +294,17 @@ def unfinished(
 def no_verdict(row: Fields, note: Note) -> bool:
     """Say whether a failed run of a job ended with no verdict, on a first attempt.
 
+    The attempt is read first, so a later attempt never needs its log.
+
     Args:
         row: the check run.
-        note: what it says, and its job; a candidate whose job was not read
-            cannot be read.
+        note: what it says, its job and its job's log; a job or a log that was
+            not read, and not withheld, cannot be read.
 
     Returns:
-        Whether it was cancelled or lost its runner, on its job's first attempt.
+        Whether, on its job's first attempt, it was cancelled or lost its runner.
     """
-    ended = CHECK_TEXT(row, "conclusion") == "cancelled" or runner_lost(note)
-    return ended and first_attempt(note)
+    return first_attempt(note) and (said_lost(row, note) or logged_lost(note))
 
 
 def reds_of(

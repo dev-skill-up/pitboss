@@ -6,6 +6,7 @@ the parser can say whether one changed after the run began.
 """
 
 import base64
+import dataclasses
 import functools
 from collections.abc import Callable, Sequence
 
@@ -14,7 +15,7 @@ from .handles import Input, Note
 from . import workflows
 from .fields import CHECK_TEXT, CHECK_TEXT_OR_EMPTY, RUN_TEXT, text_of, whole
 from .bad import Bad, Fields
-from .causes import JOB, job_of
+from .causes import JOB, job_of, wants_log
 from .lights import red_runs
 from .reading import one
 from .runner import Runner, get as runner_get, text as runner_text
@@ -168,6 +169,10 @@ def floating_of(get: Get, repo: str, row: Fields) -> Sequence[tuple[str, str]]:
 def note_of(get: Get, logs: Get, repo: str, row: Fields) -> Note:
     """Read what one failed check run says of its failed lines, and its job.
 
+    The job's log is read only when nothing else can say the run lost its runner
+    (``causes.wants_log``): a later attempt, or a run cancelled or said lost, never
+    needs it.
+
     Args:
         get: reads one REST path.
         logs: reads one REST path whose answer is text.
@@ -175,16 +180,34 @@ def note_of(get: Get, logs: Get, repo: str, row: Fields) -> Note:
         row: the failed check run.
 
     Returns:
-        Its name, annotations, and its job of Actions (its attempt) and the job's log.
+        Its name, annotations, its job of Actions (its attempt) and the job's log.
     """
     job = job_of(row)
     root = f"repos/{repo}/actions/jobs/{job}"
-    return Note(
+    read = Note(
         check=CHECK_TEXT(row, "name"),
         text=annotations_of(get, repo, row),
         job=get(root) if job else "",
-        log=logs(f"{root}/logs") if job else "",
     )
+    wanted = job and log_wanted(row, read)
+    return dataclasses.replace(read, log=logs(f"{root}/logs")) if wanted else read
+
+
+def log_wanted(row: Fields, read: Note) -> bool:
+    """Say whether the log of a failed run's job is to be read.
+
+    Args:
+        row: the failed check run.
+        read: what was read of it, before the log.
+
+    Returns:
+        Whether only the log can say it lost its runner; a job or annotations the
+        parser cannot read make it say so first, so no log is read.
+    """
+    try:
+        return wants_log(row, read)
+    except Bad:
+        return False
 
 
 def notes(get: Get, logs: Get, repo: str, checks: str) -> Sequence[Note]:
