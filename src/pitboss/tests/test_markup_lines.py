@@ -11,9 +11,11 @@ import json
 import unittest
 from collections.abc import Mapping, Sequence
 
-from pitboss import cli
+from pitboss import cli, digests
 
 from . import world
+from .readyworld import Case, answers
+from .real import pull_field, read_answers
 from .cliworld import fake
 from .cliworld import run as run_with
 from .patterns import has, same
@@ -38,6 +40,7 @@ def changed(*rows: tuple[str, int, int]) -> str:
 
 ADDS = changed(("src/x.py", 4, 1), ("CLAUDE.md", 35, 0), ("doc/a.RST", 1, 1))
 REMOVES = changed(("src/x.py", 4, 1), ("CLAUDE.md", 0, 12))
+QUIRE_1147 = read_answers("bats-lang/quire", 1147)
 
 
 def run(files: str, *argv: str, **over: str) -> tuple[int, str, int]:
@@ -116,6 +119,45 @@ class TestMarkupLines(unittest.TestCase):
         """An approving review already posted is not one: the head is reviewed again."""
         found = briefs((world.PLAN_OK, world.review()), {"pulls/3/files": ADDS})
         has(found[0], " REVIEW: PR #3: review head")
+
+    def test_a_rejection_on_record_still_rejects(self) -> None:
+        """A review asking for changes of a .md-adding diff goes to the worker."""
+        rejecting = world.review(execution="changes needed")
+        found = briefs((world.PLAN_OK, rejecting), {"pulls/3/files": ADDS})
+        has(found[0], " PUSH: PR #3: answer the review")
+
+
+class TestRecorded(unittest.TestCase):
+    """quire#1147 as GitHub answered it: approved, its .md files adding 43 lines."""
+
+    def test_its_approval_is_no_approval(self) -> None:
+        """check-ready reads its approval as none: the head is reviewed again."""
+        code, out = checked(Case(pr=QUIRE_1147))
+        same(code, 1)
+        has(out, "UNREVIEWED -> REVIEW")
+
+    def test_a_rejection_of_it_still_rejects(self) -> None:
+        """A review of its head asking for changes stays a rejection."""
+        head = str(json.loads(QUIRE_1147.answers["pull"])[0]["head"]["sha"])
+        plan = digests.plan_digests(str(pull_field(QUIRE_1147, "body")))[0]
+        rejecting = world.review(execution="changes needed", head=head, digest=plan)
+        code, out = checked(Case(pr=QUIRE_1147, comments=(rejecting,)))
+        same(code, 1)
+        has(out, "REJECTED -> PUSH")
+
+
+def checked(case: Case) -> tuple[int, str]:
+    """Run ``check-ready`` on quire#1147 as a case gives it.
+
+    Args:
+        case: the PR and the comments posted after its own.
+
+    Returns:
+        The exit status and what it printed.
+    """
+    return run_with(
+        cli.main, "check-ready", "bats-lang/quire", "1147", call=answers(case)
+    )
 
 
 def briefs(

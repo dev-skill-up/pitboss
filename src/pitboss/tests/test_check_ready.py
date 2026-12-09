@@ -226,7 +226,7 @@ class TestCheckReadyStates(unittest.TestCase):
         assert_that(ready(CHECKED), equal_to((1, "DRAFT_UNREVIEWED")))
 
     def test_real_plan_check_and_review(self) -> None:
-        """quire#1147 as it is: a real plan check and a review of the head: ready."""
+        """quire#1147 without its .md files: a real plan check and review: ready."""
         assert_that(ready(REVIEWED), equal_to((0, "QUEUEABLE")))
 
     def test_rejected(self) -> None:
