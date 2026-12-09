@@ -4,6 +4,11 @@ A text states one in a wording of the closed type ``Wording`` (found on the open
 tickets of bats-lang, pitboss#559). ``PHRASES`` has a row for each: the pattern
 that finds it and, as its ``clause`` group, the words it says the dependency in.
 Every item the clause names is waited for. No other text states one.
+
+A dependency is a field (pitboss#597): a wording that opens a line or a sentence
+of the text's own prose, read once by ``fields``. A wording inside a sentence
+(after a colon, a semicolon or other words), in a code block or a code span, in a
+table row or a quote, or in a clause that takes it back, is ordinary text.
 """
 
 import re
@@ -12,14 +17,24 @@ from typing import Final
 
 from . import facet_types as fc
 from . import handles
+from . import prose
 from .bad import Bad
 from .fields import one_of, text_of
 from .kinds import Source
 from .reading import one
 
 # A wording that is a sentence of its own: it opens the text, a line (past a list
-# marker or a heading mark) or a sentence.
-LEAD = r"(?:^|[.;:!?]\s+)(?:\d+[.)]\s+)?[^\w\n]*"
+# marker, a heading mark or emphasis) or a sentence; not a clause after a colon or
+# a semicolon, which may quote another's words (pitboss#597).
+LEAD = r"(?:^|[.!?]\s+)(?:\d+[.)]\s+)?[^\w\n]*"
+# The work a sentence that opens with "cannot be worked on" or "not started" is
+# about: "This ticket is not started while", "It cannot be worked on until".
+SUBJECT = r"(?:(?:this(?:\s+\w+)?|it)(?:\s+(?:is|also|still))*\s+)?"
+# Words that take back what a clause names: it is not needed, or only if it is;
+# read in the words that say what the item is to this one, up to the first colon,
+# comma, parenthesis or semicolon (what follows says more of it, pitboss#649).
+TAKEN_BACK = re.compile(r"\b(?:not|no longer|unless|if)\b|n't\b", re.I)
+PART = re.compile(r"[:,(;]")
 REST = r"(?P<clause>[^\n]*)"
 ADDRESS = re.compile(r"(?:(?P<owner>[\w.-]+)/)?(?P<name>[\w.-]*)#(?P<number>\d+)")
 BETWEEN = re.compile(r"(?:[\s,&]|and|or)+")
@@ -28,6 +43,18 @@ SENTENCE_END = re.compile(r"\.\s+(?=[A-Z])|;(?![^()]*\))")
 # Words that are no condition: nothing, an earlier sentence (that, it), a quote.
 NOTHING = re.compile(r"\W*(?:nothing|that|it|this|those|them)\b|.*\"\W*$", re.I)
 STATES = {"open", "closed"}
+
+
+def opening(words: str) -> re.Pattern[str]:
+    """Make the pattern of words that open a line or a sentence.
+
+    Args:
+        words: the words, as a pattern.
+
+    Returns:
+        The pattern.
+    """
+    return re.compile(f"{LEAD}{words}", re.I | re.M)
 
 
 def after(phrase: str) -> re.Pattern[str]:
@@ -39,46 +66,31 @@ def after(phrase: str) -> re.Pattern[str]:
     Returns:
         The pattern, whose ``clause`` is the rest of the line.
     """
-    return re.compile(f"{LEAD}{phrase}\\b{REST}", re.I | re.M)
-
-
-def anywhere(phrase: str) -> re.Pattern[str]:
-    """Make the pattern of a wording that says what it waits for wherever it stands.
-
-    Args:
-        phrase: the words, as a pattern; specific enough to mean it anywhere.
-
-    Returns:
-        The pattern, whose ``clause`` is the rest of the line.
-    """
-    return re.compile(f"{phrase}\\b{REST}", re.I | re.M)
+    return opening(f"{phrase}\\b{REST}")
 
 
 PHRASES: Final[Mapping[fc.Wording, re.Pattern[str]]] = {
-    fc.Wording.CANNOT_BE_WORKED_ON_UNTIL: anywhere(
-        r"(?:cannot|can't|can not) be worked on until"
+    fc.Wording.CANNOT_BE_WORKED_ON_UNTIL: after(
+        rf"{SUBJECT}(?:cannot|can't|can not) be worked on until"
     ),
-    fc.Wording.UNTIL_CANNOT_BE_WORKED_ON: re.compile(
-        rf"{LEAD}until\b(?P<clause>[^.\n]*?),? (?:this ticket|it) cannot be worked on",
-        re.I | re.M,
+    fc.Wording.UNTIL_CANNOT_BE_WORKED_ON: opening(
+        r"until\b(?P<clause>[^.\n]*?),? (?:this ticket|it) cannot be worked on"
     ),
     fc.Wording.DEPENDS_ON: after("depends on"),
-    fc.Wording.DEPENDENCY: re.compile(rf"{LEAD}dependency:{REST}", re.I | re.M),
+    fc.Wording.DEPENDENCY: opening(f"dependency:{REST}"),
     fc.Wording.WORKED_AFTER: after("worked after"),
     fc.Wording.DO_AFTER: after("do, after"),
-    fc.Wording.NOT_STARTED_WHILE: anywhere("not started while"),
-    fc.Wording.NOT_STARTED_BEFORE: anywhere("not started before"),
-    fc.Wording.NOT_STARTED_UNTIL: anywhere("not started until"),
+    fc.Wording.NOT_STARTED_WHILE: after(f"{SUBJECT}not started while"),
+    fc.Wording.NOT_STARTED_BEFORE: after(f"{SUBJECT}not started before"),
+    fc.Wording.NOT_STARTED_UNTIL: after(f"{SUBJECT}not started until"),
     fc.Wording.NOT_BEFORE: after("not before"),
     fc.Wording.WAITS_FOR: after("waits? for"),
     fc.Wording.BLOCKED_BY: after("blocked by"),
     fc.Wording.BLOCKED_ON: after("blocked on"),
     fc.Wording.BLOCKED_UNTIL: after("blocked until"),
-    fc.Wording.HELD_BY: re.compile(
-        rf"(?:\b(?:is|are) held by|{LEAD}held by)\b{REST}", re.I | re.M
-    ),
-    fc.Wording.ONCE_MERGED: re.compile(
-        r"\bonce\s+(?P<clause>[^.\n]*?#\d+\b[^.\n]*?\bhas merged)", re.I | re.M
+    fc.Wording.HELD_BY: after("held by"),
+    fc.Wording.ONCE_MERGED: opening(
+        r"once\s+(?P<clause>[^.\n]*?#\d+\b[^.\n]*?\bhas merged)"
     ),
 }
 
@@ -97,17 +109,67 @@ def clause_of(text: str, found: re.Match[str]) -> str:
     """Take the words a wording says its dependency in.
 
     Args:
-        text: the text.
-        found: the match of the wording.
+        text: the text, its code spans as they are.
+        found: the match of the wording, in the text with its spans blanked.
 
     Returns:
         The rest of its sentence or of its part of one (up to a semicolon that is
         not in parentheses); a wording that stands alone as a heading has the
         paragraph after it.
     """
-    said = found["clause"]
+    said = text[slice(found.start("clause"), found.end("clause"))]
     paragraph = text[slice(found.end(), None)].strip().split("\n\n")[0]
     return SENTENCE_END.split(said if said.strip() else paragraph)[0]
+
+
+def unnoted(text: str) -> str:
+    """Take the words of a text outside its notes in parentheses.
+
+    Args:
+        text: the text.
+
+    Returns:
+        It, with each note, nested or not, removed.
+    """
+    plain = text
+    while NOTE.search(plain):
+        plain = NOTE.sub("", plain)
+    return plain
+
+
+def own_part(clause: str) -> str:
+    """Take the words of a clause that say what its item is to the text's own item.
+
+    Args:
+        clause: the clause.
+
+    Returns:
+        Its words past any leading marks, up to its first colon, comma,
+        parenthesis or semicolon.
+    """
+    return PART.split(clause.lstrip(" :*_-"), maxsplit=1)[0]
+
+
+def fields(text: str) -> Sequence[tuple[fc.Wording, str]]:
+    """Read the fields of a text once: each wording and the clause it states.
+
+    Args:
+        text: a body or a comment.
+
+    Returns:
+        Each field's wording and clause, in the order of ``PHRASES``; none is
+        found in what the text quotes (``prose``), though a clause keeps its code
+        spans, which name what it is about, and a clause that takes its item back
+        ("is not needed unless", pitboss#609) is none.
+    """
+    kept = prose.blanked(text, [prose.FENCE, prose.ROW])
+    plain = prose.blanked(kept, [prose.SPAN])
+    found = [
+        (wording, clause_of(kept, each))
+        for wording, pattern in PHRASES.items()
+        for each in pattern.finditer(plain)
+    ]
+    return [(w, c) for w, c in found if not TAKEN_BACK.search(own_part(c))]
 
 
 def named_in(text: str, repo: str) -> Mapping[int, str]:
@@ -139,10 +201,7 @@ def listed(gap: str) -> bool:
     Returns:
         Whether it is only commas, ``and``, ``or`` and notes in parentheses.
     """
-    plain = gap
-    while NOTE.search(plain):
-        plain = NOTE.sub("", plain)
-    return BETWEEN.fullmatch(plain) is not None
+    return BETWEEN.fullmatch(unnoted(gap)) is not None
 
 
 def refs_in(clause: str, repo: str, named: Mapping[int, str]) -> Sequence[handles.Ref]:
@@ -196,12 +255,7 @@ def conditions(text: str) -> Sequence[str]:
     Returns:
         The words of each, once, in order; "nothing" is no condition.
     """
-    found = [
-        clause_of(text, each).strip().rstrip(".")
-        for wording, pattern in PHRASES.items()
-        if wording in PROSE
-        for each in pattern.finditer(text)
-    ]
+    found = [c.strip().rstrip(".") for w, c in fields(text) if w in PROSE]
     return list(
         dict.fromkeys(
             c for c in found if c and not NOTHING.match(c) and not ADDRESS.search(c)
@@ -220,12 +274,7 @@ def stated(text: str, repo: str) -> Sequence[handles.Ref]:
         Each item once, in the order of its address.
     """
     named = named_in(text, repo)
-    return ordered(
-        r
-        for pattern in PHRASES.values()
-        for each in pattern.finditer(text)
-        for r in refs_in(clause_of(text, each), repo, named)
-    )
+    return ordered(r for _, c in fields(text) for r in refs_in(c, repo, named))
 
 
 def still_open(items: Sequence[tuple[handles.Ref, str]]) -> Sequence[handles.Ref]:

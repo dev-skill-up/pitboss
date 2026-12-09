@@ -7,6 +7,7 @@ from collections.abc import Sequence
 from . import states as s
 from . import handles
 from . import kinds
+from . import prose
 from .bad import Bad, Fields
 from .fields import PULL_TEXT, one_of, text_of, text_or_empty
 from .reading import joined, object_of, one, refs_at
@@ -151,7 +152,7 @@ CLOSES = re.compile(r"\b(?:fixes|closes|resolves) ([\w.-]+/[\w.-]+)?#(\d+)", re.
 
 
 def refs(body: str, repo: str) -> Sequence[handles.Ref]:
-    """Read the tickets a body says it fixes.
+    """Read the tickets a body says it fixes, not what its code quotes.
 
     Args:
         body: the PR body.
@@ -160,7 +161,7 @@ def refs(body: str, repo: str) -> Sequence[handles.Ref]:
     Returns:
         Each ticket once, in the order of its address.
     """
-    return refs_at(CLOSES.findall(body), repo)
+    return refs_at(CLOSES.findall(prose.blanked(body, prose.CODE)), repo)
 
 
 def refs_of(text: str, repo: str) -> Sequence[handles.Ref]:
