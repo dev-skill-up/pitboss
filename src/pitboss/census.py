@@ -148,6 +148,24 @@ def pressure_line(state: pressure_states.Pressure) -> str:
     return reported(state, briefs.brief_pressure(state))
 
 
+CLEAR = "runner pressure: Clear: nothing waits for a runner"
+
+
+def runners_line(repo: str, state: pressure_states.Pressure | None) -> str:
+    """Say the state of the runners of one repository, as ``pressure`` prints it.
+
+    Args:
+        repo: ``owner/name``.
+        state: the state, none when nothing waits.
+
+    Returns:
+        The repository and the line ``next`` prints for the state; ``next`` prints
+        none for ``Clear``, so it is said here.
+    """
+    said = CLEAR if state is None else pressure_line(state)
+    return f"{repo}: {said}"
+
+
 def never_started_lines(found: Sequence[unstarted.NeverStarted]) -> str:
     """Say each queued run GitHub never started as the line that reports it.
 

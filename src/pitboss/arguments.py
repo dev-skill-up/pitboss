@@ -162,6 +162,19 @@ def add_ready(sub: "argparse._SubParsersAction[argparse.ArgumentParser]") -> Non
     add_options(form)
 
 
+def add_pressure(sub: "argparse._SubParsersAction[argparse.ArgumentParser]") -> None:
+    """Add ``pressure``: the state of the runners of each repository named, alone.
+
+    Args:
+        sub: the commands.
+    """
+    sub.add_parser(
+        "pressure",
+        help="print the state of the runners of each repository; exit 1 when one "
+        "holds a push",
+    ).add_argument("repos", nargs="+", metavar="REPO")
+
+
 def command_line(repo_words: Iterable[str]) -> argparse.ArgumentParser:
     """Build the command line.
 
@@ -179,6 +192,7 @@ def command_line(repo_words: Iterable[str]) -> argparse.ArgumentParser:
     add_clean_worktrees(sub)
     add_ready(sub)
     sub.add_parser("rank").add_argument("--repo", action="append", required=True)
+    add_pressure(sub)
     for every in (sub.add_parser("census"), sub.add_parser("owner-count")):
         every.add_argument("owner")
         every.add_argument("--repo", action="append", default=[])

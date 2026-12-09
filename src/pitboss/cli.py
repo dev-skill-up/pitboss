@@ -1,4 +1,7 @@
-"""Commands: ``next``, ``rank``, ``act`` (a PR), ``act-ticket`` and ``file-ticket``."""
+"""The commands.
+
+``next``, ``rank``, ``pressure``, ``act`` (a PR), ``act-ticket`` and ``file-ticket``.
+"""
 
 import argparse
 from collections.abc import Mapping, Sequence
@@ -311,6 +314,7 @@ REPO_COMMANDS = {
 COMMANDS = {
     **REPO_COMMANDS,
     "expand": expand_command.expand_command,
+    "pressure": pressing.pressure_command,
     "stale-branches": branch_command.stale_branches_command,
     "clean-worktrees": worktrees.clean_worktrees_command,
     **ready.commands(parse.pull, asked, dispatch.run),
