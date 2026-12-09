@@ -94,9 +94,12 @@ class TestRelock(unittest.TestCase):
     def test_the_real_relock_pr_asks_for_no_sections(self) -> None:
         """xml-tree#77 is a relock PR: its review is bats pins-check."""
         found = xml_tree_77()
-        said = "PR #77: a relock PR: its review is `bats pins-check`"
+        said = (
+            "PR #77: a relock PR: run `bats pins-check` on it and merge it when "
+            "that prints OK"
+        )
         assert_that(briefs.brief(found), equal_to(said))
-        assert_that(machine.next_rule(found).do, equal_to(Verb.REPORT))
+        assert_that(machine.next_rule(found).do, equal_to(Verb.MERGE_RELOCK))
 
     def test_a_relock_needs_both_its_branch_and_its_body(self) -> None:
         """Another branch, or another body, is an ordinary PR without sections."""
@@ -124,6 +127,8 @@ class TestRelock(unittest.TestCase):
             ({"mergeable_state": "behind"}, Tag.BEHIND),
             ({"run": red}, Tag.CHECK_RED),
             (stale, Tag.OUTDATED),
+            ({"run": [("ci", "in_progress", None)]}, Tag.CHECKS_PENDING),
+            ({"labels": [{"name": "hold"}]}, Tag.HELD),
             ({}, Tag.RELOCK),
         ]
         for over, tag in cases:

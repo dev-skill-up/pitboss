@@ -4,36 +4,82 @@ Pure. It reads only the tag of the state it is given, never a field.
 """
 
 import dataclasses
+import datetime
 from collections.abc import Mapping, Sequence
 
-from . import any_state, branch_states, pressure_states, recheck_states, unstarted
-from .kinds import Action as Verb, Tag
+from . import kinds
+from .kinds import Action as Verb, Awaited, Do, Tag, Tagged
+
+RULES_OF_THE_SWEEP = (
+    "https://github.com/dev-skill-up/pitboss/blob/"
+    "e4776ccc79111a71351d8b58e90011a3c015e20c/"
+    "plugins/pitboss/skills/sweep/references/rules.md"
+)
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
 class Rule:
-    """The next action for a state, and the tags that can follow it.
+    """The next step for a state, and the tags that can follow it.
 
     Attributes:
-        do: the action.
+        do: the action, the wait, the owner or nothing pending.
         then: the states the item can be in after it.
     """
 
-    do: Verb
+    do: Do
     then: Sequence[Tag]
 
 
-def then_do(do: Verb, *then: Tag) -> Rule:
+def then_do(do: Do, *then: Tag) -> Rule:
     """Make a rule.
 
     Args:
-        do: the action.
+        do: the action, the wait, the owner or nothing pending.
         *then: the tags that can follow.
 
     Returns:
         The rule.
     """
     return Rule(do=do, then=then)
+
+
+def waits(on: Awaited, hours: float, *then: Tag) -> Rule:
+    """Make the rule of a state that waits.
+
+    Args:
+        on: the event.
+        hours: its bound, in hours.
+        *then: the tags that can follow.
+
+    Returns:
+        The rule.
+    """
+    return Rule(do=kinds.Wait(on=on, until=datetime.timedelta(hours=hours)), then=then)
+
+
+def owned(anchor: str, *then: Tag) -> Rule:
+    """Make the rule of a state only the owner can act on.
+
+    Args:
+        anchor: the lines of the sweep rules that hold the owner's ruling.
+        *then: the tags that can follow.
+
+    Returns:
+        The rule.
+    """
+    return Rule(do=kinds.Owner(ruling=f"{RULES_OF_THE_SWEEP}#{anchor}"), then=then)
+
+
+def at_rest(*then: Tag) -> Rule:
+    """Make the rule of a state with nothing pending.
+
+    Args:
+        *then: the tags that can follow.
+
+    Returns:
+        The rule.
+    """
+    return Rule(do=kinds.Settled(), then=then)
 
 
 WORKED = (Tag.CONFLICT, Tag.CHECK_RED, Tag.PLAN_UNCHECKED, Tag.UNREVIEWED)
@@ -51,8 +97,25 @@ PLAN_REVIEW = then_do(
 REVIEW = then_do(Verb.REVIEW, Tag.REJECTED_AGAIN, Tag.CHECKS_PENDING, *REVIEWED)
 PLAN_CHECK = then_do(Verb.PLAN_CHECK, Tag.PLAN_REFUSED, Tag.UNREVIEWED)
 
+# How long a state may wait for its event before it is read again as OVERDUE (hours).
+CHECK_RUN_HOURS = 3
+QUEUE_HOURS = 3
+RUNNER_HOURS = 2
+WORKFLOW_RUN_HOURS = 3
+NEW_HEAD_HOURS = 24
+OTHER_REPOSITORY_HOURS = 72
+PULL_HOURS = 24 * 7
+HOLD_HOURS = 24 * 7
+ITEMS_HOURS = 24 * 14
+
+# The owner's rulings, by the lines of the sweep rules that hold them.
+ESCALATED = "L751-L758"
+PRIORITY = "L186-L189"
+BLOCKED_TICKET = "L235-L246"
+SPLIT_ONLY = "L190-L195"
+
 RULES: Mapping[Tag, Rule] = {
-    Tag.BLOCKED: then_do(Verb.REPORT, Tag.BLOCKED),
+    Tag.BLOCKED: waits(Awaited.ITEMS, ITEMS_HOURS, Tag.BLOCKED),
     Tag.DRAFT_PLAN_EDITED: PLAN_REVIEW,
     Tag.DRAFT_UNREVIEWED: PLAN_REVIEW,
     Tag.DRAFT_REVIEW_REFUSED: PLAN_REVIEW,
@@ -61,12 +124,14 @@ RULES: Mapping[Tag, Rule] = {
         Verb.REVIEW, Tag.CHECKS_PENDING, Tag.MERGEABLE, Tag.QUEUEABLE, Tag.HELD
     ),
     Tag.RULING_STEPS: then_do(Verb.STEPS_DONE, *WORKED),
-    Tag.RULING_OWNER: then_do(Verb.REPORT, Tag.RULING_OWNER),
+    Tag.RULING_OWNER: owned(ESCALATED, Tag.RULING_OWNER),
     Tag.NO_SECTIONS: then_do(Verb.PUSH, Tag.NO_SECTIONS, *WORKED),
-    Tag.RELOCK: then_do(Verb.REPORT, Tag.RELOCK),
+    Tag.RELOCK: then_do(Verb.MERGE_RELOCK),
     Tag.CONFLICT: then_do(Verb.UPDATE_BRANCH, *WORKED),
     Tag.BEHIND: then_do(Verb.UPDATE_BRANCH, *WORKED),
-    Tag.CROSS_REPO: then_do(Verb.REPORT, Tag.CROSS_REPO, *WORKED),
+    Tag.CROSS_REPO: waits(
+        Awaited.OTHER_REPOSITORY, OTHER_REPOSITORY_HOURS, Tag.CROSS_REPO, *WORKED
+    ),
     Tag.NO_SECRETS: then_do(Verb.DISPATCH, Tag.NO_SECRETS, Tag.CHECKS_PENDING, *WORKED),
     Tag.CHECK_RED: then_do(Verb.PUSH, *WORKED),
     Tag.OUTDATED: then_do(Verb.RERUN, Tag.OUTDATED, *WORKED),
@@ -82,8 +147,13 @@ RULES: Mapping[Tag, Rule] = {
     Tag.DRAFT_APPROVED: then_do(
         Verb.UNDRAFT, Tag.CHECKS_PENDING, Tag.MERGEABLE, Tag.QUEUEABLE
     ),
-    Tag.CHECKS_PENDING: then_do(
-        Verb.REPORT, Tag.CHECKS_PENDING, Tag.CHECK_RED, Tag.MERGEABLE, Tag.QUEUEABLE
+    Tag.CHECKS_PENDING: waits(
+        Awaited.CHECK_RUN,
+        CHECK_RUN_HOURS,
+        Tag.CHECKS_PENDING,
+        Tag.CHECK_RED,
+        Tag.MERGEABLE,
+        Tag.QUEUEABLE,
     ),
     # keyword: check-ready
     Tag.RECHECK_READY: then_do(
@@ -97,31 +167,43 @@ RULES: Mapping[Tag, Rule] = {
     ),
     Tag.MERGEABLE: then_do(Verb.MERGE),
     Tag.QUEUEABLE: then_do(Verb.ENQUEUE, Tag.QUEUED),
-    Tag.QUEUED: then_do(Verb.REPORT, Tag.QUEUED),
-    Tag.HELD: then_do(Verb.REPORT, Tag.HELD),
-    Tag.TICKET_CLOSED: then_do(Verb.REPORT, Tag.TICKET_CLOSED),
-    Tag.UNPRIORITIZED: then_do(Verb.REPORT, Tag.UNPRIORITIZED),
+    Tag.QUEUED: waits(Awaited.MERGE_QUEUE, QUEUE_HOURS, Tag.QUEUED),
+    Tag.HELD: waits(Awaited.HOLD, HOLD_HOURS, Tag.HELD),
+    Tag.TICKET_CLOSED: at_rest(Tag.TICKET_CLOSED),
+    Tag.UNPRIORITIZED: owned(PRIORITY, Tag.UNPRIORITIZED),
     Tag.TICKET_NEEDS_PR: then_do(Verb.PR_CREATE, Tag.TICKET_HAS_PR),
-    Tag.TICKET_HAS_PR: then_do(Verb.REPORT, Tag.TICKET_HAS_PR),
-    Tag.TICKET_CONDITIONAL: then_do(Verb.REPORT, Tag.TICKET_CONDITIONAL),
-    Tag.TICKET_SPLIT: then_do(Verb.REPORT, Tag.TICKET_SPLIT),
-    Tag.TICKET_PRESSED: then_do(Verb.REPORT, Tag.TICKET_PRESSED),
-    Tag.TICKET_BLOCKED: then_do(Verb.REPORT, Tag.TICKET_BLOCKED, Tag.TICKET_NEEDS_PR),
+    Tag.TICKET_HAS_PR: waits(Awaited.PULL, PULL_HOURS, Tag.TICKET_HAS_PR),
+    Tag.TICKET_CONDITIONAL: owned(BLOCKED_TICKET, Tag.TICKET_CONDITIONAL),
+    Tag.TICKET_SPLIT: then_do(Verb.SPLIT, Tag.TICKET_CLOSED),
+    Tag.TICKET_PIECE: owned(SPLIT_ONLY, Tag.TICKET_PIECE),
+    Tag.TICKET_PRESSED: waits(Awaited.RUNNERS, RUNNER_HOURS, Tag.TICKET_PRESSED),
+    Tag.TICKET_BLOCKED: waits(
+        Awaited.ITEMS, ITEMS_HOURS, Tag.TICKET_BLOCKED, Tag.TICKET_NEEDS_PR
+    ),
     Tag.BRANCH_STALE: then_do(Verb.DELETE_BRANCH),
-    Tag.BRANCH_KEPT: then_do(Verb.REPORT, Tag.BRANCH_KEPT),
-    Tag.PRESSURE_CLEAR: then_do(Verb.REPORT, Tag.PRESSURE_CLEAR),
-    Tag.PRESSURE_QUEUE: then_do(Verb.REPORT, Tag.PRESSURE_QUEUE),
-    Tag.PRESSURE_BACKLOG: then_do(Verb.REPORT, Tag.PRESSURE_BACKLOG),
+    Tag.BRANCH_KEPT: at_rest(Tag.BRANCH_KEPT),
+    Tag.PRESSURE_CLEAR: at_rest(Tag.PRESSURE_CLEAR),
+    Tag.PRESSURE_QUEUE: waits(Awaited.RUNNERS, RUNNER_HOURS, Tag.PRESSURE_QUEUE),
+    Tag.PRESSURE_BACKLOG: waits(Awaited.RUNNERS, RUNNER_HOURS, Tag.PRESSURE_BACKLOG),
     # A run GitHub never started (keyword: never-started) leaves by a new head or a
-    # cancel; it is reported, and nothing of PRESSURE_HOLDS waits for it.
-    Tag.RUN_WAITING: then_do(Verb.REPORT, Tag.RUN_WAITING, Tag.RUN_NEVER_STARTED),
-    Tag.RUN_NEVER_STARTED: then_do(Verb.REPORT, Tag.RUN_NEVER_STARTED),
+    # cancel; nothing of PRESSURE_HOLDS waits for it.
+    Tag.RUN_WAITING: waits(
+        Awaited.RUNNERS, RUNNER_HOURS, Tag.RUN_WAITING, Tag.RUN_NEVER_STARTED
+    ),
+    Tag.RUN_NEVER_STARTED: waits(
+        Awaited.NEW_HEAD, NEW_HEAD_HOURS, Tag.RUN_NEVER_STARTED
+    ),
     Tag.RECHECK_FINISHED: then_do(Verb.RERUN_JOB, Tag.RECHECK_RUNNING),
-    Tag.RECHECK_RUNNING: then_do(Verb.REPORT, Tag.RECHECK_RUNNING),
-    Tag.RECHECK_MISSING: then_do(Verb.REPORT, Tag.RECHECK_MISSING),
+    Tag.RECHECK_RUNNING: waits(
+        Awaited.WORKFLOW_RUN, WORKFLOW_RUN_HOURS, Tag.RECHECK_RUNNING
+    ),
+    Tag.RECHECK_MISSING: waits(
+        Awaited.WORKFLOW_RUN, WORKFLOW_RUN_HOURS, Tag.RECHECK_MISSING
+    ),
     # pitboss#614, keyword: check-ready
-    Tag.RECHECK_SKIPPED: then_do(Verb.REPORT, Tag.RECHECK_SKIPPED),
-    Tag.UNPARSEABLE: then_do(Verb.REPORT, Tag.UNPARSEABLE),
+    Tag.RECHECK_SKIPPED: waits(Awaited.NEW_HEAD, NEW_HEAD_HOURS, Tag.RECHECK_SKIPPED),
+    Tag.OVERDUE: then_do(Verb.STALLED, Tag.OVERDUE),
+    Tag.UNPARSEABLE: then_do(Verb.FILE_BUG, Tag.UNPARSEABLE),
 }
 
 # The merge gate (keyword: check-ready): whether a PR's state, read without its CI,
@@ -163,7 +245,7 @@ MERGE_READY: Mapping[Tag, bool] = {
 }
 
 
-def merge_ready(state: any_state.State) -> bool:
+def merge_ready(state: Tagged) -> bool:
     """Say whether a PR's state may merge, its CI aside.
 
     Args:
@@ -188,6 +270,7 @@ PRESSURE_HOLDS = frozenset(
         Verb.PUSH,
         Verb.PR_CREATE,
         Verb.MERGE,
+        Verb.MERGE_RELOCK,
         Verb.ENQUEUE,
         Verb.RERUN,
         Verb.RERUN_JOB,
@@ -196,7 +279,7 @@ PRESSURE_HOLDS = frozenset(
 )
 
 
-def presses(state: pressure_states.Pressure) -> bool:
+def presses(state: Tagged) -> bool:
     """Say whether the state of the runners holds the writes of ``PRESSURE_HOLDS``.
 
     Args:
@@ -208,15 +291,23 @@ def presses(state: pressure_states.Pressure) -> bool:
     return PRESSING[state.tag]
 
 
-def next_rule(
-    state: (
-        any_state.State
-        | branch_states.Branch
-        | pressure_states.Pressure
-        | unstarted.Run
-        | recheck_states.Recheck
-    ),
-) -> Rule:
+def ruling_of(state: Tagged) -> str:
+    """Say the ruling a state cites when only the owner can act on it.
+
+    Args:
+        state: the state; only its tag is read.
+
+    Returns:
+        The link to the ruling, empty for a state that is not the owner's.
+    """
+    match RULES[state.tag].do:
+        case kinds.Owner(ruling=ruling):
+            return ruling
+        case _:
+            return ""
+
+
+def next_rule(state: Tagged) -> Rule:
     """Say the next action for a state.
 
     Args:

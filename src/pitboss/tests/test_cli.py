@@ -6,7 +6,7 @@ import io
 import unittest
 from collections.abc import Sequence
 
-from pitboss import census, cli, digests, hub, outcomes
+from pitboss import cli, digests, hub, numbered, outcomes
 import pitboss.ticket_states as ticket_states
 from pitboss import kinds
 
@@ -72,7 +72,7 @@ class TestCli(unittest.TestCase):
         code, out = run("next", "o/r")
         same(code, 0)
         has(out, "MERGE: PR #3: merge it")
-        has(out, "REPORT: ticket #7: wait for PR #3")
+        has(out, "WAIT: ticket #7: wait for PR #3")
         has(out, "PR_CREATE: ticket #8: open a PR for U")
 
     def test_next_of_one(self) -> None:
@@ -102,7 +102,7 @@ class TestCli(unittest.TestCase):
         """Act held writes nothing."""
         call = fake()
         _, out = run("act", "o/r", "3", "--hold", call=call)
-        has(out, "Reported")
+        has(out, "Waiting")
         same(all(c[1] != "-X" for c in call.calls), True)
 
     def test_act_reviews_with_tickets(self) -> None:
@@ -163,15 +163,15 @@ class TestCli(unittest.TestCase):
 
     def test_number_of(self) -> None:
         """Number of."""
-        same(census.number_of(mergeable(PR)), 3)
-        same(census.number_of(ticket_states.TicketClosed(number=5)), 5)
+        same(numbered.number_of(mergeable(PR)), 3)
+        same(numbered.number_of(ticket_states.TicketClosed(number=5)), 5)
 
     def test_number_of_unparseable(self) -> None:
         """Number of unparseable."""
         bad = kinds.Unparseable(
             number=6, source=kinds.Source.LIST, field="x", value="y"
         )
-        same(census.number_of(bad), 6)
+        same(numbered.number_of(bad), 6)
 
     def test_cli_refuses_with_a_status(self) -> None:
         """The command line exits 1 and pushes nothing."""

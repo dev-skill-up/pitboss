@@ -3,8 +3,8 @@
 import functools
 from collections.abc import Callable, Mapping
 
-from . import branch_states, branches, outcomes, writes
-from .kinds import Action as Verb
+from . import branch_states, branches, outcomes, pending, writes
+from .kinds import Action as Verb, Do
 
 Act = Callable[[branch_states.Branch, writes.Hub], outcomes.Outcome]
 
@@ -22,23 +22,10 @@ def delete(state: branch_states.Branch, hub: writes.Hub) -> outcomes.Outcome:
     return writes.written(hub, writes.Write(do=Verb.DELETE_BRANCH, branch=state.name))
 
 
-def report(state: branch_states.Branch, hub: writes.Hub) -> outcomes.Outcome:
-    """Say why the branch is kept.
-
-    Args:
-        state: the branch.
-        hub: unused.
-
-    Returns:
-        The brief.
-    """
-    return outcomes.Reported(brief=branches.brief(state))
+ACTIONS: Mapping[Verb, Act] = {Verb.DELETE_BRANCH: delete}
 
 
-DO: Mapping[Verb, Act] = {Verb.DELETE_BRANCH: delete, Verb.REPORT: report}
-
-
-def run(do: Verb, state: branch_states.Branch, hub: writes.Hub) -> outcomes.Outcome:
+def run(do: Do, state: branch_states.Branch, hub: writes.Hub) -> outcomes.Outcome:
     """Run the action the machine named for the branch.
 
     Args:
@@ -49,7 +36,11 @@ def run(do: Verb, state: branch_states.Branch, hub: writes.Hub) -> outcomes.Outc
     Returns:
         What happened.
     """
-    return outcomes.settled(do, lambda: DO[do](state, hub))
+    return pending.run(
+        do,
+        lambda v: outcomes.settled(v, lambda: ACTIONS[v](state, hub)),
+        lambda: branches.brief(state),
+    )
 
 
 @functools.singledispatch
@@ -68,10 +59,10 @@ def said(outcome: outcomes.Outcome, name: str, past: str) -> str:
 
 
 def said_reported(outcome: outcomes.Reported, name: str, past: str) -> str:
-    """Say a branch that was only reported.
+    """Say a branch that is kept, or that the caller does by hand.
 
     Args:
-        outcome: the report.
+        outcome: the brief.
         name: unused.
         past: unused.
 

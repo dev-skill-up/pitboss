@@ -2,7 +2,7 @@
 
 import unittest
 
-from pitboss import actions, cli, outcomes
+from pitboss import actions, blocks, outcomes
 from pitboss.kinds import Action as Verb
 
 from . import doubles as dbl
@@ -19,7 +19,7 @@ def block_ticket(spy: actions.Hub) -> outcomes.Outcome:
         The outcome.
     """
     ask = actions.Ask()
-    return cli.blocked(
+    return blocks.blocked(
         Verb.BLOCK_TICKET, ask, lambda: actions.block_ticket(3, "x", ask, spy)
     )
 
@@ -34,7 +34,7 @@ def block_pull(spy: actions.Hub) -> outcomes.Outcome:
         The outcome.
     """
     ask = actions.Ask()
-    return cli.blocked(Verb.BLOCK, ask, lambda: actions.block(3, ask, spy))
+    return blocks.blocked(Verb.BLOCK, ask, lambda: actions.block(3, ask, spy))
 
 
 class TestBlockRefusal(unittest.TestCase):

@@ -23,8 +23,6 @@ from . import kinds
 from . import sights
 from .lights import Light
 from .bad import Bad
-from .fields import whole
-from .reading import joined
 from .refusal import unparseable
 from .seen import Gates as Gates
 from .seen import Seen
@@ -260,18 +258,38 @@ PLANNED: Final[Mapping[fc.PlanCheck, Stage]] = {
 planned: Stage = table(PLANNED, lambda f: f.grading.plan)
 
 
-def cleared(c: rd.Dossier) -> s.PullState:
-    """Name the state of a PR that is clean, current and has no failed check.
-
-    The relock's body meets the tree, base and failure stages first (pitboss#605).
+def relocking(c: rd.Dossier) -> s.PullState:
+    """Name the state of a relock PR whose checks are green.
 
     Args:
         c: the case.
 
     Returns:
-        ``Relock`` for the relock's body, else the plan check's stage.
+        ``Relock``, held while a hold or runner pressure is on.
     """
-    rows = {fc.Sections.RELOCK: lambda d: s.Relock(pr=pr_of(d))}
+    return held_or(c, "merge", c.facets.readiness.hold, s.Relock(pr=pr_of(c)))
+
+
+RELOCKED: Final[Mapping[fc.Checks, Stage]] = {
+    **CHECKED,
+    fc.Checks.GREEN: relocking,
+}
+relocked: Stage = table(RELOCKED, lambda f: f.readiness.checks)
+
+
+def cleared(c: rd.Dossier) -> s.PullState:
+    """Name the state of a PR that is clean, current and has no failed check.
+
+    The relock's body meets the tree, base and failure stages first (pitboss#605),
+    and its checks after them (pitboss#611): it has no Plan, review or gate.
+
+    Args:
+        c: the case.
+
+    Returns:
+        The relock's stage for the relock's body, else the plan check's stage.
+    """
+    rows = {fc.Sections.RELOCK: relocked}
     return rows.get(c.facets.standing.sections, planned)(c)
 
 
@@ -336,6 +354,7 @@ TOTAL: Final[Sequence[tuple[Set[enum.Enum], type[enum.Enum]]]] = [
     (DRAFTED.keys(), fc.E2E),
     (GATED.keys(), fc.Gate),
     (CHECKED.keys(), fc.Checks),
+    (RELOCKED.keys(), fc.Checks),
 ]
 
 
@@ -370,21 +389,3 @@ def pull(
         return named(sights.seen_as(gates.sight, look(texts, repo, gates)))
     except Bad as bad:
         return unparseable(bad, wanted)
-
-
-def open_numbers(text: str) -> Sequence[int] | kinds.Unparseable:
-    """Read a list of PRs into their numbers.
-
-    Args:
-        text: the answer.
-
-    Returns:
-        The numbers, or ``Unparseable``.
-    """
-    try:
-        return [
-            whole(kinds.Source.LIST, x, "number")
-            for x in joined(kinds.Source.LIST, text)
-        ]
-    except Bad as bad:
-        return unparseable(bad, 0)

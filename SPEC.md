@@ -14,19 +14,19 @@ closed set in `states.py`, or `Unparseable`. No I/O.
   that names no head, a mergeable state, an author association, a missing field) is `Unparseable(number, source,
   field, value)`. It is a state like the others, with its own brief: fix the parsing issue, with the input, the
   field and the value. Nothing unknown passes as a fact.
-- A body that says it is a piece, step or part of an open item is `TicketSplit` (`splitting.py`), carrying the
-  parent; the rule folds it into the parent and `file-ticket` refuses it (`SPLIT`, exit 1), a type, never a title list.
+- A body that says it is stage N of an open item whose text lists a stage N is `TicketSplit` (`splitting.py`): its action
+  files each listed stage and closes the parent; any other piece of an open item is `TicketPiece`, which `file-ticket` refuses (`SPLIT`, exit 1).
 - Runner pressure is a state read from the repository's workflow runs (`runners.py`, `pressure_states.py`): `Clear`,
   `Queue(jobs)` (queued jobs of `merge_group` runs), `Backlog(runs, running, oldest_age)` (queued runs of other events,
   none in progress). The machine's one table
-  `PRESSING` says which hold; `next` names the state on its first REPORT line.
+  `PRESSING` says which hold; `next` names the state on its first line.
 - Holds, the `--hold` gate and runner pressure are decided here: they turn a draft or a mergeable state into
   `Held`. Only trusted comments (OWNER, MEMBER, COLLABORATOR) count.
 
 ## 2. State machine (`machine.py`)
 
-A list of rules: the type of a state to the next action (`Action`) and what follows it. It reads the type and
-nothing else. `next_rule(state)` gives the rule.
+A list of rules: the type of a state to an action (`Action`), a wait on an event with a bound (`Wait`), the owner's
+ruling (`Owner`) or nothing pending (`Settled`), and what follows it. It reads the type only; a wait past its bound is `Overdue`.
 
 ## 3. Actions (`actions.py`, `hub.py`, `briefs.py`)
 
@@ -38,7 +38,7 @@ runner injected; `push` is never forced.
 ## 4. Commands (`cli.py`)
 
 `next` prints each state's action and brief, `rank` prints those of every repository named by `--repo` as
-one list (work before reports, then p0, p1, p2 and no label, never p3, then a PR's step before a new PR, then
+one list (an action before what waits, then p0, p1, p2 and no label, never p3, then a PR's step before a new PR, then
 oldest first), `act` and `act-ticket` run the next action of one PR or ticket, `file-ticket` files a ticket.
 
 ## 5. Tests

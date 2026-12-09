@@ -5,9 +5,8 @@ What it would branch on is already in the state the parser gave.
 
 from collections.abc import Sequence
 
-from . import briefs, composed
+from . import composed
 from . import states as s
-from . import any_state
 from . import ticket_states
 from .asks import Ask as Ask
 from .writes import Hub as Hub
@@ -15,7 +14,6 @@ from .writes import Write as Write
 from .writes import written as written
 from .outcomes import Done as Done
 from .outcomes import Outcome as Outcome
-from .outcomes import Reported as Reported
 from .kinds import Action as Verb
 
 # The states each action is written for (``dispatch`` guards them).
@@ -303,15 +301,26 @@ def pr_create(state: ticket_states.TicketNeedsPr, ask: Ask, hub: Hub) -> Outcome
     return written(hub, w)
 
 
-def report(state: any_state.State, ask: Ask, hub: Hub) -> Outcome:
-    """Say the brief of the state.
+def merge_relock(state: s.Plain, ask: Ask, hub: Hub) -> Outcome:
+    """Run ``bats pins-check`` on the relock's PR, then merge it.
+
+    A pins-check that does not print ``OK`` stops it (``Unpinning``), so the merge
+    is never written.
 
     Args:
-        state: the state.
+        state: the PR.
         ask: unused.
-        hub: unused.
+        hub: the edge that checks and writes.
 
     Returns:
-        The brief.
+        ``Done``.
     """
-    return Reported(brief=briefs.brief(state))
+    pr = state.pr
+    [
+        written(hub, w)
+        for w in (
+            Write(do=Verb.PINS_CHECK, number=pr.number, branch=pr.base, head=pr.head),
+            Write(do=Verb.MERGE, number=pr.number),
+        )
+    ]
+    return Done(do=Verb.MERGE_RELOCK)

@@ -2,15 +2,15 @@
 
 import argparse
 import functools
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 
 from . import any_state, briefs, composed, handles, hub, outcomes, splitting, tickets
 from . import ticketed
 from .ticketed import LABELS
-from . import actions
+from . import actions, breaking
 from .actions import Outcome, Write, written
 from .kinds import Action as Verb
-from .ticket_states import TicketNeedsPr
+from .ticket_states import TicketNeedsPr, TicketSplit
 
 
 @functools.singledispatch
@@ -47,6 +47,21 @@ def file_new(state: TicketNeedsPr, edge: actions.Hub) -> Outcome:
     return written(edge, w)
 
 
+@file_ticket.register
+def file_split(state: TicketSplit, edge: actions.Hub) -> Outcome:
+    """File each step the parent lists, and close the parent.
+
+    Args:
+        state: what the parser read of the form, a step of an open item that lists
+            its steps.
+        edge: the edge that writes.
+
+    Returns:
+        ``Done``.
+    """
+    return breaking.split(state, actions.Ask(), edge)
+
+
 EDGES = {False: hub.Github, True: hub.Dry}
 
 
@@ -64,6 +79,21 @@ def answers_for(
         Each item's issue answer.
     """
     return dict(hub.items(run, splitting.parents(form.body, repo)))
+
+
+def read_plans(
+    run: hub.Runner, refs: Sequence[handles.Ref]
+) -> Mapping[handles.Ref, str]:
+    """Read the comments of each item a ticket says it is a numbered step of.
+
+    Args:
+        run: runs ``gh``.
+        refs: the items.
+
+    Returns:
+        Each item's comments, as one text.
+    """
+    return {r: splitting.comments_text(said) for r, said in hub.plans(run, refs)}
 
 
 def form_of(options: argparse.Namespace) -> ticketed.TicketForm:
@@ -96,9 +126,11 @@ def file_command(options: argparse.Namespace, call: hub.Runner, git: hub.Runner)
     """
     edge: actions.Hub = EDGES[options.dry_run](_repo=options.repo, _run=call)
     form = form_of(options)
-    state = splitting.new_ticket(
-        form, options.repo, answers_for(call, form, options.repo)
+    known = handles.Known(
+        answers=answers_for(call, form, options.repo),
+        plans=read_plans(call, splitting.staged(form.body, options.repo)),
     )
+    state = splitting.new_ticket(form, options.repo, known)
     outcome = outcomes.settled(Verb.FILE_TICKET, lambda: file_ticket(state, edge))
     print(outcome)
     return int(isinstance(outcome, outcomes.Refused))

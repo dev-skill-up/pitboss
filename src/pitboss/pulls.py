@@ -160,6 +160,20 @@ def head_side(pull: Fields) -> Fields:
     return object_of(kinds.Source.PULL, "head", pull.get("head"))
 
 
+def base_branch(pull: Fields) -> str:
+    """Read the base branch of a PR.
+
+    Args:
+        pull: the PR.
+
+    Returns:
+        Its base branch, empty when the PR does not say.
+    """
+    side = pull.get("base")
+    named = side.get("ref") if isinstance(side, dict) else None
+    return named if isinstance(named, str) else ""
+
+
 def branch_of(pull: Fields) -> str:
     """Read the branch of a PR.
 

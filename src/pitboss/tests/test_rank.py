@@ -147,8 +147,8 @@ class TestRank(unittest.TestCase):
         )
         assert_that(lines[1], contains_string("p1 o/review REVIEW: PR #3"))
         assert_that(lines[2], equal_to("p2 o/step MERGE: PR #3: merge it"))
-        assert_that(lines[3], contains_string("p1 o/review REPORT: ticket #7"))
-        assert_that(lines[4], contains_string("p2 o/step REPORT: ticket #7"))
+        assert_that(lines[3], contains_string("p1 o/review WAIT: ticket #7"))
+        assert_that(lines[4], contains_string("p2 o/step WAIT: ticket #7"))
         assert_that(len(lines), equal_to(5))
 
     def test_a_step_then_the_oldest_ticket(self) -> None:
@@ -167,7 +167,7 @@ class TestRank(unittest.TestCase):
             equal_to(
                 [
                     "p2 o/r PR_CREATE: ticket #10: open a PR for T10",
-                    "none o/r REPORT: ticket #9: no priority label; "
+                    "none o/r OWNER: ticket #9: no priority label; "
                     "only the owner sets it, skip",
                 ]
             ),
@@ -187,7 +187,9 @@ class TestRank(unittest.TestCase):
         """An issues answer that cannot be read is said, after what can be ranked."""
         lines = rank(bad=broken(), r=repository([row(8, 1, "p2")]))
         assert_that(lines[0], contains_string("p2 o/r PR_CREATE: ticket #8"))
-        assert_that(lines[1], contains_string("none o/bad REPORT: #0: fix the parsing"))
+        assert_that(
+            lines[1], contains_string("none o/bad FILE_BUG: #0: fix the parsing")
+        )
         assert_that(len(lines), equal_to(2))
 
     def test_a_bad_row_ranks_alone(self) -> None:
@@ -202,7 +204,7 @@ class TestRank(unittest.TestCase):
                 [
                     "p0 o/a PR_CREATE: ticket #8: open a PR for T8",
                     "p2 o/b PR_CREATE: ticket #5: open a PR for T5",
-                    "none o/a REPORT: #9: fix the parsing issue: "
+                    "none o/a FILE_BUG: #9: fix the parsing issue: "
                     "ISSUE field labels held 'p0,p1'",
                 ]
             ),

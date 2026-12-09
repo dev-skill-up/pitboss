@@ -4,7 +4,7 @@ import dataclasses
 from collections.abc import Mapping, Sequence
 from typing import NoReturn, Protocol
 
-from pitboss import actions, outcomes
+from pitboss import asks, outcomes, writes
 from pitboss import states as s
 import pitboss.any_state as any_state
 from pitboss import handles
@@ -28,7 +28,7 @@ def fail(status: int, message: str) -> NoReturn:
     raise outcomes.Failure.of(status=status, message=message)
 
 
-Result = tuple[actions.Outcome, Sequence[actions.Write]]
+Result = tuple[outcomes.Outcome, Sequence[writes.Write]]
 
 
 def mergeable(pr: handles.Handle) -> any_state.State:
@@ -47,10 +47,10 @@ def mergeable(pr: handles.Handle) -> any_state.State:
 class Spy:
     """The edge that records each write it is given."""
 
-    _log: list[actions.Write] = dataclasses.field(default_factory=list)
+    _log: list[writes.Write] = dataclasses.field(default_factory=list)
 
     @property
-    def recorded(self) -> Sequence[actions.Write]:
+    def recorded(self) -> Sequence[writes.Write]:
         """The writes, in order.
 
         Returns:
@@ -58,7 +58,7 @@ class Spy:
         """
         return self._log
 
-    def write(self, w: actions.Write) -> None:
+    def write(self, w: writes.Write) -> None:
         """Record a write.
 
         Args:
@@ -207,11 +207,11 @@ DRAFT_UNREVIEWED = s.DraftUnreviewed(pr=PR, subject=SUBJECT)
 
 
 def checked(
-    ask: actions.Ask,
+    ask: asks.Ask,
     overlap: str = "no signature changes",
     quarantine: str = "no failing test",
     race: str = "no race",
-) -> actions.Ask:
+) -> asks.Ask:
     """Add what the lint asks of a review to an ask.
 
     Args:

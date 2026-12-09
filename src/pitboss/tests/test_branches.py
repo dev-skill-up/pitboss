@@ -22,6 +22,7 @@ from pitboss.kinds import Action as Verb, Source, Tag
 from .cliworld import run
 from .doubles import Answering, Table
 from .patterns import same
+from .rulings import settled
 
 
 def pull(number: int, state: str, ref: str, origin: str | None = "o/r") -> object:
@@ -186,7 +187,7 @@ class TestBranches(unittest.TestCase):
     def test_the_machine_deletes_only_a_stale_branch(self) -> None:
         """The rule of a tag is the action."""
         same(machine.next_rule(STALE).do, Verb.DELETE_BRANCH)
-        same(machine.next_rule(EXPECTED[0]).do, Verb.REPORT)
+        settled(EXPECTED[0])
         same(STALE.tag, Tag.BRANCH_STALE)
 
 

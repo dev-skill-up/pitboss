@@ -4,14 +4,17 @@ import json
 import unittest
 from collections.abc import Mapping
 
+import pitboss.numbered as numbered
 from pitboss import any_state, census, cli, handles, kinds, tickets
 from pitboss import states as s
 import pitboss.ticket_states as ticket_states
-from pitboss.kinds import Action as Verb, Tag
+from pitboss.kinds import Tag
 
 from .cliworld import run as run_with
 from .doubles import Recording, Table
-from .patterns import briefed, has, next_is, same, typed, why_is, world_pr
+from . import patterns as pat
+from .patterns import briefed, has, same, typed
+from .rulings import owned, waits_on
 
 REPO = "o/r"
 TEN = handles.Ref(repo=REPO, number=10)
@@ -50,7 +53,9 @@ def read(
         The state of the ticket.
     """
     issue = {"number": 5, "state": "open", "title": "T", "body": body, "labels": LABELS}
-    return tickets.one_ticket({**issue, **over}, REPO, [], answers)
+    return tickets.one_ticket(
+        {**issue, **over}, REPO, [], handles.Known(answers=answers)
+    )
 
 
 Case = tuple[str, Mapping[handles.Ref, str], Mapping[str, object]]
@@ -111,7 +116,7 @@ class TestParsed(unittest.TestCase):
         """A ticket with an item that cannot be classified is unparseable."""
         for name, (case, field) in REFUSED.items():
             with self.subTest(name):
-                why_is(read(*case), kinds.Source.ISSUE, field)
+                pat.why_is(read(*case), kinds.Source.ISSUE, field)
 
     def test_it_waits_for_the_open_items_only(self) -> None:
         """The ticket is blocked on the items that are open, and no others."""
@@ -124,7 +129,9 @@ class TestParsed(unittest.TestCase):
         issue = {"number": 5, "state": "open", "body": "Depends on #10."}
         text = json.dumps([{**issue, "title": "T", "labels": LABELS}])
         asked = handles.Ref(repo=REPO, number=5)
-        found = tickets.issue(text, asked, [], {TEN: answer("open")})
+        found = tickets.issue(
+            text, asked, [], handles.Known(answers={TEN: answer("open")})
+        )
         same(found, BLOCKED_ON_TEN)
 
 
@@ -155,12 +162,12 @@ class TestStates(unittest.TestCase):
     def test_the_machine_reports_it(self) -> None:
         """A blocked ticket is reported, and so is never picked."""
         found = BLOCKED_ON_TEN
-        next_is(found, Verb.REPORT)
+        waits_on(found, kinds.Awaited.ITEMS)
 
     def test_the_brief_says_the_condition(self) -> None:
         """The brief of a condition with no item says its words."""
         found = ticket_states.TicketConditional(number=5, conditions=["a", "b"])
-        next_is(found, Verb.REPORT)
+        owned(found)
         briefed(found, "ticket #5: wait until a; b")
 
     def test_the_brief_names_the_items(self) -> None:
@@ -170,7 +177,7 @@ class TestStates(unittest.TestCase):
 
     def test_the_census_names_its_number(self) -> None:
         """The census says which ticket it is."""
-        same(census.number_of(BLOCKED_ON_TEN), 5)
+        same(numbered.number_of(BLOCKED_ON_TEN), 5)
 
 
 def issues_table(item: str) -> Recording:
@@ -207,7 +214,7 @@ class TestCommands(unittest.TestCase):
             cli.main, "census", "o", "--repo", REPO, call=issues_table(answer("open"))
         )
         same(code, 0)
-        has(out, "o/r#9: TICKET_BLOCKED -> REPORT")
+        has(out, "o/r#9: TICKET_BLOCKED -> WAIT")
         has(out, "o/r#12: TICKET_NEEDS_PR -> PR_CREATE")
         same(out.splitlines()[-2:], ["Blocked: 1", "Unparseable: 0"])
 
@@ -222,7 +229,7 @@ class TestCommands(unittest.TestCase):
     def test_next_says_what_a_blocked_ticket_waits_for(self) -> None:
         """The brief of the ticket is in the listing."""
         _, out = run_with(cli.main, "next", REPO, call=issues_table(answer("open")))
-        has(out, "REPORT: ticket #9: cannot be worked on until o/r#10")
+        has(out, "WAIT: ticket #9: cannot be worked on until o/r#10")
         has(out, "PR_CREATE: ticket #12: open a PR for W")
 
     def test_act_on_a_blocked_ticket_only_reports(self) -> None:
@@ -236,7 +243,7 @@ class TestCommands(unittest.TestCase):
     def test_the_census_counts_a_pr_and_a_ticket_that_wait(self) -> None:
         """Both kinds of state that wait are counted as blocked."""
         states: list[any_state.State] = [
-            s.Blocked(pr=world_pr(), on=[TEN]),
+            s.Blocked(pr=pat.world_pr(), on=[TEN]),
             ticket_states.TicketBlocked(number=5, refs=[ELEVEN]),
             ticket_states.TicketHasPr(number=6, pull=3),
             ticket_states.TicketConditional(number=7, conditions=[PROSE]),

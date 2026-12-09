@@ -1,6 +1,7 @@
 """The edge: GitHub over ``gh api`` and git. The only I/O."""
 
 import dataclasses
+import shlex
 import subprocess
 import urllib.parse
 from collections.abc import Mapping, Sequence
@@ -8,7 +9,9 @@ from collections.abc import Mapping, Sequence
 from . import learn, outcomes, pulls, seen, trust, vouching, waiting, writes
 from .runner import Runner as Runner, get as get
 from . import handles
+from .expansion import Shell
 from .kinds import Action as Verb
+from .outcomes import Unpinning
 
 
 def call_program(program: str, args: Sequence[str]) -> str:
@@ -103,6 +106,21 @@ def items(
     return [(r, get(run, f"repos/{r.repo}/issues/{r.number}")) for r in refs]
 
 
+def plans(
+    run: Runner, refs: Sequence[handles.Ref]
+) -> Sequence[tuple[handles.Ref, str]]:
+    """Read the comments of each item a ticket says it is a numbered step of.
+
+    Args:
+        run: runs ``gh``.
+        refs: the items.
+
+    Returns:
+        Each item's address and the answer of its comments.
+    """
+    return [(r, get(run, f"repos/{r.repo}/issues/{r.number}/comments")) for r in refs]
+
+
 def on_base(run: Runner, root: str, base: str) -> str:
     """Read the rules of a base branch.
 
@@ -189,6 +207,8 @@ ROUTES: Mapping[Verb, Route] = {
     Verb.RERUN_JOB: ("POST", "actions/jobs/{job}/rerun", ()),
     Verb.BLOCK: ("POST", "issues/{n}/comments", ("body={text}",)),
     Verb.BLOCK_TICKET: ("PATCH", "issues/{n}", ("body={body}",)),
+    Verb.NOTE: ("POST", "issues/{n}/comments", ("body={text}",)),
+    Verb.CLOSE: ("PATCH", "issues/{n}", ("state=closed",)),
     Verb.DELETE_BRANCH: ("DELETE", "git/refs/heads/{branch}", ()),
     Verb.PLAN_CHECK: ("POST", "issues/{n}/comments", ("body={text}",)),
     Verb.RULING: ("POST", "issues/{n}/comments", ("body={text}",)),
@@ -298,6 +318,46 @@ class Dry:
             w: the write.
         """
         self._held.append(w)
+
+
+def pins_checked(shell: Shell, w: writes.Write) -> None:
+    """Run ``bats pins-check`` on a PR in the checkout, and stop unless it says ``OK``.
+
+    The PR's base branch and its head are fetched first, and the check reads the
+    base as ``origin/<base>`` and the head as its sha.
+
+    Args:
+        shell: runs a command line, giving what it printed whatever its status.
+        w: the write; ``branch`` is the base, ``number`` the PR, ``head`` its sha.
+
+    Raises:
+        Unpinning: the last line it printed is not ``OK`` or ``OK: ...``.
+    """
+    base = shlex.quote(w.branch)
+    fetch = f"git fetch origin {base} pull/{w.number}/head"
+    check = f"bats pins-check origin/{base} {shlex.quote(w.head)}"
+    printed = shell(f"{fetch} && {check}").strip().splitlines()
+    last = printed[-1] if printed else ""
+    if not (last == "OK" or last.startswith("OK:")):
+        raise Unpinning(last)
+
+
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
+class Pinning:
+    """The edge of a relock's merge: ``pins-check`` in the checkout, else GitHub."""
+
+    _github: writes.Hub
+    _shell: Shell
+
+    def write(self, w: writes.Write) -> None:
+        """Write one action: the pins-check runs here, any other write goes to GitHub.
+
+        Args:
+            w: the write.
+        """
+        {Verb.PINS_CHECK: lambda x: pins_checked(self._shell, x)}.get(
+            w.do, self._github.write
+        )(w)
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)

@@ -4,7 +4,6 @@ import dataclasses
 import datetime
 from collections.abc import Sequence, Set
 
-from . import facet_types as fc
 from . import states as s
 from . import handles, kinds
 from .handles import Input, Note, Reds
@@ -15,6 +14,7 @@ from . import causes, ready_runs
 from .fields import PULL_TEXT, moment, text_of, text_or_empty, truth, whole
 from .reading import items, joined, one
 from .blocking import still_open
+from .gates import Gates as Gates, holder
 from .lights import (
     Light,
     e2e_succeeded,
@@ -24,7 +24,15 @@ from .lights import (
     red_runs,
     refused_by,
 )
-from .pulls import author_of, branch_of, head_side, ready_of, refs, standing
+from .pulls import (
+    author_of,
+    base_branch,
+    branch_of,
+    head_side,
+    ready_of,
+    refs,
+    standing,
+)
 from .thread import Event, ReviewNote, comment_form, thread
 from .trust import Commented, vouched
 
@@ -56,35 +64,6 @@ class Texts:
     tickets: Sequence[tuple[handles.Ref, str]] = ()
     learned: Sequence[Input] = ()
     notes: Sequence[Note] = ()
-
-
-@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
-class Gates:
-    """What the caller says of the world outside the PR.
-
-    Attributes:
-        hold: whether a hold is on.
-        pressure: whether the runners are under pressure.
-        sight: what of the PR the parser looks at (keyword: check-ready).
-    """
-
-    hold: bool = False
-    pressure: bool = False
-    sight: fc.Sight = fc.Sight.WHOLE
-
-
-def holder(labels: Set[str], gates: Gates) -> str:
-    """Say what holds the writes of a PR.
-
-    Args:
-        labels: its labels.
-        gates: holds and pressure.
-
-    Returns:
-        ``hold label``, ``hold`` or empty.
-    """
-    held = {"hold label": "hold" in labels, "hold": gates.hold}
-    return next((why for why, on in held.items() if on), "")
 
 
 def ticket_digest(text: str) -> str:
@@ -180,6 +159,7 @@ def handle_of(pull: Fields, body: str, repo: str) -> handles.Handle:
         head=PULL_TEXT(head, "sha"),
         branch=branch_of(pull),
         fixes=refs(body, repo),
+        base=base_branch(pull),
     )
 
 

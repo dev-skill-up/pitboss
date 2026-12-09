@@ -2,7 +2,9 @@
 
 import unittest
 
-from pitboss import actions, blocking, briefs, dispatch, filing, parse
+import pitboss.blocking as blocking
+import pitboss.outcomes as outcomes
+from pitboss import actions, briefs, dispatch, filing, machine, parse
 from pitboss import states as s
 import pitboss.ticket_states as ticket_states
 import pitboss.handles as handles
@@ -13,6 +15,8 @@ from pitboss.kinds import Action as Verb, Tag
 from . import world
 from . import doubles as dbl
 from . import patterns as pat
+from hamcrest import assert_that, contains_string
+
 from .patterns import approving, has, typed, same, written, narrowed
 
 
@@ -97,12 +101,21 @@ class TestActions(unittest.TestCase):
         )
         same(wrote[0].text, "Plan check\nPlan check: refused\nPlan-digest: p1")
 
-    def test_report(self) -> None:
-        """Report."""
+    def test_the_owner_is_told_in_a_comment(self) -> None:
+        """An owner's state is said on its item, with the ruling."""
         state = s.RulingOwner(pr=dbl.PR, words="escalate")
-        out, wrote = pat.ran(Verb.REPORT, state)
-        same(out, actions.Reported(brief=briefs.brief(state)))
-        same(wrote, [])
+        out, wrote = pat.ran(Verb.IMPOSSIBLE, state)
+        same(out, actions.Done(do=Verb.IMPOSSIBLE))
+        same([w.do for w in wrote], [Verb.NOTE])
+        same(wrote[0].number, dbl.PR.number)
+        assert_that(wrote[0].text, contains_string(briefs.brief(state)))
+        assert_that(wrote[0].text, contains_string(machine.ruling_of(state)))
+
+    def test_enqueue_says_how(self) -> None:
+        """No REST call enables auto-merge, so the action says how."""
+        state = s.Queueable(pr=dbl.PR, repo="o/r")
+        got = pat.ran(Verb.ENQUEUE, state)
+        same(got, (outcomes.Reported(brief=briefs.brief(state)), []))
 
     def test_file_ticket(self) -> None:
         """File ticket."""

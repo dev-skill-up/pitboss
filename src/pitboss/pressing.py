@@ -7,9 +7,9 @@ from collections.abc import Callable, Sequence
 from . import actions, briefs, hub, machine, outcomes, runners, seen, unstarted
 from . import any_state
 from . import pressure_states as ps
-from .kinds import Action as Verb
+from .kinds import Do
 
-Step = Callable[[Verb, any_state.State, actions.Ask, actions.Hub], actions.Outcome]
+Step = Callable[[Do, any_state.State, actions.Ask, actions.Hub], actions.Outcome]
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
@@ -38,7 +38,11 @@ def read(options: argparse.Namespace, call: hub.Runner) -> Pressing:
         The state and the gates.
     """
     reading = runners.read(call, options.repo, options.now())
-    gates = seen.Gates(hold=options.hold, pressure=machine.presses(reading.pressure))
+    gates = seen.Gates(
+        hold=options.hold,
+        pressure=machine.presses(reading.pressure),
+        now=options.now(),
+    )
     return Pressing(
         state=reading.pressure, gates=gates, never_started=reading.never_started
     )
@@ -55,7 +59,7 @@ def refusing(pressed: ps.Pressure) -> Step:
     """
 
     def held(
-        do: Verb, state: any_state.State, ask: actions.Ask, edge: actions.Hub
+        do: Do, state: any_state.State, ask: actions.Ask, edge: actions.Hub
     ) -> actions.Outcome:
         """Hold the action.
 
@@ -73,7 +77,7 @@ def refusing(pressed: ps.Pressure) -> Step:
     return held
 
 
-def stepping(do: Verb, pressed: ps.Pressure, otherwise: Step) -> Step:
+def stepping(do: Do, pressed: ps.Pressure, otherwise: Step) -> Step:
     """Choose how an action runs: held by the runners, or as the machine says.
 
     Args:

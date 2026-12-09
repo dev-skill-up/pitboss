@@ -15,8 +15,8 @@ from collections.abc import Iterator
 ROOT = pathlib.Path(__file__).resolve().parent.parent / "src" / "pitboss"
 WHOLE = ("actions.py", "writes.py")
 PARTS = {
-    "filing.py": {"file_ticket", "file_new"},
-    "sweeping.py": {"delete", "report"},
+    "filing.py": {"file_ticket", "file_new", "file_split"},
+    "sweeping.py": {"delete"},
     "hub.py": {"send", "routed", "written", "write"},
 }
 BRANCHES = (

@@ -8,7 +8,7 @@ from typing import ClassVar, Literal
 
 from .handles import Ref
 from .kinds import Tag
-from .ticketed import TicketForm
+from .ticketed import Priority, TicketForm
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
@@ -88,10 +88,50 @@ class TicketConditional:
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
-class TicketSplit:
-    """The ticket says it is a piece of items that are still open (pitboss#569).
+class Stage:
+    """One step an open item lists in its own text.
 
-    One task is one thing fixed, so a piece is folded into its parent, not worked.
+    Attributes:
+        number: the step's number.
+        text: what the item says of it.
+    """
+
+    number: int
+    text: str
+
+
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
+class TicketSplit:
+    """The ticket says it is a step of an open item that lists its steps.
+
+    One task is one thing fixed, and a parent that writes its steps out is broken
+    along them: each is a ticket, and the parent closes (pitboss#611).
+
+    Attributes:
+        number: the ticket, 0 for one not filed yet.
+        form: what it says of itself.
+        parent: the open item.
+        stage: the number of the step it is.
+        steps: every step the parent lists.
+        priority: the priority each ticket of the steps takes.
+        tag: its tag.
+    """
+
+    number: int
+    form: TicketForm
+    parent: Ref
+    stage: int
+    steps: Sequence[Stage]
+    priority: Priority
+    tag: ClassVar[Tag] = Tag.TICKET_SPLIT
+
+
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
+class TicketPiece:
+    """The ticket says it is a piece of items that are still open, none listing it.
+
+    One task is one thing fixed, so a piece is folded into its parent, not worked
+    (pitboss#569).
 
     Attributes:
         number: the ticket, 0 for one not filed yet.
@@ -101,7 +141,7 @@ class TicketSplit:
 
     number: int
     parents: Sequence[Ref]
-    tag: ClassVar[Tag] = Tag.TICKET_SPLIT
+    tag: ClassVar[Tag] = Tag.TICKET_PIECE
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
@@ -125,6 +165,16 @@ class TicketPressed:
 TicketClosed = functools.partial(Numbered, tag=Tag.TICKET_CLOSED)
 Unprioritized = functools.partial(Numbered, tag=Tag.UNPRIORITIZED)
 
+NUMBERED = (
+    Numbered,
+    TicketNeedsPr,
+    TicketHasPr,
+    TicketBlocked,
+    TicketConditional,
+    TicketSplit,
+    TicketPiece,
+    TicketPressed,
+)
 TicketState = (
     Numbered
     | TicketNeedsPr
@@ -132,5 +182,6 @@ TicketState = (
     | TicketBlocked
     | TicketConditional
     | TicketSplit
+    | TicketPiece
     | TicketPressed
 )

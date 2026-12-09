@@ -14,6 +14,7 @@ from . import world
 from .doubles import PR, mergeable
 from . import patterns as pat
 from .patterns import briefed, typed, next_is, same, narrowed
+from .rulings import waits_on
 
 QUEUE = json.dumps([[{"type": "deletion"}, {"type": "merge_queue", "ruleset_id": 1}]])
 PLAIN = json.dumps([[{"type": "pull_request"}, {"type": "deletion"}]])
@@ -49,7 +50,7 @@ class TestMergeHow(unittest.TestCase):
         """Auto-merge on the PR means the queue has it: wait."""
         found = pat.state(rules=QUEUE, auto_merge={"merge_method": "MERGE"})
         found = narrowed(found, s.Plain, Tag.QUEUED)
-        next_is(found, Verb.REPORT)
+        waits_on(found, kinds.Awaited.MERGE_QUEUE)
         briefed(found, "wait for the queue")
 
     def test_no_queue_rule(self) -> None:
@@ -72,7 +73,7 @@ class TestEnqueue(unittest.TestCase):
         assert isinstance(found, s.Queueable)
         out, wrote = pat.ran(Verb.ENQUEUE, found)
         same(wrote, [])
-        assert isinstance(out, actions.Reported)
+        assert isinstance(out, outcomes.Reported)
         same(
             out.brief,
             "PR #3: enable auto-merge (merge queue) for o/r#3 at head "

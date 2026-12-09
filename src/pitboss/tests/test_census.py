@@ -60,7 +60,7 @@ class TestCensus(unittest.TestCase):
         code, out = run("census", "o", "--repo", "o/r")
         assert_that(code, equal_to(0))
         assert_that(out, contains_string("o/r#3: MERGEABLE -> MERGE"))
-        assert_that(out, contains_string("o/r#7: TICKET_HAS_PR -> REPORT"))
+        assert_that(out, contains_string("o/r#7: TICKET_HAS_PR -> WAIT"))
         assert_that(out, contains_string("o/r#8: TICKET_NEEDS_PR -> PR_CREATE"))
 
     def test_fails_for_an_unparseable_item(self) -> None:

@@ -1,7 +1,6 @@
 """The state of a ticket: closed, needing a PR, or having one."""
 
 import re
-import types
 from collections.abc import Mapping, Sequence
 
 from . import states as s
@@ -18,17 +17,16 @@ from . import handles
 from . import kinds
 from . import blocking
 from . import splitting
-from . import ticketed
+from . import priorities, ticketed
 from .refusal import unparseable
-from .ticketed import LABELS
 from .bad import Bad, Fields
 from .fields import one_of, text_of, text_or_empty, whole
-from .reading import items, joined, one
+from .reading import joined, one
 
 Pulls = Sequence[s.PullState | kinds.Unparseable]
-Answers = Mapping[handles.Ref, str]
 STATES = {"open", "closed"}
-PRIORITIES = {label: p for p, label in LABELS.items()}
+PRIORITIES = priorities.PRIORITIES
+priority_of = priorities.priority_of
 HEADING = "## Done when"
 MARKER = re.compile(r"(?:[-*]|\d+\.)\s+")
 EVIDENCE = re.compile(r"(?P<claim>.+?) \(evidence: `(?P<evidence>.+)`\)")
@@ -79,7 +77,7 @@ def ticket(
     data: Mapping[str, object],
     repo: str,
     by: Mapping[handles.Ref, int],
-    answers: Answers = types.MappingProxyType({}),
+    known: handles.Known = handles.Known(),
 ) -> TicketState:
     """Read a ticket.
 
@@ -87,7 +85,7 @@ def ticket(
         data: the issue.
         repo: ``owner/name``.
         by: which open PR fixes which ticket.
-        answers: the issue answer of each item the ticket states it waits for.
+        known: what was read of the items the ticket names.
 
     Returns:
         Its state.
@@ -98,12 +96,12 @@ def ticket(
     if state == "closed":
         return TicketClosed(number=n)
     if fixed is None:
-        return unfixed(data, n, repo, answers)
+        return unfixed(data, n, repo, known)
     return TicketHasPr(number=n, pull=fixed)
 
 
 def unfixed(
-    data: Mapping[str, object], n: int, repo: str, answers: Answers
+    data: Mapping[str, object], n: int, repo: str, known: handles.Known
 ) -> TicketState:
     """Read an open ticket that no PR fixes.
 
@@ -111,20 +109,21 @@ def unfixed(
         data: the issue.
         n: its number.
         repo: ``owner/name``.
-        answers: the issue answer of each item the ticket states it waits for.
+        known: what was read of the items the ticket names.
 
     Returns:
         ``Unprioritized`` when it has no priority label, ``TicketSplit`` when it
-        is a piece of an open item, ``TicketBlocked`` when an item it waits for is
-        open, else ``TicketNeedsPr``.
+        is a step an open item lists, ``TicketPiece`` when it is a piece of an open
+        item, ``TicketBlocked`` when an item it waits for is open, else
+        ``TicketNeedsPr``.
     """
     priority = priority_of(data)
     if priority is None:
         return Unprioritized(number=n)
-    split = splitting.split_of(n, issue_empty(data, "body"), repo, answers)
+    split = splitting.split_of(n, form_of(data, priority), repo, known)
     if split:
         return split
-    waits = blocking.open_among(answers, wanted(data, repo))
+    waits = blocking.open_among(known.answers, wanted(data, repo))
     if waits:
         return TicketBlocked(number=n, refs=waits)
     said = [] if wanted(data, repo) else blocking.conditions(issue_empty(data, "body"))
@@ -207,26 +206,36 @@ def wanted_by(text: str, repo: str) -> Sequence[handles.Ref]:
         return []
 
 
-def priority_of(data: Mapping[str, object]) -> ticketed.Priority | None:
-    """Read the priority label of a ticket.
+def staged_of(data: Mapping[str, object], repo: str) -> Sequence[handles.Ref]:
+    """Read the items a ticket says it is a numbered step of.
 
     Args:
         data: the issue.
+        repo: ``owner/name`` for a bare ``#N``.
 
     Returns:
-        The one priority label it carries, none when it carries none.
-
-    Raises:
-        Bad: when it carries more than one.
+        The items, none when its body cannot be read.
     """
-    named = {
-        issue_text(row, "name")
-        for row in items(kinds.Source.ISSUE, "labels", data.get("labels"))
-    }
-    found = sorted(named & PRIORITIES.keys())
-    if len(found) > 1:
-        raise Bad(kinds.Source.ISSUE, "labels", ",".join(sorted(named)))
-    return PRIORITIES[found[0]] if found else None
+    try:
+        return splitting.staged(issue_empty(data, "body"), repo)
+    except Bad:
+        return []
+
+
+def staged_by(text: str, repo: str) -> Sequence[handles.Ref]:
+    """Read the items the open tickets of a list say they are a numbered step of.
+
+    Args:
+        text: the answer.
+        repo: ``owner/name`` for a bare ``#N``.
+
+    Returns:
+        The items, once each; none when the answer cannot be read.
+    """
+    try:
+        return blocking.ordered(r for x in rows_of(text) for r in staged_of(x, repo))
+    except Bad:
+        return []
 
 
 def claim_of(line: str) -> ticketed.Claim:
@@ -294,7 +303,7 @@ def ticket_states(
     text: str,
     repo: str,
     pulls: Pulls,
-    answers: Answers = types.MappingProxyType({}),
+    known: handles.Known = handles.Known(),
 ) -> Sequence[TicketState | kinds.Unparseable]:
     """Read a list of issues into the states of the tickets among them.
 
@@ -303,7 +312,7 @@ def ticket_states(
         repo: ``owner/name``.
         pulls: the open PRs as read; a ticket's state is not known while one is
             unparseable.
-        answers: the issue answer of each item the tickets state they wait for.
+        known: what was read of the items the tickets name.
 
     Returns:
         One state for each ticket (an issue that is not a PR).
@@ -312,14 +321,14 @@ def ticket_states(
         rows = rows_of(text)
     except Bad as bad:
         return [unparseable(bad, 0)]
-    return [one_ticket(x, repo, pulls, answers) for x in rows]
+    return [one_ticket(x, repo, pulls, known) for x in rows]
 
 
 def one_ticket(
     data: Fields,
     repo: str,
     pulls: Pulls,
-    answers: Answers = types.MappingProxyType({}),
+    known: handles.Known = handles.Known(),
 ) -> TicketState | kinds.Unparseable:
     """Read one ticket of a list.
 
@@ -327,7 +336,7 @@ def one_ticket(
         data: the issue.
         repo: ``owner/name``.
         pulls: the open PRs as read.
-        answers: the issue answer of each item the ticket states it waits for.
+        known: what was read of the items the ticket names.
 
     Returns:
         Its state, or ``Unparseable``.
@@ -342,7 +351,7 @@ def one_ticket(
             raise Bad(
                 kinds.Source.PULL, "fixes", f"PR #{bad_pulls[0].number} is unparseable"
             )
-        return ticket(data, repo, fixes(good), answers)
+        return ticket(data, repo, fixes(good), known)
     except Bad as bad:
         found = data.get("number")
         n = found if isinstance(found, int) else 0
@@ -353,7 +362,7 @@ def issue(
     text: str,
     asked: handles.Ref,
     pulls: Pulls,
-    answers: Answers = types.MappingProxyType({}),
+    known: handles.Known = handles.Known(),
 ) -> TicketState | kinds.Unparseable:
     """Read one ticket.
 
@@ -361,7 +370,7 @@ def issue(
         text: the answer.
         asked: the ticket asked for.
         pulls: the open PRs as read.
-        answers: the issue answer of each item the ticket states it waits for.
+        known: what was read of the items the ticket names.
 
     Returns:
         Its state, or ``Unparseable``.
@@ -370,4 +379,4 @@ def issue(
         data = one(kinds.Source.ISSUE, text)
     except Bad as bad:
         return unparseable(bad, asked.number)
-    return one_ticket(data, asked.repo, pulls, answers)
+    return one_ticket(data, asked.repo, pulls, known)

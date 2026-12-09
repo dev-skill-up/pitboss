@@ -17,6 +17,7 @@ HANDLE = handles.Handle(
     head=world.HEAD,
     branch="branch",
     fixes=[handles.Ref(repo="o/r", number=7)],
+    base="main",
 )
 
 

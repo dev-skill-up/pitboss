@@ -5,6 +5,7 @@ import unittest
 
 from hamcrest import assert_that, equal_to, is_
 
+import pitboss.pull_numbers as pull_numbers
 from pitboss import bad, digests, parse, pulls, reading, tickets
 import pitboss.handles as handles
 from pitboss.kinds import Tag
@@ -118,7 +119,7 @@ class TestLists(unittest.TestCase):
     def test_numbers(self) -> None:
         """Numbers."""
         text = json.dumps([[{"number": 1}, {"number": 2}]])
-        assert_that(parse.open_numbers(text), equal_to([1, 2]))
+        assert_that(pull_numbers.pull_numbers(text), equal_to([1, 2]))
 
     def test_tickets(self) -> None:
         """Tickets."""

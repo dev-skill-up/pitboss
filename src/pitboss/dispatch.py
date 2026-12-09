@@ -7,9 +7,9 @@ a type guard, so an action never gets a state it was not written for.
 from collections.abc import Callable, Mapping
 from typing import TypeGuard, TypeVar
 
-from . import actions
-from . import outcomes, taking
-from .kinds import Action as Verb, Tag
+from . import actions, breaking, noting
+from . import briefs, outcomes, pending, taking
+from .kinds import Action as Verb, Do, Tag, Unparseable
 from . import states as s
 from . import any_state
 from . import ticket_states
@@ -223,6 +223,54 @@ def ticket_needs_pr(state: any_state.State) -> TypeGuard[ticket_states.TicketNee
     return state.tag is Tag.TICKET_NEEDS_PR
 
 
+def relocked(state: any_state.State) -> TypeGuard[s.Plain]:
+    """Say whether the state is one of the kind the action takes.
+
+    Args:
+        state: the state.
+
+    Returns:
+        Whether it is.
+    """
+    return state.tag is Tag.RELOCK
+
+
+def splitting(state: any_state.State) -> TypeGuard[ticket_states.TicketSplit]:
+    """Say whether the state is one of the kind the action takes.
+
+    Args:
+        state: the state.
+
+    Returns:
+        Whether it is.
+    """
+    return state.tag is Tag.TICKET_SPLIT
+
+
+def lapsed(state: any_state.State) -> TypeGuard[any_state.Overdue]:
+    """Say whether the state is one of the kind the action takes.
+
+    Args:
+        state: the state.
+
+    Returns:
+        Whether it is.
+    """
+    return state.tag is Tag.OVERDUE
+
+
+def unreadable(state: any_state.State) -> TypeGuard[Unparseable]:
+    """Say whether the state is one of the kind the action takes.
+
+    Args:
+        state: the state.
+
+    Returns:
+        Whether it is.
+    """
+    return state.tag is Tag.UNPARSEABLE
+
+
 def anything(state: any_state.State) -> TypeGuard[any_state.State]:
     """Accept every state.
 
@@ -235,10 +283,14 @@ def anything(state: any_state.State) -> TypeGuard[any_state.State]:
     return isinstance(state, object)
 
 
-DO: Mapping[Verb, Act] = {
-    Verb.ENQUEUE: only(anything, actions.report),
-    Verb.REPORT: only(anything, actions.report),
+ACTIONS: Mapping[Verb, Act] = {
+    Verb.ENQUEUE: only(anything, noting.instruct),
     Verb.MERGE: only(mergeable, actions.merge),
+    Verb.MERGE_RELOCK: only(relocked, actions.merge_relock),
+    Verb.SPLIT: only(splitting, breaking.split),
+    Verb.IMPOSSIBLE: only(anything, noting.impossible),
+    Verb.STALLED: only(lapsed, noting.stalled),
+    Verb.FILE_BUG: only(unreadable, breaking.file_bug),
     Verb.UNDRAFT: only(draft_approved, actions.undraft),
     Verb.UPDATE_BRANCH: only(conflicted, actions.update_branch),
     Verb.DISPATCH: only(needs_e2e, actions.dispatch),
@@ -254,10 +306,10 @@ DO: Mapping[Verb, Act] = {
 }
 
 
-def run(
+def acted(
     do: Verb, state: any_state.State, ask: actions.Ask, hub: actions.Hub
 ) -> actions.Outcome:
-    """Run the action the machine named, on the state it named it for.
+    """Run an action, unless the caller gave what it does not take or lacks.
 
     Args:
         do: the action.
@@ -271,4 +323,23 @@ def run(
     why = taking.refusal(do, ask)
     if why:
         return outcomes.Refused(do=do, why=why)
-    return outcomes.settled(do, lambda: DO[do](do, state, ask, hub))
+    return outcomes.settled(do, lambda: ACTIONS[do](do, state, ask, hub))
+
+
+def run(
+    do: Do, state: any_state.State, ask: actions.Ask, hub: actions.Hub
+) -> actions.Outcome:
+    """Run what the machine named, on the state it named it for.
+
+    Args:
+        do: the action, or the wait, the owner or nothing pending.
+        state: the state.
+        ask: what the caller gives.
+        hub: the edge that writes.
+
+    Returns:
+        What happened; ``Refused`` when the caller gave what ``do`` does not take.
+    """
+    return pending.run(
+        do, lambda v: acted(v, state, ask, hub), lambda: briefs.brief(state)
+    )

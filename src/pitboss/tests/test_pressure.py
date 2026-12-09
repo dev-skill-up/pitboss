@@ -7,10 +7,10 @@ from collections.abc import Mapping, Sequence
 from hamcrest import assert_that, contains_string, starts_with
 
 import pitboss.arguments as arguments
-import pitboss.census as census
+import pitboss.numbered as numbered
 import pitboss.pressure_states as ps
 import pitboss.ticket_states as ticket_states
-from pitboss import ambients, briefs, cli, machine, pressure, runners
+from pitboss import ambients, briefs, cli, kinds, machine, pressure, runners
 from pitboss.kinds import Action as Verb, Source, Tag, Unparseable
 
 from . import world
@@ -18,6 +18,7 @@ from . import workflow_answers
 from .cliworld import fake, run
 from .doubles import Git, Recording
 from .patterns import same
+from .rulings import settled, waits_on
 from .workflow_answers import HOURS, NOW, OLDEST, jobs, rows, runs_asked
 
 FORM = world.form("U")
@@ -126,12 +127,12 @@ class TestPressure(unittest.TestCase):
         same([pressure.GATE[True](x) for x in OTHERS], OTHERS)
         same(pressure.GATE[False](NEEDS), NEEDS)
 
-    def test_the_machine_only_reports_it(self) -> None:
+    def test_the_machine_only_waits_for_it(self) -> None:
         """No PR is opened for it while the runners are under pressure."""
-        same(machine.next_rule(PRESSED).do, Verb.REPORT)
+        waits_on(PRESSED, kinds.Awaited.RUNNERS)
         same(machine.next_rule(NEEDS).do, Verb.PR_CREATE)
         same(PRESSED.tag, Tag.TICKET_PRESSED)
-        same(census.number_of(PRESSED), 8)
+        same(numbered.number_of(PRESSED), 8)
 
     def test_the_brief_starts_a_worker_and_holds_the_pr(self) -> None:
         """The brief names the work to start and what is held."""
@@ -149,10 +150,11 @@ class TestPressure(unittest.TestCase):
 class TestRule(unittest.TestCase):
     """The one rule that says which states of the runners hold the writes."""
 
-    def test_each_state_of_the_runners_is_reported(self) -> None:
-        """The runners are only reported; every state has a rule and a tag."""
-        for each in THE_STATES:
-            same(machine.next_rule(each).do, Verb.REPORT)
+    def test_each_state_of_the_runners_waits_or_is_clear(self) -> None:
+        """Pressure waits for a runner, clear has nothing pending; each has a tag."""
+        settled(THE_STATES[0])
+        for each in THE_STATES[1:]:
+            waits_on(each, kinds.Awaited.RUNNERS)
         same(
             [x.tag for x in THE_STATES],
             [t for t in Tag if t.name.startswith("PRESSURE")],
@@ -180,7 +182,7 @@ class TestRead(unittest.TestCase):
     def test_a_backlog_of_other_events_with_none_running(self) -> None:
         """97 queued, 0 in progress, none of a merge queue: a Backlog."""
         out = next_of(BACKLOG)
-        assert_that(first_line(out), starts_with("REPORT: runner pressure: "))
+        assert_that(first_line(out), starts_with("WAIT: runner pressure: "))
         assert_that(first_line(out), contains_string("Backlog(97, 0, 2h31m)"))
         same(
             runners.read(fake(runs=BACKLOG), "o/r", NOW),
@@ -198,7 +200,7 @@ class TestRead(unittest.TestCase):
         for name, answers in CLEAR.items():
             with self.subTest(name):
                 out = next_of(answers)
-                same(first_line(out), "REPORT: runner pressure: Clear")
+                same(first_line(out), "SETTLED: runner pressure: Clear")
                 assert_that(out, contains_string("PR #3: merge"))
                 same("held by" in out, False)
 
@@ -274,8 +276,8 @@ class TestNeverStartedLine(unittest.TestCase):
         """Run 46930144052 is reported after the runners, and nothing is held."""
         out = next_of(workflow_answers.REAL_DEAD, now=workflow_answers.DEAD_AT)
         lines = out.splitlines()
-        same(lines[0], "REPORT: runner pressure: Clear")
-        assert_that(lines[1], starts_with("REPORT: run 46930144052 (check) of 17ecd97"))
+        same(lines[0], "SETTLED: runner pressure: Clear")
+        assert_that(lines[1], starts_with("WAIT: run 46930144052 (check) of 17ecd97"))
         assert_that(lines[1], contains_string("never started"))
         assert_that(lines[1], contains_string("push a new head or cancel it"))
         assert_that(out, contains_string("PR #3: merge"))

@@ -48,13 +48,12 @@ def fake(
     Args:
         thread: the comments of PR 3.
         broken: answer every call with text that is not JSON.
-        runs: the answers for the workflow runs of the repository, by path.
+        runs: answers that replace these, and the workflow runs, by path.
 
     Returns:
         The runner.
     """
     answers = {
-        **(runs or {}),
         "pulls?state=open": json.dumps([[{"number": 3}]]),
         "issues?state=open": ISSUES,
         "pulls/3/files": world.files("a"),
@@ -63,6 +62,7 @@ def fake(
         "issues/7": one_issue(7, "T", "x"),
         "issues/8": one_issue(8, "U"),
         "pulls/3": world.pull(),
+        **(runs or {}),
     }
     return Answering(inner=Table(answers=answers, broken=broken))
 
