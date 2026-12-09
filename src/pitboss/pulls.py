@@ -1,5 +1,6 @@
 """What the parser reads of a PR answer before the rest of it is asked for."""
 
+import dataclasses
 import re
 from collections.abc import Sequence
 
@@ -82,22 +83,54 @@ def queued_by(rules: str) -> bool:
     return "merge_queue" in found
 
 
-def ready_of(pr: handles.Handle, repo: str, rules: str, pull: Fields) -> s.Ready:
+def in_queue(queue: str) -> bool:
+    """Say whether the merge queue has a PR (keyword: merge-queue-entry).
+
+    The queue's own branch of the PR says so where ``auto_merge`` is null.
+
+    Args:
+        queue: the PR's merge queue branches, every page.
+
+    Returns:
+        Whether it has one.
+    """
+    found = [
+        text_of(kinds.Source.QUEUE, r, "ref") for r in joined(kinds.Source.QUEUE, queue)
+    ]
+    return bool(found)
+
+
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
+class Base:
+    """What was read of what a PR's base branch says of it.
+
+    Attributes:
+        rules: the rules of the base branch, every page.
+        queue: the PR's merge queue branches on it, every page (keyword:
+            merge-queue-entry).
+    """
+
+    rules: str = "[]"
+    queue: str = "[]"
+
+
+def ready_of(pr: handles.Handle, repo: str, base: Base, pull: Fields) -> s.Ready:
     """Name the state of an approved, green PR by what its base branch requires.
 
     Args:
         pr: the PR.
         repo: ``owner/name``.
-        rules: the rules of the base branch, every page.
+        base: the rules of the base branch and the PR's merge queue branches.
         pull: the PR.
 
     Returns:
-        ``Queued`` when the PR has auto-merge enabled, ``Queueable`` when a rule is
-        the merge queue, else ``Mergeable``.
+        ``Queued`` when the PR has auto-merge enabled or a merge queue branch,
+        ``Queueable`` when a rule is the merge queue, else ``Mergeable``.
     """
-    if pull.get("auto_merge") is not None:
+    entry = in_queue(base.queue)
+    if entry or pull.get("auto_merge") is not None:
         return s.Queued(pr=pr)
-    if queued_by(rules):
+    if queued_by(base.rules):
         return s.Queueable(pr=pr, repo=repo)
     return s.Mergeable(pr=pr)
 

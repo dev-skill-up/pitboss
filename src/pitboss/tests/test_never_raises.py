@@ -8,6 +8,7 @@ from collections.abc import Iterator, Mapping, Sequence
 from hamcrest import assert_that, empty
 
 from pitboss import cli, hub, parse
+from pitboss.pulls import Base as OnBase
 from pitboss import states as s
 from pitboss import handles
 from pitboss import kinds
@@ -15,6 +16,7 @@ from pitboss.handles import Input
 from pitboss.trust import Commented
 
 from .doubles import fail
+from .shapes import ENTRY, QUEUE_RULES as RULES
 from . import world
 
 JUNK: Sequence[object] = (
@@ -41,7 +43,6 @@ CHECKS = json.dumps([{"check_runs": [RED]}])
 GATE = {"id": 1, "context": "adversarial-review", "state": "pending"}
 GATE |= {"description": "d", "updated_at": WHEN}
 STATUSES = json.dumps([{"statuses": [GATE]}])
-RULES = json.dumps([[{"type": "merge_queue", "ruleset_id": 1}]])
 TREE = json.dumps([{"tree": [{"path": "a/b.txt"}]}])
 NOTES = json.dumps([[{"message": "a/b.txt is wrong"}]])
 COMMITS = json.dumps([{"commit": {"committer": {"date": WHEN}}}])
@@ -121,11 +122,10 @@ def base() -> parse.Texts:
     Returns:
         The texts.
     """
-    texts = world.pull_texts(
-        checks=CHECKS, statuses=STATUSES, rules=RULES, auto_merge={"x": 1}
-    )
+    texts = world.pull_texts(checks=CHECKS, statuses=STATUSES, auto_merge={"x": 1})
     return dataclasses.replace(
         texts,
+        base=OnBase(rules=RULES, queue=ENTRY),
         learned=[LEARNED],
         tickets=[(item(7), TICKET)],
         blockers=[(item(9), TICKET)],
@@ -147,7 +147,8 @@ def answers(texts: parse.Texts) -> Mapping[str, str]:
         "checks": texts.checks,
         "files": texts.files,
         "statuses": texts.statuses,
-        "rules": texts.rules,
+        "rules": texts.base.rules,
+        "queue": texts.base.queue,
     }
 
 
@@ -170,7 +171,7 @@ def swapped(texts: parse.Texts, name: str, value: str) -> parse.Texts:
         checks=now["checks"],
         files=now["files"],
         statuses=now["statuses"],
-        rules=now["rules"],
+        base=OnBase(rules=now["rules"], queue=now["queue"]),
     )
 
 
@@ -193,7 +194,7 @@ def damaged() -> Iterator[tuple[str, parse.Texts]]:
         A label and the texts.
     """
     start = base()
-    for name in ("pull", "comments", "checks", "files", "statuses", "rules"):
+    for name in ("pull", "comments", "checks", "files", "statuses", "rules", "queue"):
         for raw in RAW:
             yield f"{name} {raw!r}", swapped(start, name, raw)
         value = json.loads(answers(start)[name])
@@ -290,7 +291,7 @@ def answering(key: str, mode: str) -> hub.Runner:
     return run
 
 
-OTHER = ("git/trees", "status", "rules/branches", "annotations")
+OTHER = ("git/trees", "status", "rules/branches", "matching-refs", "annotations")
 ODD = ('[{"content": 1}]', '[{"path": 1}]')
 
 

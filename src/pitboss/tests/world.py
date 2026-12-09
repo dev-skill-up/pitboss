@@ -3,14 +3,13 @@
 import json
 from collections.abc import Sequence
 
-from pitboss import digests, tickets
+from pitboss import digests, kinds, ticketed, tickets
+from pitboss.pulls import Base
 from pitboss.seen import Texts
 from pitboss.trust import Commented
 from pitboss.actions import Write
 from pitboss.handles import Input
 import pitboss.ticket_states as ticket_states
-from pitboss import kinds
-from pitboss import ticketed
 
 HEAD = "a" * 40
 BODY = "## Plan\nDo it\n## Execution\nDone\nFixes #7\n"
@@ -196,7 +195,7 @@ def pull_texts(**over: object) -> Texts:
         checks=extra.get("checks", checks(*run)),
         files=files(*changed),
         statuses=extra.get("statuses", "[]"),
-        rules=extra.get("rules", "[]"),
+        base=Base(rules=extra.get("rules", "[]")),
         learned=learned,
     )
 

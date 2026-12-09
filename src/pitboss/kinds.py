@@ -30,6 +30,7 @@ class Source(enum.Enum):
         BRANCHES: the remote branches of a repository.
         RUNNERS: the workflow runs of a repository, which say its runner pressure.
         PERMISSIONS: a commenter's permission on a repository (keyword: trust).
+        QUEUE: the merge queue branches of a PR (keyword: merge-queue-entry).
     """
 
     LIST = enum.auto()
@@ -49,6 +50,7 @@ class Source(enum.Enum):
     BRANCHES = enum.auto()
     RUNNERS = enum.auto()
     PERMISSIONS = enum.auto()
+    QUEUE = enum.auto()
 
 
 class Action(enum.Enum):
@@ -222,7 +224,7 @@ class Tag(enum.Enum):
             ``check-ready`` at the head failed: it ran before the PR was ready.
         MERGEABLE: approved, ready, every check green.
         QUEUEABLE: mergeable, and the base requires a queue.
-        QUEUED: auto-merge is enabled.
+        QUEUED: auto-merge is enabled, or the merge queue has the PR.
         HELD: a hold withholds the write.
         UNPRIORITIZED: the ticket carries no priority label.
         TICKET_NEEDS_PR: the ticket is open and no PR fixes it.

@@ -2,6 +2,7 @@
 
 import dataclasses
 import functools
+import json
 import unittest
 from collections.abc import Mapping, Sequence
 from typing import TypedDict, Unpack
@@ -14,6 +15,7 @@ from pitboss import states as s
 from pitboss import handles
 from pitboss import kinds
 from pitboss.kinds import Tag
+from pitboss.pulls import Base
 from pitboss.trust import Commented
 
 from . import world
@@ -49,6 +51,11 @@ class Answers(TypedDict, total=False):
     tickets: Sequence[tuple[handles.Ref, str]]
 
 
+# A merge queue rule of the base branch.
+QUEUE_RULES = json.dumps([[{"type": "merge_queue", "ruleset_id": 1}]])
+# A PR's merge queue branch, as GitHub answers it while the queue has the PR.
+ENTRY = json.dumps([[{"ref": "refs/heads/gh-readonly-queue/main/pr-3-" + "c" * 40}]])
+
 BLANK = parse.Texts(
     pull=world.pull(), commented=Commented(comments="[]"), checks="[]", files="[]"
 )
@@ -82,7 +89,7 @@ def read(**over: Unpack[Answers]) -> s.PullState | kinds.Unparseable:
         checks=over.get("checks", BLANK.checks),
         files=over.get("files", BLANK.files),
         statuses=over.get("statuses", BLANK.statuses),
-        rules=over.get("rules", BLANK.rules),
+        base=Base(rules=over.get("rules", BLANK.base.rules)),
         tickets=over.get("tickets", BLANK.tickets),
     )
     return parse_texts(texts)

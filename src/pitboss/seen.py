@@ -10,7 +10,7 @@ from .handles import Input, Note, Reds
 from .bodies import Sectioned, sections_of
 from .digests import plan_digests, text_digest
 from .bad import Fields
-from . import causes, ready_runs
+from . import causes, pulls, ready_runs
 from .fields import PULL_TEXT, moment, text_of, text_or_empty, truth, whole
 from .reading import items, joined, one
 from .blocking import still_open
@@ -47,7 +47,7 @@ class Texts:
         checks: the check runs of its head.
         files: the files it changes.
         statuses: the commit statuses of its head.
-        rules: the rules of its base branch.
+        base: the rules of its base branch and its merge queue branches.
         blockers: each item it waits for, with that item's answer.
         tickets: the text of each ticket its body fixes.
         learned: each branch a failed check's workflow checks out, as read.
@@ -59,7 +59,7 @@ class Texts:
     checks: str
     files: str
     statuses: str = "[]"
-    rules: str = "[]"
+    base: pulls.Base = pulls.Base()
     blockers: Sequence[tuple[handles.Ref, str]] = ()
     tickets: Sequence[tuple[handles.Ref, str]] = ()
     learned: Sequence[Input] = ()
@@ -276,7 +276,7 @@ def flags_of(texts: Texts, pull: Fields, body: str, gates: Gates) -> Flags:
     """
     labels = labels_of(pull)
     files = files_of(texts.files)
-    conflict, behind = standing(pull, texts.rules)
+    conflict, behind = standing(pull, texts.base.rules)
     digests = plan_digests(body)
     return Flags(
         draft=is_draft(pull),
@@ -375,5 +375,5 @@ def look(texts: Texts, repo: str, gates: Gates) -> Seen:
         flags=flags_of(texts, pull, body, gates),
         refusal=refused_by(texts.statuses),
         blocked=still_open(texts.blockers),
-        ready=ready_of(handle, repo, texts.rules, pull),
+        ready=ready_of(handle, repo, texts.base, pull),
     )
