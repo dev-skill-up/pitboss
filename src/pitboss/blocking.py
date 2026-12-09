@@ -29,9 +29,12 @@ from .reading import one
 LEAD = r"(?:^|[.!?]\s+)(?:\d+[.)]\s+)?[^\w\n]*"
 # The work a sentence that opens with "cannot be worked on" or "not started" is
 # about: "This ticket is not started while", "It cannot be worked on until".
-SUBJECT = r"(?:(?:this(?:\s+\w+)?|it)\s+(?:is\s+)?)?"
-# Words that take back what a clause names: it is not needed, or only if it is.
+SUBJECT = r"(?:(?:this(?:\s+\w+)?|it)(?:\s+(?:is|also|still))*\s+)?"
+# Words that take back what a clause names: it is not needed, or only if it is;
+# read in the words that say what the item is to this one, up to the first colon,
+# comma, parenthesis or semicolon (what follows says more of it, pitboss#649).
 TAKEN_BACK = re.compile(r"\b(?:not|no longer|unless|if)\b|n't\b", re.I)
+PART = re.compile(r"[:,(;]")
 REST = r"(?P<clause>[^\n]*)"
 ADDRESS = re.compile(r"(?:(?P<owner>[\w.-]+)/)?(?P<name>[\w.-]*)#(?P<number>\d+)")
 BETWEEN = re.compile(r"(?:[\s,&]|and|or)+")
@@ -134,6 +137,19 @@ def unnoted(text: str) -> str:
     return plain
 
 
+def own_part(clause: str) -> str:
+    """Take the words of a clause that say what its item is to the text's own item.
+
+    Args:
+        clause: the clause.
+
+    Returns:
+        Its words past any leading marks, up to its first colon, comma,
+        parenthesis or semicolon.
+    """
+    return PART.split(clause.lstrip(" :*_-"), maxsplit=1)[0]
+
+
 def fields(text: str) -> Sequence[tuple[fc.Wording, str]]:
     """Read the fields of a text once: each wording and the clause it states.
 
@@ -153,7 +169,7 @@ def fields(text: str) -> Sequence[tuple[fc.Wording, str]]:
         for wording, pattern in PHRASES.items()
         for each in pattern.finditer(plain)
     ]
-    return [(w, c) for w, c in found if not TAKEN_BACK.search(unnoted(c))]
+    return [(w, c) for w, c in found if not TAKEN_BACK.search(own_part(c))]
 
 
 def named_in(text: str, repo: str) -> Mapping[int, str]:

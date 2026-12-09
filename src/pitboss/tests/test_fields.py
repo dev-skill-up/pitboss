@@ -54,10 +54,36 @@ NOT_NEEDED = (
     "template pull request comes first."
 )
 # repository-prototype#845's sentence (pitboss#598).
+QUIRE = "bats-lang/quire"
 HOLDS_A_FILE = (
     "Quire check.yml is held by templates (#651), so the fix is a template: "
     "quire#1243 form."
 )
+
+
+# Fields whose clause says more of the item after its first comma, colon or
+# parenthesis; the more is no taking back (the review of pitboss#649).
+STILL_FIELDS = {
+    "Depends on quire#1178: a book's rule for `math` is not kept today (the css "
+    "package keeps a rule only for the book's own elements, and a math element is "
+    "not one), so the test cannot pass before it.": ("bats-lang/quire", 1178),
+    "Piece of bats-lang/quire#608. Dependency: quire#846 merged (same file, avoids "
+    "conflicts). text_tables' entries are tested, not proved, against the WHATWG "
+    "index; say so in the PR.": ("bats-lang/quire", 846),
+    "Blocked on bats-lang/bats#5, which is not yet merged.": ("bats-lang/bats", 5),
+    # pwa#223: an adverb between the subject and the wording.
+    "This ticket also cannot be worked on until bats-lang/bats#592 is merged: "
+    "`bats merge-proof` proof 4 runs `scripts/bootstrap-c.sh`, which this "
+    "repository does not have.": ("bats-lang/bats", 592),
+    "This ticket is still not started until bats-lang/bats#7 has merged.": (
+        "bats-lang/bats",
+        7,
+    ),
+}
+TAKEN_BACK = [
+    NOT_NEEDED,
+    "Blocked on bats-lang/bats#5 if it is reopened.",
+]
 
 
 def ready(case: Case) -> str:
@@ -164,3 +190,16 @@ class TestNotAField(unittest.TestCase):
             blocking.stated(HOLDS_A_FILE, "bats-lang/repository-prototype"),
             equal_to([]),
         )
+
+    def test_a_field_that_says_more(self) -> None:
+        """A negation after the item's own words does not take the item back."""
+        for text, (repo, number) in STILL_FIELDS.items():
+            with self.subTest(text):
+                found = [(r.repo, r.number) for r in blocking.stated(text, QUIRE)]
+                assert_that(found, equal_to([(repo, number)]))
+
+    def test_a_field_taken_back(self) -> None:
+        """'is not needed unless' and a bare 'if' take the item back: no field."""
+        for text in TAKEN_BACK:
+            with self.subTest(text):
+                assert_that(list(blocking.fields(text)), equal_to([]))
