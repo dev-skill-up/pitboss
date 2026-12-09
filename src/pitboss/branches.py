@@ -3,7 +3,7 @@
 from collections.abc import Mapping, Sequence
 
 from . import kinds
-from .branch_states import Branch, BranchKept, BranchStale, Why
+from .branch_states import BranchStale, Why
 from .bad import Bad, Fields
 from .fields import one_of, text_of, truth, whole
 from .kinds import Source
@@ -57,8 +57,8 @@ def why_kept(protected: bool, own: Mapping[int, bool]) -> Sequence[Why]:
     return [why for why, holds in reasons.items() if holds]
 
 
-def kept_or_stale(row: Fields, default: str, pulls: Pulls) -> Branch:
-    """Say what is done with one branch.
+def stale(row: Fields, default: str, pulls: Pulls) -> Sequence[BranchStale]:
+    """Say whether one branch is stale: kept branches are no work item.
 
     Args:
         row: the branch.
@@ -66,26 +66,21 @@ def kept_or_stale(row: Fields, default: str, pulls: Pulls) -> Branch:
         pulls: each branch's PRs.
 
     Returns:
-        Its state.
+        The branch as ``BranchStale``, none when it is kept.
     """
     name = text_of(Source.BRANCHES, row, "name")
     own = pulls.get(name, {})
     protected = name == default or truth(Source.BRANCHES, row, "protected")
-    kept = why_kept(protected, own)
-    return (
-        BranchKept(name=name, why=kept[0], note=BRIEFS[kept[0]])
-        if kept
-        else BranchStale(
-            name=name,
-            pull=max(own),
-            note=f"its newest PR #{max(own)} is merged or closed",
-        )
-    )
+    if why_kept(protected, own):
+        return []
+    newest = max(own)
+    note = f"its newest PR #{newest} is merged or closed"
+    return [BranchStale(name=name, pull=newest, note=note)]
 
 
 def states(
     branches: str, pulls: str, repository: str, repo: str
-) -> Sequence[Branch] | kinds.Unparseable:
+) -> Sequence[BranchStale] | kinds.Unparseable:
     """Read every remote branch of a repository into its state.
 
     Args:
@@ -101,20 +96,15 @@ def states(
         default = text_of(Source.REPOS, one(Source.REPOS, repository), "default_branch")
         found = pulls_of(pulls, repo)
         return [
-            kept_or_stale(r, default, found) for r in joined(Source.BRANCHES, branches)
+            x
+            for r in joined(Source.BRANCHES, branches)
+            for x in stale(r, default, found)
         ]
     except Bad as bad:
         return unparseable(bad, 0)
 
 
-BRIEFS: Mapping[Why, str] = {
-    Why.PROTECTED: "protected or the default branch",
-    Why.OPEN_PR: "a PR of it is open",
-    Why.NO_PR: "no PR was opened from it",
-}
-
-
-def brief(state: Branch) -> str:
+def brief(state: BranchStale) -> str:
     """Say what is done with a branch.
 
     Args:

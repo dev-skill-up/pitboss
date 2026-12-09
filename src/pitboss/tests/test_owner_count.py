@@ -21,7 +21,6 @@ ITEMS: Sequence[any_state.State] = [
     ticket_states.Unprioritized(number=3),
     s.Mergeable(pr=PULL),
     ticket_states.TicketHasPr(number=4, pull=1),
-    ticket_states.TicketClosed(number=5),
 ]
 ISSUES = json.dumps(
     [

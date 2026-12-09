@@ -12,13 +12,12 @@ import unittest
 from hamcrest import assert_that, equal_to, greater_than, is_, less_than_or_equal_to
 
 from pitboss import dispatch, machine, ready, sweeping
-from pitboss.kinds import Action as Verb, Awaited, Owner, Settled, Tag, Wait
+from pitboss.kinds import Action as Verb, Awaited, Owner, Tag, Wait
 
 CITED = re.compile(
     r"https://github\.com/dev-skill-up/pitboss/blob/[0-9a-f]{40}/\S+#L\d+(?:-L\d+)?"
 )
 LONGEST = datetime.timedelta(days=30)
-NOTHING_PENDING = {Tag.TICKET_CLOSED, Tag.BRANCH_KEPT, Tag.PRESSURE_CLEAR}
 RUN_BY = {*dispatch.ACTIONS, *sweeping.ACTIONS, *ready.ACTIONS}
 
 
@@ -54,16 +53,6 @@ def owns(tag: Tag, do: Owner) -> None:
     assert_that(bool(CITED.fullmatch(do.ruling)), is_(True), tag.name)
 
 
-def rests(tag: Tag, do: Settled) -> None:
-    """Assert that a state with nothing pending is one the test names.
-
-    Args:
-        tag: the state.
-        do: the rule.
-    """
-    assert_that(tag in NOTHING_PENDING, is_(True), tag.name)
-
-
 class TestEveryTag(unittest.TestCase):
     """Every tag."""
 
@@ -74,20 +63,13 @@ class TestEveryTag(unittest.TestCase):
     def test_every_tag_has_an_action_a_bounded_wait_or_a_cited_owner(self) -> None:
         """Walk every tag."""
         for tag in Tag:
-            match machine.RULES[tag].do:
-                case Verb() as do:
-                    acts(tag, do)
-                case Wait() as do:
-                    waits(tag, do)
-                case Owner() as do:
-                    owns(tag, do)
-                case do:
-                    rests(tag, do)
-
-    def test_what_is_settled_is_pinned(self) -> None:
-        """A tag with nothing pending is added here, where it is seen."""
-        settled = {t for t in Tag if isinstance(machine.RULES[t].do, Settled)}
-        assert_that(settled, equal_to(NOTHING_PENDING))
+            do = machine.RULES[tag].do
+            if isinstance(do, Verb):
+                acts(tag, do)
+            elif isinstance(do, Wait):
+                waits(tag, do)
+            else:
+                owns(tag, do)
 
     def test_relock_maps_to_the_merge_action(self) -> None:
         """A relock is merged on a passing pins-check."""

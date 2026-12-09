@@ -75,6 +75,18 @@ def mergeable(state: any_state.State) -> TypeGuard[s.Plain]:
     return state.tag is Tag.MERGEABLE
 
 
+def queueable(state: any_state.State) -> TypeGuard[s.Queueable]:
+    """Say whether the state is one of the kind the action takes.
+
+    Args:
+        state: the state.
+
+    Returns:
+        Whether it is.
+    """
+    return state.tag is Tag.QUEUEABLE
+
+
 def draft_approved(state: any_state.State) -> TypeGuard[s.Plain]:
     """Say whether the state is one of the kind the action takes.
 
@@ -284,7 +296,7 @@ def anything(state: any_state.State) -> TypeGuard[any_state.State]:
 
 
 ACTIONS: Mapping[Verb, Act] = {
-    Verb.ENQUEUE: only(anything, noting.instruct),
+    Verb.ENQUEUE: only(queueable, actions.enqueue),
     Verb.MERGE: only(mergeable, actions.merge),
     Verb.MERGE_RELOCK: only(relocked, actions.merge_relock),
     Verb.SPLIT: only(splitting, breaking.split),

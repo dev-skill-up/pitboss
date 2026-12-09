@@ -144,7 +144,7 @@ def listing(
 
 def read_ticket(
     run: hub.Runner, repo: str, number: int, gates: parse.Gates
-) -> any_state.State:
+) -> any_state.State | None:
     """Read one ticket into its state, as ``Overdue`` when it waited too long.
 
     Args:
@@ -154,12 +154,14 @@ def read_ticket(
         gates: holds, pressure and the time.
 
     Returns:
-        Its state.
+        Its state, none for a closed ticket: it is no work item.
     """
     text = hub.at(run, "repos", repo, f"issues/{number}")
     known = known_of(run, text, repo)
     ref = handles.Ref(repo=repo, number=number)
     found = tickets.issue(text, ref, read_open(run, repo, gates), known)
+    if found is None:
+        return None
     return overdue.gate_all(
         [pressure.GATE[gates.pressure](found)], overdue.time_of_answer(text), gates.now
     )[0]
@@ -190,7 +192,8 @@ def next_command(options: argparse.Namespace, call: hub.Runner, git: hub.Runner)
     """
     pressed = pressure_read(options, call)
     if not options.number:
-        print(census.pressure_line(pressed.state))
+        if pressed.state is not None:
+            print(census.pressure_line(pressed.state))
         print(census.never_started_lines(pressed.never_started), end="")
     found = listing(
         call, options.repo, pressed.gates, ranking.open_issues(call, options.repo)
@@ -236,7 +239,9 @@ def edge_of(
     github = blocks.github_of(options, call)
     return {
         kinds.Action.PUSH: hub.Git(_run=git),
-        kinds.Action.MERGE_RELOCK: hub.Pinning(_github=github, _shell=options.shell),
+        kinds.Action.MERGE_RELOCK: hub.Pinning(
+            _github=github, _git=git, _bats=options.bats
+        ),
         kinds.Action.FILE_BUG: hub.Github(_repo=PITBOSS, _run=call),
     }
 
@@ -255,6 +260,9 @@ def act_command(options: argparse.Namespace, call: hub.Runner, git: hub.Runner) 
     pressed = pressing.read(options, call)
     gates = pressed.gates
     state = READS[options.command](call, options.repo, options.number, gates)
+    if state is None:
+        print("closed: no work item, nothing to do")
+        return 0
     step = machine.next_rule(state).do
     edge = edge_of(options, call, git).get(step, blocks.github_of(options, call))
     how = pressing.stepping(step, pressed.state, dispatch.run)
@@ -337,5 +345,6 @@ def main(
     """
     options = arguments.command_line(REPO_COMMANDS.keys()).parse_args(argv)
     options.shell = ambient.shell
+    options.bats = ambient.bats
     options.now = ambient.now
     return COMMANDS[options.command](options, call, git)

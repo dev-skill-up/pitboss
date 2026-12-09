@@ -38,21 +38,4 @@ class BranchStale:
     tag: ClassVar[Tag] = Tag.BRANCH_STALE
 
 
-@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
-class BranchKept:
-    """A branch that is not deleted, and why.
-
-    Attributes:
-        name: the branch.
-        why: the reason.
-        note: the reason in words.
-        tag: its tag.
-    """
-
-    name: str
-    why: Why
-    note: str
-    tag: ClassVar[Tag] = Tag.BRANCH_KEPT
-
-
-Branch = BranchStale | BranchKept
+Branch = BranchStale

@@ -26,12 +26,3 @@ def owned(found: Tagged) -> None:
         found: the state.
     """
     assert_that(machine.next_rule(found).do, instance_of(kinds.Owner))
-
-
-def settled(found: Tagged) -> None:
-    """Assert that the machine's rule for a state is nothing pending.
-
-    Args:
-        found: the state.
-    """
-    assert_that(machine.next_rule(found).do, instance_of(kinds.Settled))

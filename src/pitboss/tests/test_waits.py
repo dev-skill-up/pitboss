@@ -2,16 +2,15 @@
 
 The commands read the clock the caller gives, so a wait that outlived its bound is
 read as ``Overdue`` and its action runs; ``impossible`` says the owner's states on
-their items, and a relock PR is merged when ``bats pins-check`` prints OK.
+their items, and a green relock PR is merged when ``bats pins-check`` exits zero.
 """
 
 import contextlib
-import dataclasses
 import datetime
 import io
 import json
 import unittest
-from collections.abc import Mapping, MutableSequence, Sequence
+from collections.abc import Mapping, Sequence
 
 from hamcrest import assert_that, equal_to, starts_with
 
@@ -21,140 +20,56 @@ from pitboss.refusal import unparseable
 import pitboss.outcomes as outcomes
 import pitboss.overdue as overdue
 import pitboss.ranking as ranking
+from pitboss.runner import Runner
 import pitboss.ticket_states as ticket_states
 from pitboss import ambients, cli, kinds, machine
-from pitboss.expansion import Shell
 from pitboss import states as s
 from pitboss.kinds import Action as Verb, Awaited, Tag
 
 from . import world
+from . import doubles as dbl
+from . import cliworld
 from .cliworld import fake
-from .doubles import Writing
 from .patterns import has, same, world_pr
 
-NOW = datetime.datetime(2026, 12, 9, 12, 0, tzinfo=datetime.UTC)
-RELOCK_BRANCH = "relock/2026-12-08"
-RELOCK = "The daily relock (bats-lang/repository-prototype#269)."
-PENDING = world.checks(("ci", "in_progress", None))
 
-
-def ago(hours: float) -> str:
-    """Say a time before the clock the commands read.
+def act_ticket(row: Mapping[str, object]) -> tuple[int, str, dbl.Writing]:
+    """Act on ticket 9.
 
     Args:
-        hours: how long before.
+        row: what the repository answers for it.
 
     Returns:
-        An ISO 8601 time.
+        The exit status, what was printed and the writer.
     """
-    return (NOW - datetime.timedelta(hours=hours)).isoformat()
-
-
-def issues(*rows: Mapping[str, object]) -> str:
-    """Make the open issues answer.
-
-    Args:
-        *rows: the issues and PRs.
-
-    Returns:
-        The slurped text.
-    """
-    return json.dumps([list(rows)])
-
-
-def pull_row(updated: str) -> Mapping[str, object]:
-    """Make the row PR 3 has in the open issues answer.
-
-    Args:
-        updated: when it last changed.
-
-    Returns:
-        The row.
-    """
-    return {
-        "number": 3,
-        "state": "open",
-        "pull_request": {},
-        "updated_at": updated,
-        "created_at": ago(200),
-    }
-
-
-def answers(pull: str, listed: str = "[]", checks: str = "") -> Mapping[str, str]:
-    """Make what the repository answers differently for PR 3.
-
-    Args:
-        pull: the PR.
-        listed: the open issues answer.
-        checks: the check runs, the green ones by default.
-
-    Returns:
-        The answers by the path they are asked for.
-    """
-    return {
-        "check-runs": checks or world.checks(*world.GREEN),
-        "issues?state=open": listed,
-        "pulls/3": pull,
-    }
-
-
-@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
-class Printing:
-    """A shell that prints what it is told, and remembers what it ran.
-
-    Attributes:
-        printed: what every command prints.
-        ran: the command lines, in order.
-    """
-
-    printed: str
-    ran: MutableSequence[str] = dataclasses.field(default_factory=list)
-
-    def __call__(self, command: str) -> str:
-        """Run a command line.
-
-        Args:
-            command: the command line.
-
-        Returns:
-            What it printed.
-        """
-        self.ran.append(command)
-        return self.printed
+    return command(["act-ticket", "o/r", "9"], {"issues/9": json.dumps([row])})
 
 
 def command(
     argv: Sequence[str],
     table: Mapping[str, str],
-    shell: Shell | None = None,
-) -> tuple[int, str, Writing]:
-    """Run a command against a faked repository, at ``NOW``.
+    programs: tuple[Runner, Runner] | None = None,
+) -> tuple[int, str, dbl.Writing]:
+    """Run a command against a faked repository, at the clock of ``cliworld``.
 
     Args:
         argv: the command line.
         table: what the repository answers.
-        shell: the shell, one that prints nothing by default.
+        programs: the ``git`` and the ``bats`` that were run, by default ones that
+            succeed.
 
     Returns:
         The exit status, what it printed and the ``gh`` it ran.
     """
     gh = fake(runs=table)
-    ambient = ambients.Ambient(shell=shell or Printing(printed=""), now=lambda: NOW)
+    git, bats = programs or (dbl.Program(), dbl.Program())
+    ambient = ambients.Ambient(
+        shell=lambda line: "", bats=bats, now=lambda: cliworld.NOW
+    )
     out = io.StringIO()
     with contextlib.redirect_stdout(out):
-        code = cli.main(list(argv), gh, gh, ambient)
+        code = cli.main(list(argv), gh, git, ambient)
     return code, out.getvalue(), gh
-
-
-def relock_pull() -> str:
-    """Make the daily relock's PR 3, green.
-
-    Returns:
-        The PR.
-    """
-    return world.pull(
-        body=RELOCK, head={"sha": world.HEAD, "ref": RELOCK_BRANCH}, labels=[]
-    )
 
 
 def nothing_written(
@@ -173,47 +88,76 @@ def nothing_written(
     has(out, text)
 
 
+RELOCK_BRANCH = "relock/2026-12-08"
+RELOCK = "The daily relock (bats-lang/repository-prototype#269)."
+
+
+def relocked(git: Runner, bats: Runner) -> tuple[int, str, dbl.Writing]:
+    """Act on the relock PR with the programs it runs given.
+
+    Args:
+        git: the ``git`` it runs.
+        bats: the ``bats`` it runs.
+
+    Returns:
+        The exit status, what it printed and the ``gh`` it ran.
+    """
+    return command(["act", "o/r", "3"], cliworld.answers(relock_pull()), (git, bats))
+
+
+def relock_pull() -> str:
+    """Make the daily relock's PR 3, green.
+
+    Returns:
+        The PR.
+    """
+    return world.pull(
+        body=RELOCK, head={"sha": world.HEAD, "ref": RELOCK_BRANCH}, labels=[]
+    )
+
+
 class TestRelock(unittest.TestCase):
-    """A green relock PR is merged when ``bats pins-check`` prints OK."""
+    """A green relock PR is merged when ``bats pins-check`` exits zero."""
 
     def test_it_runs_the_check_in_the_checkout_and_merges(self) -> None:
         """The check reads the base and the head, and the merge follows it."""
-        shell = Printing(printed="fetched\nOK: changes only pins\n")
-        code, out, gh = command(["act", "o/r", "3"], answers(relock_pull()), shell)
+        git = dbl.Program()
+        bats = dbl.Program()
+        code, out, gh = relocked(git, bats)
         same(code, 0)
         has(out, "Done(do=<Action.MERGE_RELOCK")
-        same(
-            shell.ran,
-            [
-                "git fetch origin main pull/3/head && "
-                f"bats pins-check origin/main {world.HEAD}"
-            ],
-        )
+        same(git.ran, [["fetch", "origin", "main", "pull/3/head"]])
+        same(bats.ran, [["pins-check", "origin/main", world.HEAD]])
         same([c[-3] for c in gh.written], ["repos/o/r/pulls/3/merge"])
 
-    def test_a_check_that_does_not_print_ok_is_its_own_outcome(self) -> None:
-        """Nothing is merged, and the outcome says what the check printed."""
-        shell = Printing(
-            printed="NOT OK: bats.lock: moves a version past the repository\n"
-        )
-        code, out, gh = command(["act", "o/r", "3"], answers(relock_pull()), shell)
+    def test_a_check_that_exits_non_zero_is_its_own_outcome(self) -> None:
+        """Nothing is merged, and the outcome says what the check said."""
+        bats = dbl.Program(status=1, message="NOT OK: bats.lock: moves a version")
+        code, out, gh = relocked(dbl.Program(), bats)
         same(code, 1)
         has(out, "Unpinned(")
         has(out, "NOT OK: bats.lock")
         same(gh.written, [])
 
-    def test_a_check_that_prints_nothing_is_not_ok(self) -> None:
-        """A command that cannot run prints nothing, which is not OK."""
-        nothing_written(["act", "o/r", "3"], answers(relock_pull()), 1, "Unpinned(")
+    def test_a_fetch_that_fails_is_a_failure_and_the_check_is_not_run(self) -> None:
+        """The program's status and message are the outcome; no pins-check, no merge."""
+        git = dbl.Program(status=128, message="fatal: couldn't find remote ref")
+        bats = dbl.Program()
+        code, out, gh = relocked(git, bats)
+        same(code, 1)
+        has(out, "Failed(")
+        has(out, "status=128")
+        has(out, "couldn't find remote ref")
+        same((bats.ran, gh.written), ([], []))
 
     def test_a_relock_waiting_for_its_checks_is_not_merged(self) -> None:
         """A relock with a running check waits, as any PR does."""
-        table = answers(relock_pull(), checks=PENDING)
+        table = cliworld.answers(relock_pull(), checks=cliworld.PENDING)
         nothing_written(["act", "o/r", "3"], table, 0, "Waiting(on=<Awaited.CHECK_RUN")
 
     def test_next_names_the_action_and_rank_puts_it_with_the_work(self) -> None:
         """The relock is an action, so a wait ranks after it."""
-        table = answers(relock_pull(), issues(pull_row(ago(1))))
+        table = cliworld.queued(relock_pull(), 1)
         _, out, _ = command(["next", "o/r", "3"], table)
         has(out, "MERGE_RELOCK: PR #3: a relock PR: run `bats pins-check`")
         _, ranked, _ = command(["rank", "--repo", "o/r"], table)
@@ -221,7 +165,7 @@ class TestRelock(unittest.TestCase):
 
     def test_a_relock_holds_under_a_hold(self) -> None:
         """The merge of a relock is held like any merge."""
-        table = answers(relock_pull())
+        table = cliworld.answers(relock_pull())
         nothing_written(
             ["act", "o/r", "3", "--hold"], table, 0, "Waiting(on=<Awaited.HOLD"
         )
@@ -232,13 +176,13 @@ class TestOverdue(unittest.TestCase):
 
     def test_a_wait_inside_its_bound_waits(self) -> None:
         """A PR whose check began an hour ago waits."""
-        table = answers(world.pull(), issues(pull_row(ago(1))), PENDING)
+        table = cliworld.queued(world.pull(), 1, checks=cliworld.PENDING)
         _, out, _ = command(["next", "o/r", "3"], table)
         has(out, "WAIT: PR #3: wait for the checks ci")
 
     def test_a_wait_past_its_bound_is_stalled(self) -> None:
         """A PR that has not changed for four hours, waiting on a check run."""
-        table = answers(world.pull(), issues(pull_row(ago(4))), PENDING)
+        table = cliworld.queued(world.pull(), 4, checks=cliworld.PENDING)
         _, out, _ = command(["next", "o/r", "3"], table)
         has(out, "STALLED: PR #3: wait for the checks ci; it waited on CHECK_RUN")
         has(out, "for 4h00m, more than the 3h00m it may")
@@ -250,16 +194,16 @@ class TestOverdue(unittest.TestCase):
             "state": "open",
             "title": "T",
             "labels": [{"name": "p1"}],
-            "created_at": ago(100),
+            "created_at": cliworld.ago(100),
         }
-        table = answers(world.pull(), issues(pull_row(ago(4)), row), PENDING)
+        table = cliworld.queued(world.pull(), 4, row, checks=cliworld.PENDING)
         _, out, _ = command(["rank", "--repo", "o/r"], table)
         assert_that(out, starts_with("p1 o/r STALLED: PR #3"))
 
     def test_the_action_says_so_on_the_item(self) -> None:
         """Acting on it comments on the PR."""
-        pull = world.pull(updated_at=ago(5))
-        table = answers(pull, checks=PENDING)
+        pull = world.pull(updated_at=cliworld.ago(5))
+        table = cliworld.answers(pull, checks=cliworld.PENDING)
         code, out, gh = command(["act", "o/r", "3"], table)
         same(code, 0)
         has(out, "Done(do=<Action.STALLED")
@@ -269,14 +213,26 @@ class TestOverdue(unittest.TestCase):
 
     def test_a_ticket_waiting_on_a_pr_is_stalled_by_its_own_time(self) -> None:
         """Ticket 7 waits for PR 3, and has not changed for eight days."""
-        ticket = {"number": 7, "state": "open", "title": "T", "updated_at": ago(192)}
+        ticket = {
+            "number": 7,
+            "state": "open",
+            "title": "T",
+            "updated_at": cliworld.ago(192),
+        }
         row = {**ticket, "labels": [{"name": "p1"}], "body": "x"}
         table = {
-            **answers(world.pull(), issues(pull_row(ago(1)), row), PENDING),
+            **cliworld.queued(world.pull(), 1, row, checks=cliworld.PENDING),
             "issues/7": json.dumps([row]),
         }
         _, out, _ = command(["next", "o/r", "7"], table)
         has(out, "STALLED: ticket #7: wait for PR #3; it waited on PULL for 192h00m")
+
+    def test_a_closed_ticket_is_no_work_item(self) -> None:
+        """Acting on it says so and writes nothing."""
+        row = {"number": 9, "state": "closed", "title": "T", "labels": [], "body": ""}
+        code, out, gh = act_ticket(row)
+        same((code, gh.written), (0, []))
+        has(out, "closed: no work item, nothing to do")
 
     def test_an_item_that_does_not_say_when_it_changed_never_waits_too_long(
         self,
@@ -299,7 +255,7 @@ class TestOverdue(unittest.TestCase):
     def test_the_time_the_caller_does_not_give_outlives_nothing(self) -> None:
         """Without a clock no wait is overdue."""
         queued = s.Queued(pr=world_pr())
-        found = overdue.gate_all([queued], {3: NOW}, kinds.EPOCH)
+        found = overdue.gate_all([queued], {3: cliworld.NOW}, kinds.EPOCH)
         same(found, [queued])
 
 
@@ -324,22 +280,20 @@ class TestOwner(unittest.TestCase):
     def test_a_state_that_is_not_the_owners_is_refused(self) -> None:
         """Only an owner's state is said there."""
         nothing_written(
-            ["impossible", "o/r", "3"], answers(world.pull()), 1, "Refused("
+            ["impossible", "o/r", "3"], cliworld.answers(world.pull()), 1, "Refused("
         )
 
     def test_act_does_the_same_for_an_owner_state(self) -> None:
         """The state's rule decides, the command does not."""
         row = {"number": 9, "state": "open", "title": "T", "labels": [], "body": "x"}
-        code, out, gh = command(
-            ["act-ticket", "o/r", "9"], {"issues/9": json.dumps([row])}
-        )
+        code, _, gh = act_ticket(row)
         same((code, len(gh.written)), (0, 1))
 
     def test_owner_states_are_counted_by_their_rule(self) -> None:
         """The census counts the states whose rule is the owner's."""
         row = {"number": 9, "state": "open", "title": "T", "labels": [], "body": "x"}
         table = {
-            **answers(world.pull(), issues(row)),
+            **cliworld.answers(world.pull(), cliworld.issues(row)),
             "orgs/o/repos": json.dumps([[{"full_name": "o/r", "archived": False}]]),
         }
         code, out, _ = command(["owner-count", "o", "--repo", "o/r"], table)
@@ -352,7 +306,7 @@ class TestBug(unittest.TestCase):
     def test_it_is_filed_in_pitboss(self) -> None:
         """The ticket names the source and the field."""
         gh = fake(broken=True)
-        ambient = ambients.Ambient(shell=Printing(printed=""), now=lambda: NOW)
+        ambient = ambients.Ambient(shell=lambda line: "", now=lambda: cliworld.NOW)
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             code = cli.main(["act", "o/r", "3"], gh, gh, ambient)
@@ -366,13 +320,12 @@ class TestBug(unittest.TestCase):
 class TestOutcomes(unittest.TestCase):
     """What a rule that does not act gives."""
 
-    def test_waiting_and_reported(self) -> None:
-        """A wait says what it waits on, a rule with nothing pending says its brief."""
+    def test_waiting(self) -> None:
+        """A wait says what it waits on."""
         waits = outcomes.Waiting(
             on=Awaited.PULL, until=datetime.timedelta(days=1), brief="b"
         )
         same(waits.on, Awaited.PULL)
-        same(outcomes.Reported(brief="b").brief, "b")
         same(ranking.PLACES[None], 3)
         same(machine.ruling_of(s.Mergeable(pr=world_pr())), "")
         assert_that(Verb.MERGE_RELOCK in machine.PRESSURE_HOLDS, equal_to(True))

@@ -220,7 +220,6 @@ class Tag(enum.Enum):
         QUEUEABLE: mergeable, and the base requires a queue.
         QUEUED: auto-merge is enabled.
         HELD: a hold withholds the write.
-        TICKET_CLOSED: the ticket is closed.
         UNPRIORITIZED: the ticket carries no priority label.
         TICKET_NEEDS_PR: the ticket is open and no PR fixes it.
         TICKET_HAS_PR: the ticket is open and a PR fixes it.
@@ -232,8 +231,6 @@ class Tag(enum.Enum):
             list it.
         TICKET_PRESSED: a ticket to start now; its push and PR wait for the runners.
         BRANCH_STALE: a remote branch whose every PR is merged or closed.
-        BRANCH_KEPT: a remote branch that is not deleted.
-        PRESSURE_CLEAR: no run waits for a runner that matters.
         PRESSURE_QUEUE: jobs of merge queue runs wait for a runner.
         PRESSURE_BACKLOG: runs of other events wait and none is running.
         RUN_WAITING: a queued run that waits for a runner.
@@ -277,7 +274,6 @@ class Tag(enum.Enum):
     QUEUEABLE = enum.auto()
     QUEUED = enum.auto()
     HELD = enum.auto()
-    TICKET_CLOSED = enum.auto()
     UNPRIORITIZED = enum.auto()
     TICKET_NEEDS_PR = enum.auto()
     TICKET_HAS_PR = enum.auto()
@@ -287,8 +283,6 @@ class Tag(enum.Enum):
     TICKET_PIECE = enum.auto()
     TICKET_PRESSED = enum.auto()
     BRANCH_STALE = enum.auto()
-    BRANCH_KEPT = enum.auto()
-    PRESSURE_CLEAR = enum.auto()
     PRESSURE_QUEUE = enum.auto()
     PRESSURE_BACKLOG = enum.auto()
     RUN_WAITING = enum.auto()
@@ -332,18 +326,7 @@ class Owner:
     name: ClassVar[str] = "OWNER"
 
 
-@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
-class Settled:
-    """A state with nothing pending: the question it was read for is answered.
-
-    Attributes:
-        name: what the rule is called in a line.
-    """
-
-    name: ClassVar[str] = "SETTLED"
-
-
-Do = Action | Wait | Owner | Settled
+Do = Action | Wait | Owner
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)

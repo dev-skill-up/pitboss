@@ -22,7 +22,7 @@ class Rule:
     """The next step for a state, and the tags that can follow it.
 
     Attributes:
-        do: the action, the wait, the owner or nothing pending.
+        do: the action, the wait or the owner.
         then: the states the item can be in after it.
     """
 
@@ -34,7 +34,7 @@ def then_do(do: Do, *then: Tag) -> Rule:
     """Make a rule.
 
     Args:
-        do: the action, the wait, the owner or nothing pending.
+        do: the action, the wait or the owner.
         *then: the tags that can follow.
 
     Returns:
@@ -68,18 +68,6 @@ def owned(anchor: str, *then: Tag) -> Rule:
         The rule.
     """
     return Rule(do=kinds.Owner(ruling=f"{RULES_OF_THE_SWEEP}#{anchor}"), then=then)
-
-
-def at_rest(*then: Tag) -> Rule:
-    """Make the rule of a state with nothing pending.
-
-    Args:
-        *then: the tags that can follow.
-
-    Returns:
-        The rule.
-    """
-    return Rule(do=kinds.Settled(), then=then)
 
 
 WORKED = (Tag.CONFLICT, Tag.CHECK_RED, Tag.PLAN_UNCHECKED, Tag.UNREVIEWED)
@@ -169,20 +157,17 @@ RULES: Mapping[Tag, Rule] = {
     Tag.QUEUEABLE: then_do(Verb.ENQUEUE, Tag.QUEUED),
     Tag.QUEUED: waits(Awaited.MERGE_QUEUE, QUEUE_HOURS, Tag.QUEUED),
     Tag.HELD: waits(Awaited.HOLD, HOLD_HOURS, Tag.HELD),
-    Tag.TICKET_CLOSED: at_rest(Tag.TICKET_CLOSED),
     Tag.UNPRIORITIZED: owned(PRIORITY, Tag.UNPRIORITIZED),
     Tag.TICKET_NEEDS_PR: then_do(Verb.PR_CREATE, Tag.TICKET_HAS_PR),
     Tag.TICKET_HAS_PR: waits(Awaited.PULL, PULL_HOURS, Tag.TICKET_HAS_PR),
     Tag.TICKET_CONDITIONAL: owned(BLOCKED_TICKET, Tag.TICKET_CONDITIONAL),
-    Tag.TICKET_SPLIT: then_do(Verb.SPLIT, Tag.TICKET_CLOSED),
+    Tag.TICKET_SPLIT: then_do(Verb.SPLIT),
     Tag.TICKET_PIECE: owned(SPLIT_ONLY, Tag.TICKET_PIECE),
     Tag.TICKET_PRESSED: waits(Awaited.RUNNERS, RUNNER_HOURS, Tag.TICKET_PRESSED),
     Tag.TICKET_BLOCKED: waits(
         Awaited.ITEMS, ITEMS_HOURS, Tag.TICKET_BLOCKED, Tag.TICKET_NEEDS_PR
     ),
     Tag.BRANCH_STALE: then_do(Verb.DELETE_BRANCH),
-    Tag.BRANCH_KEPT: at_rest(Tag.BRANCH_KEPT),
-    Tag.PRESSURE_CLEAR: at_rest(Tag.PRESSURE_CLEAR),
     Tag.PRESSURE_QUEUE: waits(Awaited.RUNNERS, RUNNER_HOURS, Tag.PRESSURE_QUEUE),
     Tag.PRESSURE_BACKLOG: waits(Awaited.RUNNERS, RUNNER_HOURS, Tag.PRESSURE_BACKLOG),
     # A run GitHub never started (keyword: never-started) leaves by a new head or a
@@ -260,7 +245,6 @@ def merge_ready(state: Tagged) -> bool:
 # Runner pressure (keyword: runner-pressure): which states of the runners hold the
 # writes below. A change of the rule is a change of this table.
 PRESSING: Mapping[Tag, bool] = {
-    Tag.PRESSURE_CLEAR: False,
     Tag.PRESSURE_QUEUE: True,
     Tag.PRESSURE_BACKLOG: True,
     Tag.UNPARSEABLE: False,
@@ -279,16 +263,16 @@ PRESSURE_HOLDS = frozenset(
 )
 
 
-def presses(state: Tagged) -> bool:
+def presses(state: Tagged | None) -> bool:
     """Say whether the state of the runners holds the writes of ``PRESSURE_HOLDS``.
 
     Args:
-        state: the state; only its tag is read.
+        state: the state, none when nothing waits; only its tag is read.
 
     Returns:
         Whether it does.
     """
-    return PRESSING[state.tag]
+    return state is not None and PRESSING[state.tag]
 
 
 def ruling_of(state: Tagged) -> str:

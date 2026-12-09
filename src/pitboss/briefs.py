@@ -213,8 +213,7 @@ def brief_merge(state: s.PullState) -> str:
         case s.Queueable(pr=pr, repo=repo):
             return (
                 f"PR #{pr.number}: enable auto-merge (merge queue) for "
-                f"{repo}#{pr.number} at head {pr.head} with the GitHub MCP tool "
-                "enable_pr_auto_merge"
+                f"{repo}#{pr.number} at head {pr.head}"
             )
         case s.Plain(tag=Tag.QUEUED, pr=pr):
             return f"PR #{pr.number}: auto-merge is enabled; wait for the queue"
@@ -243,8 +242,6 @@ def brief_ticket(state: s.PullState | ticket_states.TicketState) -> str:
         One line.
     """
     match state:
-        case ticket_states.Numbered(tag=Tag.TICKET_CLOSED, number=number):
-            return f"ticket #{number}: closed"
         case ticket_states.Numbered(number=number):
             return f"ticket #{number}: no priority label; only the owner sets it, skip"
         case _ if isinstance(state, STOPPED):
@@ -283,8 +280,6 @@ def brief_pressure(state: pressure_states.Pressure) -> str:
         case pressure_states.Backlog(runs=runs, running=running, oldest_age=age):
             said = f"Backlog({runs}, {running}, {aged(age)})"
             return f"runner pressure: {said}: push, PR, merge and re-run are held"
-        case pressure_states.Clear():
-            return "runner pressure: Clear"
         case _:
             return brief(state)
 
@@ -305,9 +300,7 @@ def brief(state: any_state.State) -> str:
                 f"than the {aged(until)} it may"
             )
         case kinds.Unparseable(number=number, source=source, field=field, value=value):
-            return (
-                f"#{number}: fix the parsing issue: {source.name} "
-                f"field {field} held {value}"
-            )
+            said = f"{source.name} field {field} held {value}"
+            return f"#{number}: fix the parsing issue: {said}"
         case _:
             return brief_ticket(state)

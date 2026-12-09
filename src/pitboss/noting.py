@@ -1,24 +1,10 @@
-"""Actions that comment on an item: say a brief, an owner's ruling or a stall."""
+"""Actions that comment on an item: say an owner's ruling or a stall."""
 
 from . import any_state, briefs, composed, machine, numbered
 from .asks import Ask
-from .outcomes import Done, Outcome, Reported
+from .outcomes import Done, Outcome
 from .kinds import Action as Verb
 from .writes import Hub, Write, written
-
-
-def instruct(state: any_state.State, ask: Ask, hub: Hub) -> Outcome:
-    """Say what to do by hand, where no REST call does it (enabling auto-merge).
-
-    Args:
-        state: the state.
-        ask: unused.
-        hub: unused.
-
-    Returns:
-        The brief.
-    """
-    return Reported(brief=briefs.brief(state))
 
 
 def noted(hub: Hub, do: Verb, number: int, text: str) -> Outcome:

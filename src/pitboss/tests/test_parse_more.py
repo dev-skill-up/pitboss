@@ -108,7 +108,6 @@ HIGH = {"labels": HIGH_LABEL}
 NORMAL_LABEL = [{"name": "p2"}]
 WANTED = [
     ticket_states.TicketHasPr(number=7, pull=3),
-    ticket_states.TicketClosed(number=8),
     ticket_states.TicketNeedsPr(number=9, form=world.ticket_form("v")),
 ]
 

@@ -37,6 +37,20 @@ def merge(state: s.Plain, ask: Ask, hub: Hub) -> Outcome:
     return written(hub, Write(do=Verb.MERGE, number=state.pr.number))
 
 
+def enqueue(state: s.Queueable, ask: Ask, hub: Hub) -> Outcome:
+    """Enable auto-merge on the PR, so the merge queue takes it.
+
+    Args:
+        state: the PR.
+        ask: unused.
+        hub: the edge that writes.
+
+    Returns:
+        ``Done``.
+    """
+    return written(hub, Write(do=Verb.ENQUEUE, number=state.pr.number))
+
+
 def undraft(state: s.Plain, ask: Ask, hub: Hub) -> Outcome:
     """Mark the PR ready.
 
@@ -316,11 +330,8 @@ def merge_relock(state: s.Plain, ask: Ask, hub: Hub) -> Outcome:
         ``Done``.
     """
     pr = state.pr
-    [
-        written(hub, w)
-        for w in (
-            Write(do=Verb.PINS_CHECK, number=pr.number, branch=pr.base, head=pr.head),
-            Write(do=Verb.MERGE, number=pr.number),
-        )
-    ]
+    written(
+        hub, Write(do=Verb.PINS_CHECK, number=pr.number, branch=pr.base, head=pr.head)
+    )
+    written(hub, Write(do=Verb.MERGE, number=pr.number))
     return Done(do=Verb.MERGE_RELOCK)

@@ -95,7 +95,10 @@ def brief_condition(state: ticket_states.TicketConditional) -> str:
     Returns:
         One line.
     """
-    return f"ticket #{state.number}: wait until {'; '.join(state.conditions)}"
+    return (
+        f"ticket #{state.number}: wait until {'; '.join(state.conditions)}; "
+        "no item names it, so only the owner can say it is met"
+    )
 
 
 def brief_blocked(state: ticket_states.TicketBlocked) -> str:

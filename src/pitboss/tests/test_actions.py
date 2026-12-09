@@ -3,7 +3,6 @@
 import unittest
 
 import pitboss.blocking as blocking
-import pitboss.outcomes as outcomes
 from pitboss import actions, briefs, dispatch, filing, machine, parse
 from pitboss import states as s
 import pitboss.ticket_states as ticket_states
@@ -110,12 +109,6 @@ class TestActions(unittest.TestCase):
         same(wrote[0].number, dbl.PR.number)
         assert_that(wrote[0].text, contains_string(briefs.brief(state)))
         assert_that(wrote[0].text, contains_string(machine.ruling_of(state)))
-
-    def test_enqueue_says_how(self) -> None:
-        """No REST call enables auto-merge, so the action says how."""
-        state = s.Queueable(pr=dbl.PR, repo="o/r")
-        got = pat.ran(Verb.ENQUEUE, state)
-        same(got, (outcomes.Reported(brief=briefs.brief(state)), []))
 
     def test_file_ticket(self) -> None:
         """File ticket."""

@@ -1,7 +1,7 @@
 """The edge: GitHub over ``gh api`` and git. The only I/O."""
 
 import dataclasses
-import shlex
+import functools
 import subprocess
 import urllib.parse
 from collections.abc import Mapping, Sequence
@@ -9,7 +9,6 @@ from collections.abc import Mapping, Sequence
 from . import learn, outcomes, pulls, seen, trust, vouching, waiting, writes
 from .runner import Runner as Runner, get as get
 from . import handles
-from .expansion import Shell
 from .kinds import Action as Verb
 from .outcomes import Unpinning
 
@@ -52,28 +51,9 @@ def call_shell(command: str) -> str:
     return done.stdout
 
 
-def call_gh(args: Sequence[str]) -> str:
-    """Run ``gh``.
-
-    Args:
-        args: the arguments after ``gh``.
-
-    Returns:
-        Standard output.
-    """
-    return call_program("gh", args)
-
-
-def call_git(args: Sequence[str]) -> str:
-    """Run ``git``.
-
-    Args:
-        args: the arguments after ``git``.
-
-    Returns:
-        Standard output.
-    """
-    return call_program("git", args)
+call_gh: Runner = functools.partial(call_program, "gh")
+call_git: Runner = functools.partial(call_program, "git")
+call_bats: Runner = functools.partial(call_program, "bats")
 
 
 def at(run: Runner, root: str, name: str, tail: str) -> str:
@@ -165,6 +145,22 @@ def asked(run: Runner, repo: str, comments: str) -> trust.Commented:
     return trust.Commented(comments=comments, permissions=found)
 
 
+def judged(run: Runner, repo: str, number: int, pull: str) -> tuple[str, str]:
+    """Read what a PR changes and the rules of its base.
+
+    Args:
+        run: runs ``gh``.
+        repo: ``owner/name``.
+        number: the PR.
+        pull: the PR's answer.
+
+    Returns:
+        The files it changes, and the rules of its base branch.
+    """
+    files = get(run, f"repos/{repo}/pulls/{number}/files")
+    return files, on_base(run, f"repos/{repo}", pulls.base_of(pull))
+
+
 def fetch(run: Runner, repo: str, number: int) -> seen.Texts:
     """Read one PR.
 
@@ -177,10 +173,10 @@ def fetch(run: Runner, repo: str, number: int) -> seen.Texts:
         The text of each answer.
     """
     pull = get(run, f"repos/{repo}/pulls/{number}")
-    head = pulls.head_of(pull)
     commented = asked(run, repo, get(run, f"repos/{repo}/issues/{number}/comments"))
     tickets = items(run, pulls.refs_of(pull, repo))
-    checks, statuses, learned, notes = learn.checked(run, repo, head)
+    checks, statuses, learned, notes = learn.checked(run, repo, pulls.head_of(pull))
+    files, rules = judged(run, repo, number, pull)
     return seen.Texts(
         tickets=tickets,
         learned=learned,
@@ -189,15 +185,16 @@ def fetch(run: Runner, repo: str, number: int) -> seen.Texts:
         pull=pull,
         commented=commented,
         checks=checks,
-        files=get(run, f"repos/{repo}/pulls/{number}/files"),
+        files=files,
         statuses=statuses,
-        rules=on_base(run, f"repos/{repo}", pulls.base_of(pull)),
+        rules=rules,
     )
 
 
 Route = tuple[str, str, Sequence[str]]
 ROUTES: Mapping[Verb, Route] = {
     Verb.MERGE: ("PUT", "pulls/{n}/merge", ("merge_method=merge",)),
+    Verb.ENQUEUE: ("PUT", "pulls/{n}/ccr/auto_merge", ("merge_method=merge",)),
     Verb.UPDATE_BRANCH: ("PUT", "pulls/{n}/update-branch", ()),
     Verb.UNDRAFT: ("POST", "pulls/{n}/ccr/ready_for_review", ()),
     Verb.REVIEW: ("POST", "issues/{n}/comments", ("body={text}",)),
@@ -320,26 +317,25 @@ class Dry:
         self._held.append(w)
 
 
-def pins_checked(shell: Shell, w: writes.Write) -> None:
-    """Run ``bats pins-check`` on a PR in the checkout, and stop unless it says ``OK``.
+def pins_checked(git: Runner, bats: Runner, w: writes.Write) -> None:
+    """Fetch a PR's base and head, then run ``bats pins-check`` on them.
 
-    The PR's base branch and its head are fetched first, and the check reads the
-    base as ``origin/<base>`` and the head as its sha.
+    The check reads the base as ``origin/<base>`` and the head as its sha; only
+    the exit status of each program is read.
 
     Args:
-        shell: runs a command line, giving what it printed whatever its status.
+        git: runs ``git``.
+        bats: runs ``bats``.
         w: the write; ``branch`` is the base, ``number`` the PR, ``head`` its sha.
 
     Raises:
-        Unpinning: the last line it printed is not ``OK`` or ``OK: ...``.
+        Unpinning: the pins-check exited non-zero; it carries what it said.
     """
-    base = shlex.quote(w.branch)
-    fetch = f"git fetch origin {base} pull/{w.number}/head"
-    check = f"bats pins-check origin/{base} {shlex.quote(w.head)}"
-    printed = shell(f"{fetch} && {check}").strip().splitlines()
-    last = printed[-1] if printed else ""
-    if not (last == "OK" or last.startswith("OK:")):
-        raise Unpinning(last)
+    git(["fetch", "origin", w.branch, f"pull/{w.number}/head"])
+    try:
+        bats(["pins-check", f"origin/{w.branch}", w.head])
+    except outcomes.Failure as failure:
+        raise Unpinning(failure.message) from failure
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
@@ -347,7 +343,8 @@ class Pinning:
     """The edge of a relock's merge: ``pins-check`` in the checkout, else GitHub."""
 
     _github: writes.Hub
-    _shell: Shell
+    _git: Runner
+    _bats: Runner
 
     def write(self, w: writes.Write) -> None:
         """Write one action: the pins-check runs here, any other write goes to GitHub.
@@ -355,7 +352,7 @@ class Pinning:
         Args:
             w: the write.
         """
-        {Verb.PINS_CHECK: lambda x: pins_checked(self._shell, x)}.get(
+        {Verb.PINS_CHECK: lambda x: pins_checked(self._git, self._bats, x)}.get(
             w.do, self._github.write
         )(w)
 

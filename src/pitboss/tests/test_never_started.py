@@ -102,7 +102,7 @@ class TestNeverStarted(unittest.TestCase):
         """Run 46930144052: queued, no job, its head's other runs completed."""
         same(
             read_at(answers.REAL_DEAD, answers.DEAD_AT),
-            runners.Reading(pressure=ps.Clear(), never_started=(NEVER,)),
+            runners.Reading(pressure=None, never_started=(NEVER,)),
         )
 
     def test_its_rule_is_a_wait_and_holds_nothing(self) -> None:
@@ -117,7 +117,7 @@ class TestNeverStarted(unittest.TestCase):
         early = began + unstarted.NEVER_STARTED_AFTER - datetime.timedelta(seconds=1)
         got = read_at(answers.REAL_DEAD, early)
         same(got.never_started, ())
-        same(got.pressure.tag, Tag.PRESSURE_BACKLOG)
+        same(getattr(got.pressure, "tag", None), Tag.PRESSURE_BACKLOG)
 
     def test_a_run_that_waits_for_a_runner_stays_a_backlog_item(self) -> None:
         """Queued jobs, or no completed run of its head: a Backlog as before."""
@@ -130,7 +130,7 @@ class TestNeverStarted(unittest.TestCase):
     ) -> None:
         """Past the bound, no job, a completed run of its head: never started."""
         got = read_at(ONE_OLD, answers.NOW)
-        same(got.pressure, ps.Clear())
+        same(got.pressure, None)
         same(got.never_started[0].run, 5)
 
     def test_the_jobs_are_read_only_for_a_run_whose_head_completed_one(self) -> None:

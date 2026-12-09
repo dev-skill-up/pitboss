@@ -18,7 +18,7 @@ from . import workflow_answers
 from .cliworld import fake, run
 from .doubles import Git, Recording
 from .patterns import same
-from .rulings import settled, waits_on
+from .rulings import waits_on
 from .workflow_answers import HOURS, NOW, OLDEST, jobs, rows, runs_asked
 
 FORM = world.form("U")
@@ -26,12 +26,11 @@ NEEDS = ticket_states.TicketNeedsPr(number=8, form=FORM)
 PRESSED = ticket_states.TicketPressed(number=8, form=FORM)
 OTHERS: Sequence[ticket_states.TicketState] = [
     ticket_states.TicketHasPr(number=7, pull=3),
-    ticket_states.TicketClosed(number=9),
     ticket_states.TicketConditional(number=5, conditions=["x"]),
 ]
 WORDS = ("no worker", "start no", "hold a worker", "do not start")
 EMPTY = ps.Backlog(runs=1, running=0, oldest_age=datetime.timedelta(0))
-THE_STATES: Sequence[ps.Pressure] = [ps.Clear(), ps.Queue(jobs=1), EMPTY]
+THE_STATES: Sequence[ps.Pressure] = [ps.Queue(jobs=1), EMPTY]
 BAD = Unparseable(number=0, source=Source.RUNNERS, field="x", value="")
 
 
@@ -150,10 +149,9 @@ class TestPressure(unittest.TestCase):
 class TestRule(unittest.TestCase):
     """The one rule that says which states of the runners hold the writes."""
 
-    def test_each_state_of_the_runners_waits_or_is_clear(self) -> None:
-        """Pressure waits for a runner, clear has nothing pending; each has a tag."""
-        settled(THE_STATES[0])
-        for each in THE_STATES[1:]:
+    def test_each_state_of_the_runners_waits(self) -> None:
+        """Pressure waits for a runner, and each state has a tag; clear is no state."""
+        for each in THE_STATES:
             waits_on(each, kinds.Awaited.RUNNERS)
         same(
             [x.tag for x in THE_STATES],
@@ -162,7 +160,7 @@ class TestRule(unittest.TestCase):
 
     def test_a_queue_and_a_backlog_hold_and_clear_does_not(self) -> None:
         """The rule is the table, read by the tag."""
-        held = [machine.presses(x) for x in [*THE_STATES, BAD]]
+        held = [machine.presses(x) for x in [None, *THE_STATES, BAD]]
         same(held, [False, True, True, False])
 
     def test_what_is_held(self) -> None:
@@ -196,11 +194,11 @@ class TestRead(unittest.TestCase):
         assert_that(out, contains_string("start a worker on U"))
 
     def test_what_nothing_waits_for_is_clear_and_holds_nothing(self) -> None:
-        """A free runner, no run, or a queue that is running: Clear."""
+        """A free runner, no run, or a queue that is running: no line, nothing held."""
         for name, answers in CLEAR.items():
             with self.subTest(name):
                 out = next_of(answers)
-                same(first_line(out), "SETTLED: runner pressure: Clear")
+                same("runner pressure" in out, False)
                 assert_that(out, contains_string("PR #3: merge"))
                 same("held by" in out, False)
 
@@ -276,9 +274,8 @@ class TestNeverStartedLine(unittest.TestCase):
         """Run 46930144052 is reported after the runners, and nothing is held."""
         out = next_of(workflow_answers.REAL_DEAD, now=workflow_answers.DEAD_AT)
         lines = out.splitlines()
-        same(lines[0], "SETTLED: runner pressure: Clear")
-        assert_that(lines[1], starts_with("WAIT: run 46930144052 (check) of 17ecd97"))
-        assert_that(lines[1], contains_string("never started"))
-        assert_that(lines[1], contains_string("push a new head or cancel it"))
+        assert_that(lines[0], starts_with("WAIT: run 46930144052 (check) of 17ecd97"))
+        assert_that(lines[0], contains_string("never started"))
+        assert_that(lines[0], contains_string("push a new head or cancel it"))
         assert_that(out, contains_string("PR #3: merge"))
         same("held by" in out, False)

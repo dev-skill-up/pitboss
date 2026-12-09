@@ -58,6 +58,22 @@ class TestHub(unittest.TestCase):
         """Merge."""
         same(write(Verb.MERGE, number=3), [MERGE])
 
+    def test_enqueue(self) -> None:
+        """Auto-merge is enabled by the merge method, through the ccr route."""
+        same(
+            write(Verb.ENQUEUE, number=3),
+            [
+                [
+                    "api",
+                    "-X",
+                    "PUT",
+                    "repos/o/r/pulls/3/ccr/auto_merge",
+                    "-f",
+                    "merge_method=merge",
+                ]
+            ],
+        )
+
     def test_comment_forms(self) -> None:
         """Comment forms."""
         for do in (Verb.REVIEW, Verb.PLAN_CHECK, Verb.RULING):
@@ -108,7 +124,7 @@ class TestHub(unittest.TestCase):
         gh = {
             do
             for do in Verb
-            if do not in {Verb.PUSH, Verb.PINS_CHECK, Verb.ENQUEUE} and do not in LOCAL
+            if do not in {Verb.PUSH, Verb.PINS_CHECK} and do not in LOCAL
         }
         same(set(hub.ROUTES), gh)
         for do in gh:

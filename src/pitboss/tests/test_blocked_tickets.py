@@ -53,9 +53,11 @@ def read(
         The state of the ticket.
     """
     issue = {"number": 5, "state": "open", "title": "T", "body": body, "labels": LABELS}
-    return tickets.one_ticket(
+    found = tickets.one_ticket(
         {**issue, **over}, REPO, [], handles.Known(answers=answers)
     )
+    assert found is not None
+    return found
 
 
 Case = tuple[str, Mapping[handles.Ref, str], Mapping[str, object]]
@@ -88,10 +90,6 @@ TAGGED: Mapping[str, tuple[Case, Tag]] = {
     "no priority label is known first": (
         ("Depends on #10.", {TEN: answer("open")}, {"labels": []}),
         Tag.UNPRIORITIZED,
-    ),
-    "a closed ticket is closed whatever it states": (
-        ("Depends on #10.", {}, {"state": "closed"}),
-        Tag.TICKET_CLOSED,
     ),
 }
 REFUSED: Mapping[str, tuple[Case, str]] = {

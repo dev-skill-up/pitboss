@@ -19,17 +19,6 @@ class Done:
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
-class Reported:
-    """The brief of the state, written nowhere: what to do by hand, or nothing pending.
-
-    Attributes:
-        brief: the brief.
-    """
-
-    brief: str
-
-
-@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
 class Waiting:
     """The state waits for an event, and no action is due.
 
@@ -59,11 +48,11 @@ class Refused:
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
 class Unpinned:
-    """``bats pins-check`` did not print ``OK``: the PR moves more than pins.
+    """``bats pins-check`` failed: the PR moves more than pins.
 
     Attributes:
         do: the action.
-        said: what the check printed last.
+        said: what the check said.
     """
 
     do: Do
@@ -90,7 +79,7 @@ class Refusal(Exception):
 
 
 class Unpinning(Exception):
-    """``bats pins-check`` did not print ``OK``; its last line is the argument."""
+    """``bats pins-check`` exited non-zero; what it said is the argument."""
 
 
 class Failure(Exception):
@@ -132,7 +121,7 @@ class Failure(Exception):
         return str(self.args[1])
 
 
-Outcome = Done | Reported | Waiting | Refused | Unpinned | Failed
+Outcome = Done | Waiting | Refused | Unpinned | Failed
 
 
 def settled(do: Do, act: Callable[[], Outcome]) -> Outcome:

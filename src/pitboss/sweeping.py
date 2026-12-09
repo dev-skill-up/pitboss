@@ -58,23 +58,6 @@ def said(outcome: outcomes.Outcome, name: str, past: str) -> str:
     return f"{name}: {past}"
 
 
-def said_reported(outcome: outcomes.Reported, name: str, past: str) -> str:
-    """Say a branch that is kept, or that the caller does by hand.
-
-    Args:
-        outcome: the brief.
-        name: unused.
-        past: unused.
-
-    Returns:
-        The brief.
-    """
-    return outcome.brief
-
-
-said.register(outcomes.Reported, said_reported)
-
-
 def said_failed(outcome: outcomes.Failed, name: str, past: str) -> str:
     """Say a branch whose delete failed.
 

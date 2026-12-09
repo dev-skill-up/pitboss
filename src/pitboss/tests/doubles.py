@@ -1,7 +1,7 @@
 """The edge as a test double that records what is written."""
 
 import dataclasses
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping, MutableSequence, Sequence
 from typing import NoReturn, Protocol
 
 from pitboss import asks, outcomes, writes
@@ -271,3 +271,35 @@ class Answering:
         if "-X" not in args:
             return asked
         return fail(1, "HTTP 504") if self.raises else asked
+
+
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
+class Program:
+    """A program that exits as it is told, and remembers what it was asked.
+
+    Attributes:
+        status: its exit status.
+        message: what it says on standard error when it fails.
+        ran: the arguments of each call, in order.
+    """
+
+    status: int = 0
+    message: str = ""
+    ran: MutableSequence[Sequence[str]] = dataclasses.field(default_factory=list)
+
+    def __call__(self, args: Sequence[str]) -> str:
+        """Run it once.
+
+        Args:
+            args: the arguments after the program.
+
+        Returns:
+            Nothing it printed.
+
+        Raises:
+            outcomes.Failure: its status is not zero.
+        """
+        self.ran.append(args)
+        if self.status:
+            raise outcomes.Failure.of(status=self.status, message=self.message)
+        return ""

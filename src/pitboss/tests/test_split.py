@@ -46,7 +46,9 @@ def read(body: str, state: str) -> ticket_states.TicketState | kinds.Unparseable
     """
     labels = [{"name": "p1"}]
     row = {"number": 5, "state": "open", "title": "T", "body": body, "labels": labels}
-    return one_ticket(row, REPO, [], Known(answers={ONE: ANSWERS[state]}))
+    found = one_ticket(row, REPO, [], Known(answers={ONE: ANSWERS[state]}))
+    assert found is not None
+    return found
 
 
 def filed(body: str, state: str, *flags: str) -> tuple[int, str, Sequence[object]]:

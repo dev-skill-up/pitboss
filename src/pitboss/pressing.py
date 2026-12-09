@@ -22,7 +22,7 @@ class Pressing:
         never_started: the queued runs GitHub never started, which hold nothing.
     """
 
-    state: ps.Pressure
+    state: ps.Pressure | None
     gates: seen.Gates
     never_started: Sequence[unstarted.NeverStarted] = ()
 
@@ -77,7 +77,7 @@ def refusing(pressed: ps.Pressure) -> Step:
     return held
 
 
-def stepping(do: Do, pressed: ps.Pressure, otherwise: Step) -> Step:
+def stepping(do: Do, pressed: ps.Pressure | None, otherwise: Step) -> Step:
     """Choose how an action runs: held by the runners, or as the machine says.
 
     Args:
@@ -88,5 +88,7 @@ def stepping(do: Do, pressed: ps.Pressure, otherwise: Step) -> Step:
     Returns:
         The run.
     """
+    if pressed is None:
+        return otherwise
     holding = machine.presses(pressed) and do in machine.PRESSURE_HOLDS
     return {True: refusing(pressed), False: otherwise}[holding]

@@ -8,17 +8,6 @@ from .kinds import Tag, Unparseable
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
-class Clear:
-    """Nothing waits for a runner that holds a write.
-
-    Attributes:
-        tag: its tag.
-    """
-
-    tag: ClassVar[Tag] = Tag.PRESSURE_CLEAR
-
-
-@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
 class Queue:
     """Jobs of merge queue runs wait for a runner.
 
@@ -48,4 +37,4 @@ class Backlog:
     tag: ClassVar[Tag] = Tag.PRESSURE_BACKLOG
 
 
-Pressure = Clear | Queue | Backlog | Unparseable
+Pressure = Queue | Backlog | Unparseable

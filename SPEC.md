@@ -26,7 +26,7 @@ closed set in `states.py`, or `Unparseable`. No I/O.
 ## 2. State machine (`machine.py`)
 
 A list of rules: the type of a state to an action (`Action`), a wait on an event with a bound (`Wait`), the owner's
-ruling (`Owner`) or nothing pending (`Settled`), and what follows it. It reads the type only; a wait past its bound is `Overdue`.
+ruling (`Owner`), and what follows it. It reads the type only; a wait past its bound is `Overdue`.
 
 ## 3. Actions (`actions.py`, `hub.py`, `briefs.py`)
 

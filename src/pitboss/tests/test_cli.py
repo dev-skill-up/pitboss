@@ -164,7 +164,7 @@ class TestCli(unittest.TestCase):
     def test_number_of(self) -> None:
         """Number of."""
         same(numbered.number_of(mergeable(PR)), 3)
-        same(numbered.number_of(ticket_states.TicketClosed(number=5)), 5)
+        same(numbered.number_of(ticket_states.Unprioritized(number=5)), 5)
 
     def test_number_of_unparseable(self) -> None:
         """Number of unparseable."""

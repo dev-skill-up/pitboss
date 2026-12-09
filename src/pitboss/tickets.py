@@ -7,7 +7,6 @@ from . import states as s
 from .ticket_states import (
     TicketConditional,
     TicketBlocked,
-    TicketClosed,
     TicketHasPr,
     TicketNeedsPr,
     TicketState,
@@ -78,7 +77,7 @@ def ticket(
     repo: str,
     by: Mapping[handles.Ref, int],
     known: handles.Known = handles.Known(),
-) -> TicketState:
+) -> TicketState | None:
     """Read a ticket.
 
     Args:
@@ -88,13 +87,13 @@ def ticket(
         known: what was read of the items the ticket names.
 
     Returns:
-        Its state.
+        Its state, none for a closed ticket: it is no work item.
     """
     n = whole(kinds.Source.ISSUE, data, "number")
     state = one_of(kinds.Source.ISSUE, "state", issue_text(data, "state"), STATES)
     fixed = by.get(handles.Ref(repo=repo, number=n))
     if state == "closed":
-        return TicketClosed(number=n)
+        return None
     if fixed is None:
         return unfixed(data, n, repo, known)
     return TicketHasPr(number=n, pull=fixed)
@@ -321,7 +320,8 @@ def ticket_states(
         rows = rows_of(text)
     except Bad as bad:
         return [unparseable(bad, 0)]
-    return [one_ticket(x, repo, pulls, known) for x in rows]
+    read = [one_ticket(x, repo, pulls, known) for x in rows]
+    return [x for x in read if x is not None]
 
 
 def one_ticket(
@@ -329,7 +329,7 @@ def one_ticket(
     repo: str,
     pulls: Pulls,
     known: handles.Known = handles.Known(),
-) -> TicketState | kinds.Unparseable:
+) -> TicketState | kinds.Unparseable | None:
     """Read one ticket of a list.
 
     Args:
@@ -339,7 +339,7 @@ def one_ticket(
         known: what was read of the items the ticket names.
 
     Returns:
-        Its state, or ``Unparseable``.
+        Its state, or ``Unparseable``; none for a closed ticket.
 
     Raises:
         Bad: when the open PRs cannot all be read.
@@ -363,7 +363,7 @@ def issue(
     asked: handles.Ref,
     pulls: Pulls,
     known: handles.Known = handles.Known(),
-) -> TicketState | kinds.Unparseable:
+) -> TicketState | kinds.Unparseable | None:
     """Read one ticket.
 
     Args:
@@ -373,7 +373,7 @@ def issue(
         known: what was read of the items the ticket names.
 
     Returns:
-        Its state, or ``Unparseable``.
+        Its state, or ``Unparseable``; none for a closed ticket.
     """
     try:
         data = one(kinds.Source.ISSUE, text)
