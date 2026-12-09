@@ -1,8 +1,9 @@
 """``review-form``: the review a reviewer posts, printed by pitboss (pitboss#588).
 
-The PR is real (quire#1157 as GitHub answered it on 2026-12-01, ``real.py``),
-plan-checked and taken out of draft where a case says so. What the command prints
-is posted back as the PR's next comments, and ``check-ready`` reads them.
+The PRs are real (quire#1157 as GitHub answered it on 2026-12-01 and pitboss#644 on
+2026-12-09, ``real.py``), plan-checked and taken out of draft where a case says so.
+What the command prints is posted back as the PR's next comments, and
+``check-ready`` reads them.
 """
 
 import dataclasses
@@ -39,34 +40,39 @@ GATED = dataclasses.replace(
     OPEN, pr=with_statuses(QUIRE_PULL, ("adversarial-review", "pending"))
 )
 HEAD = str(json.loads(QUIRE_PULL.answers["pull"])[0]["head"]["sha"])
+# pitboss#644: a changes-needed review of its head, then its body edited (pitboss#645).
+BODY_FIXED = Case(pr=read_answers("dev-skill-up/pitboss", 644))
+PITBOSS_644 = ("dev-skill-up/pitboss", "644")
 
 
-def ready_of(case: Case) -> tuple[int, str]:
+def ready_of(case: Case, pr: tuple[str, str] = QUIRE_1157) -> tuple[int, str]:
     """Run ``check-ready`` on a case, as the repository's job does.
 
     Args:
         case: the PR and its changes.
+        pr: the PR's repository and number.
 
     Returns:
         The exit status and the state it printed.
     """
-    code, out = run(
-        cli.main, "check-ready", "bats-lang/quire", "1157", call=answers(case)
-    )
+    code, out = run(cli.main, "check-ready", *pr, call=answers(case))
     return code, out.split()[1]
 
 
-def printed(case: Case, *flags: str) -> tuple[int, Sequence[str]]:
+def printed(
+    case: Case, *flags: str, pr: tuple[str, str] = QUIRE_1157
+) -> tuple[int, Sequence[str]]:
     """Run ``review-form`` on a case.
 
     Args:
         case: the PR and its changes.
         *flags: the grades, checks and grounds.
+        pr: the PR's repository and number.
 
     Returns:
         The exit status and each comment printed.
     """
-    code, out = run(cli.main, "review-form", *QUIRE_1157, *flags, call=answers(case))
+    code, out = run(cli.main, "review-form", *pr, *flags, call=answers(case))
     return code, [c.strip("\n") for c in out.split(ready.END) if c.strip()]
 
 
@@ -126,6 +132,67 @@ class TestReviewForm(unittest.TestCase):
         assert_that(comments, empty())
 
 
+class TestBodyFixed(unittest.TestCase):
+    """A changes-needed review, then a fix made in the body alone (pitboss#645)."""
+
+    def test_body_edited_is_reviewed_again(self) -> None:
+        """pitboss#644: its body is not the one its review read: REVIEW is due.
+
+        The state is ``UNREVIEWED``, which the machine maps to ``REVIEW``.
+        """
+        _, out = run(cli.main, "check-ready", *PITBOSS_644, call=answers(BODY_FIXED))
+        assert_that(out.split()[1:4], equal_to(["UNREVIEWED", "->", "REVIEW"]))
+
+    def test_body_edited_gets_the_form(self) -> None:
+        """pitboss#644: ``review-form`` writes the review of the same head."""
+        code, comments = printed(BODY_FIXED, *APPROVE, pr=PITBOSS_644)
+        assert_that((code, len(comments)), equal_to((0, 1)))
+
+    def test_fresh_approval_ends_the_rejection(self) -> None:
+        """pitboss#644: the fresh approval of the head is the review that decides."""
+        _, comments = printed(BODY_FIXED, *APPROVE, pr=PITBOSS_644)
+        assert_that(
+            ready_of(posted(BODY_FIXED, comments), PITBOSS_644),
+            equal_to((0, "CHECKS_PENDING")),
+        )
+
+    def test_body_unchanged_is_still_rejected(self) -> None:
+        """A body as the review read it: still rejected, and no review is due."""
+        _, comments = printed(OPEN, "--execution", "changes-needed", *CHECKS)
+        rejected = posted(OPEN, comments)
+        assert_that(
+            (ready_of(rejected), printed(rejected, *APPROVE)),
+            equal_to(((1, "REJECTED"), (1, []))),
+        )
+
+    def test_second_rejection_stays_for_the_ruling(self) -> None:
+        """Two rejections, then the body edited: still REJECTED_AGAIN, for a ruling."""
+        _, comments = printed(OPEN, "--execution", "changes-needed", *CHECKS)
+        body = "Fixed.\n\n" + str(pull_field(QUIRE_PULL, "body"))
+        edited = dataclasses.replace(
+            posted(OPEN, [*comments, *comments]), pull={"draft": False, "body": body}
+        )
+        assert_that(ready_of(edited), equal_to((1, "REJECTED_AGAIN")))
+
+    def test_body_edited_after_approval_stays_approved(self) -> None:
+        """An approval, then the body edited: still approved, no review is due.
+
+        The review grades ``APPROVED``; with green checks the state is
+        ``CHECKS_PENDING``, as for any approved head.
+        """
+        _, comments = printed(OPEN, *APPROVE)
+        body = "Fixed.\n\n" + str(pull_field(QUIRE_PULL, "body"))
+        edited = with_body(posted(OPEN, comments), body)
+        assert_that(ready_of(edited), equal_to((0, "CHECKS_PENDING")))
+
+    def test_plan_edited_stales_the_plan_check(self) -> None:
+        """A Plan edited after the rejection: its plan check is due first, as before."""
+        _, comments = printed(OPEN, "--execution", "changes-needed", *CHECKS)
+        body = str(pull_field(QUIRE_PULL, "body")).replace("## Plan\n", "## Plan\nx\n")
+        edited = with_body(posted(OPEN, comments), body)
+        assert_that(ready_of(edited), equal_to((1, "PLAN_UNCHECKED")))
+
+
 class TestGateForm(unittest.TestCase):
     """A repository with a gate reads a second form (keyword: gate)."""
 
@@ -172,6 +239,19 @@ def lines_of(pattern: str, comment: str) -> Sequence[str]:
         What each matching line's group holds, or the line.
     """
     return re.findall(f"^{pattern}$", comment, re.MULTILINE)
+
+
+def with_body(case: Case, body: str) -> Case:
+    """Take a case out of draft with its body edited.
+
+    Args:
+        case: the PR and its changes.
+        body: the new body.
+
+    Returns:
+        The case.
+    """
+    return dataclasses.replace(case, pull={"draft": False, "body": body})
 
 
 def ungated() -> Case:

@@ -7,7 +7,7 @@ from collections.abc import Sequence, Set
 
 from .kinds import Source
 from .bad import Bad, Fields
-from .marks import checked_plan
+from .marks import read_body, recorded_plan
 from .fields import COMMENT_TEXT, COMMENT_TEXT_OR_EMPTY, one_of, text_of
 
 GRADE = re.compile(r"(approved|changes needed)(?:\s*(?:\(.*\)|[,;:.].*))?")
@@ -31,16 +31,10 @@ HEADER = re.compile(r"^Independent review .* of head ([0-9a-f]{7,40}): (.+?)\s*$
 OLD_HEADER = re.compile(r"^Verdict: (.+?)\.? Reviewed head ([0-9a-f]{7,40})\.?\s*$")
 
 
-HEX = re.compile(r"[0-9a-f]+")
-
-
 RULING = re.compile(r"^Ruling: (.+?)\s*$", re.M)
 
 
 RULING_HEAD = re.compile(r"Opus ruling at head ([0-9a-f]{7,40})")
-
-
-BODY_DIGEST = re.compile(r"^Body: ([0-9a-f]+)\s*$", re.M)
 
 
 STEPS = re.compile(r"^Steps: (.+?)\s*$", re.M)
@@ -85,6 +79,7 @@ class ReviewNote:
         plan: its grade of the Plan, None with no ``Plan:`` line.
         execution: its grade of the Execution, None with none.
         digest: the digest of the Plan it records, empty with none.
+        body: the digest of the body it read (its ``Body:`` line), empty with none.
         grounds: what it says after its lines.
     """
 
@@ -92,6 +87,7 @@ class ReviewNote:
     plan: str | None
     execution: str | None
     digest: str
+    body: str
     grounds: str
 
 
@@ -163,14 +159,12 @@ def read_review(text: str) -> ReviewNote:
     else:
         raise Bad(Source.COMMENTS, "head", first)
     grade_of("grade", said)
-    digest = checked_plan(text)
-    if digest and not HEX.fullmatch(digest):
-        raise Bad(Source.COMMENTS, "Plan-digest", digest)
     return ReviewNote(
         sha=sha,
         plan=grade_line(text, "Plan"),
         execution=grade_line(text, "Execution") or grade_line(text, "Verdict"),
-        digest=digest,
+        digest=recorded_plan(text),
+        body=read_body(text),
         grounds=grounds(text),
     )
 
@@ -198,8 +192,7 @@ def ruling_marks(text: str) -> tuple[str, str]:
         The head and the body digest, each empty when the ruling names none.
     """
     head = RULING_HEAD.match(text)
-    body = BODY_DIGEST.search(text)
-    return (head.group(1) if head else "", body.group(1) if body else "")
+    return (head.group(1) if head else "", read_body(text))
 
 
 def ruling(text: str) -> Event:

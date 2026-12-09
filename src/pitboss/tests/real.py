@@ -1,11 +1,12 @@
 """Real PRs, as GitHub answered the calls ``hub.fetch`` makes (``data/``).
 
 Each PR is a directory ``data/<owner>/<name>/<number>`` that holds the slurped
-answer of each call, as ``gh api --paginate --slurp`` gave it on 2026-12-01:
-``pull``, ``comments``, ``files``, ``status`` (of the head), ``rules`` (of the
-base), ``issues/<n>`` for each ticket the body fixes, and ``permissions/<login>``
-for a commenter's permission on the repository (keyword: trust): ``.json`` for
-an answer, ``.txt`` for what ``hub.get`` gives when gh fails (its error line).
+answer of each call, as ``gh api --paginate --slurp`` gave it on 2026-12-01
+(pitboss#644 on 2026-12-09): ``pull``, ``comments``, ``files``, ``status`` (of
+the head), ``rules`` (of the base), ``issues/<n>`` for each ticket the body
+fixes, and ``permissions/<login>`` for a commenter's permission on the
+repository (keyword: trust): ``.json`` for an answer, ``.txt`` for what
+``hub.get`` gives when gh fails (its error line).
 A test names its own check runs, which are not kept.
 """
 
