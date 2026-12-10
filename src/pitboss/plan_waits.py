@@ -1,11 +1,12 @@
 """Whether the plan check of a draft waits for the run of its head (pitboss#604).
 
 The stages that CI decides come before the plan check: a check that fails makes
-the next step its fix, which may change the Plan. A draft runs only its own
-checks, so its plan check waits until none of them is running. The plan check of
-a ready PR is what its required ``check-ready`` reads while its CI runs
-(``sights.py``), so it does not wait; nor does ``check-ready`` itself, which
-reads a PR ``WITHOUT_CI``.
+the next step its fix, which may change the Plan. A stale failure is only run
+again, so it comes after the plan check (``outdated.py``, pitboss#662). A draft
+runs only its own checks, so its plan check waits until none of them is running.
+The plan check of a ready PR is what its required ``check-ready`` reads while its
+CI runs (``sights.py``), so it does not wait; nor does ``check-ready`` itself,
+which reads a PR ``WITHOUT_CI``.
 """
 
 from collections.abc import Sequence

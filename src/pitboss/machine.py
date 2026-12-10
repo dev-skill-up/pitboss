@@ -85,7 +85,8 @@ PLAN_REVIEW = then_do(
     Verb.REVIEW_PLAN, Tag.REJECTED, Tag.DRAFT_APPROVED, Tag.DRAFT_NEEDS_E2E, Tag.HELD
 )
 REVIEW = then_do(Verb.REVIEW, Tag.REJECTED_AGAIN, Tag.CHECKS_PENDING, *REVIEWED)
-PLAN_CHECK = then_do(Verb.PLAN_CHECK, Tag.PLAN_REFUSED, Tag.UNREVIEWED)
+# pitboss#662: a stale failure is run again after the plan check.
+PLAN_CHECK = then_do(Verb.PLAN_CHECK, Tag.PLAN_REFUSED, Tag.UNREVIEWED, Tag.OUTDATED)
 
 # How long a state may wait for its event before it is read again as OVERDUE (hours).
 CHECK_RUN_HOURS = 3

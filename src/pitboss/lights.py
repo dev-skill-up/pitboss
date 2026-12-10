@@ -334,3 +334,16 @@ def red_runs(checks: str) -> Sequence[Fields]:
         The runs.
     """
     return [c for c in newest_checks(checks) if check_light(c) is Light.RED]
+
+
+def named(lights: Sequence[tuple[str, Light]], said: Light) -> Sequence[str]:
+    """Name the checks that say one light.
+
+    Args:
+        lights: each check, its name and what it says.
+        said: the light.
+
+    Returns:
+        Their names, in order.
+    """
+    return [n for n, x in lights if x is said]

@@ -22,6 +22,7 @@ from . import handles
 from . import kinds
 from . import sights
 from .lights import Light
+from .outdated import stale
 from .bad import Bad
 from .plan_waits import draft_running
 from .refusal import unparseable
@@ -128,19 +129,6 @@ def failed(c: rd.Dossier) -> s.PullState:
     skip = handles.explained(c.seen.flags.reds)
     names = [n for n, x in c.seen.lights if x is Light.RED and n not in skip]
     return s.CheckRed(pr=c.seen.pr, failed=names)
-
-
-def stale(c: rd.Dossier) -> s.PullState:
-    """Name the state of failures that were before a change they read.
-
-    Args:
-        c: the case.
-
-    Returns:
-        ``Outdated``.
-    """
-    names = [n for n, x in c.seen.lights if x is Light.OUTDATED]
-    return s.Outdated(pr=c.seen.pr, checks=names, jobs=c.seen.flags.reds.jobs)
 
 
 def lacking(c: rd.Dossier) -> s.PullState:
@@ -267,6 +255,12 @@ PLANNED: Final[Mapping[fc.PlanCheck, Stage]] = {
     fc.PlanCheck.PASSED: table(REVIEWED, lambda f: f.grading.review),
 }
 planned: Stage = table(PLANNED, lambda f: f.grading.plan)
+# pitboss#662: a stale failure is run again after the plan check, which needs no CI.
+STALE_PLANNED: Final[Mapping[fc.PlanCheck, Stage]] = {
+    **PLANNED,
+    fc.PlanCheck.PASSED: lambda c: stale(c.seen),
+}
+stale_planned: Stage = table(STALE_PLANNED, lambda f: f.grading.plan)
 
 
 def relocking(c: rd.Dossier) -> s.PullState:
@@ -290,24 +284,26 @@ RELOCKED: Final[Mapping[fc.Checks, Stage]] = {
 relocked: Stage = table(RELOCKED, lambda f: f.readiness.checks)
 
 
-def cleared(c: rd.Dossier) -> s.PullState:
-    """Name the state of a PR that is clean, current and has no failed check.
+def cleared(relock: Stage, plan: Stage) -> Stage:
+    """Make the stage of a PR that is clean, current and has no failure for good.
 
     The relock's body meets the tree, base and failure stages first (pitboss#605),
-    and its checks after them (pitboss#611): it has no Plan, review or gate.
+    and its checks after them (pitboss#611): it has no Plan, review or gate. A stale
+    failure is run again after any other body's plan check (pitboss#662).
 
     Args:
-        c: the case.
+        relock: the stage of the relock's body.
+        plan: the stage of any other body, which starts at the plan check.
 
     Returns:
-        The relock's stage for the relock's body, else the plan check's stage.
+        The stage.
     """
-    rows = {fc.Sections.RELOCK: relocked}
-    return rows.get(c.facets.standing.sections, planned)(c)
+    rows = {fc.Sections.RELOCK: relock}
+    return lambda c: rows.get(c.facets.standing.sections, plan)(c)
 
 
 FAILED: Final[Mapping[fc.Failure, Stage]] = {
-    fc.Failure.NONE: cleared,
+    fc.Failure.NONE: cleared(relocked, planned),
     fc.Failure.CROSS_REPO: lambda c: s.CrossRepo(
         pr=pr_of(c), causes=c.seen.flags.reds.causes
     ),
@@ -315,7 +311,7 @@ FAILED: Final[Mapping[fc.Failure, Stage]] = {
         c, "dispatch", c.facets.readiness.hold, s.NoSecrets(pr=pr_of(c))
     ),
     fc.Failure.FAILED: failed,
-    fc.Failure.OUTDATED: stale,
+    fc.Failure.OUTDATED: cleared(lambda c: stale(c.seen), stale_planned),
     fc.Failure.REFUSED: table(REFUSAL, lambda f: f.grading.draft),
 }
 BASED: Final[Mapping[fc.Base, Stage]] = {
@@ -358,6 +354,7 @@ TOTAL: Final[Sequence[tuple[Set[enum.Enum], type[enum.Enum]]]] = [
     (BASED.keys(), fc.Base),
     (FAILED.keys(), fc.Failure),
     (PLANNED.keys(), fc.PlanCheck),
+    (STALE_PLANNED.keys(), fc.PlanCheck),
     (UNCHECKED_WAITS.keys(), fc.PlanWait),
     (REFUSED_WAITS.keys(), fc.PlanWait),
     (AFTER_STEPS.keys(), fc.PlanCheck),
