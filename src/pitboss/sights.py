@@ -9,10 +9,12 @@ was read before its facets are made, so a PR still has one state.
   check. A required ``check-ready`` with no run at the head is read: no comment
   says that (pitboss#595).
 * ``WITHOUT_CI`` is how ``check-ready`` reads the PR it runs for: no failure of a
-  check run or status (its own run is one of them, still running), no conflict with
-  the base and not behind it, so the stages before the plan check that CI and the
-  base decide are not reached and the state is the one the comments, the body and
-  the review give, and a failed run of ``check-ready`` is not read either, except
+  check run or status (its own run is one of them, still running) and not behind
+  its base, so the stages before the plan check that CI and the base decide are not
+  reached and the state is the one the comments, the body and the review give. A
+  conflict with the base is read, as the sweep and ``act`` read it: a PR that
+  conflicts cannot merge, and its action is UPDATE_BRANCH, not a review of a head
+  that must change (pitboss#662). A failed run of ``check-ready`` is not read, except
   one of a PR bound for the merge queue (auto-merge on, no queue entry), which the
   sweep reads the same way: its job is to run again (pitboss#660). Which
   checks are green, running or missing is read, so the state it names past the
@@ -72,11 +74,11 @@ def without_ci(r: Seen) -> Seen:
 
     Returns:
         The same, with only its green, running and missing checks, no failure
-        explained, no conflict, not behind and no failed run of ``check-ready``
-        but a bound PR's.
+        explained, not behind and no failed run of ``check-ready`` but a bound
+        PR's; a conflict is kept (pitboss#662).
     """
     reds = Reds(jobs=(), causes=(), secrets=(), recheck=r.flags.reds.queued)
-    flags = dataclasses.replace(r.flags, conflict=False, behind=False, reds=reds)
+    flags = dataclasses.replace(r.flags, behind=False, reds=reds)
     unfailed = kept(r, {Light.GREEN, Light.PENDING, Light.MISSING})
     return dataclasses.replace(r, lights=unfailed, flags=flags)
 

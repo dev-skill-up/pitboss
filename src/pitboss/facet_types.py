@@ -210,9 +210,9 @@ class Sight(enum.Enum):
 
     Attributes:
         WHOLE: everything that was read.
-        WITHOUT_CI: not its check runs and statuses, nor whether it conflicts with
-            its base or is behind it: the PR as its CI's own check reads it, so the
-            state it gets is the one its comments, body and review give.
+        WITHOUT_CI: not its check runs and statuses, nor whether it is behind its
+            base: the PR as its CI's own check reads it, so the state it gets is the
+            one its comments, body and review give, or CONFLICT (pitboss#662).
     """
 
     WHOLE = enum.auto()

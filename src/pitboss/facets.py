@@ -11,7 +11,7 @@ from collections.abc import Sequence
 from . import facet_types as ft
 from . import kinds, markup
 from .handles import explained
-from .lights import GATES, Light, checks_of
+from .lights import GATES, Light, checks_of, named
 from .seen import Seen
 from .states import CheckRed, ChecksPending, RecheckReady
 from .marks import checked_plan, gate_head
@@ -83,7 +83,7 @@ def failure_of(r: Seen) -> ft.Failure:
     failed = [
         n for n, x in r.lights if x is Light.RED and n not in explained(r.flags.reds)
     ]
-    stale = [n for n, x in r.lights if x is Light.OUTDATED]
+    stale = named(r.lights, Light.OUTDATED)
     refused = [n for n, x in r.lights if x is Light.REFUSED]
     held = [
         (bool(r.flags.reds.causes), ft.Failure.CROSS_REPO),
