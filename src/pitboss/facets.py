@@ -6,10 +6,11 @@ exactly one state by construction.
 """
 
 import dataclasses
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 
 from . import facet_types as ft
 from . import kinds, markup
+from .bodies import Opener
 from .handles import explained
 from .lights import GATES, Light, checks_of, named
 from .seen import Seen
@@ -234,8 +235,15 @@ def hold_of(r: Seen) -> ft.Hold:
     return held.get(r.flags.held, ft.Hold.PRESSURE if r.flags.pressed else ft.Hold.NONE)
 
 
+# The body of a PR a workflow opened, which has no sections and is asked for none.
+OPENED: Mapping[Opener, ft.Sections] = {
+    Opener.RELOCK: ft.Sections.RELOCK,
+    Opener.PUBLISH: ft.Sections.PUBLISHED,
+}
+
+
 def sections_of(r: Seen) -> ft.Sections:
-    """Read whether a PR's body has its sections, or is the relock's.
+    """Read whether a PR's body has its sections, or is a workflow's own.
 
     Args:
         r: what was read.
@@ -245,7 +253,7 @@ def sections_of(r: Seen) -> ft.Sections:
     """
     whole = {"Plan", "Execution"} <= r.flags.sections.names
     sectioned = ft.Sections.COMPLETE if whole else ft.Sections.MISSING
-    return ft.Sections.RELOCK if r.flags.sections.relock else sectioned
+    return OPENED.get(r.flags.sections.opener, sectioned)
 
 
 def standing_of(r: Seen) -> ft.Standing:
@@ -280,7 +288,8 @@ def readiness_of(r: Seen) -> ft.Readiness:
     Returns:
         The facets.
     """
-    own = GATES if r.flags.sections.relock and gate_of(r) is ft.Gate.MISSING else {}
+    relock = r.flags.sections.opener is Opener.RELOCK
+    own = GATES if relock and gate_of(r) is ft.Gate.MISSING else {}
     lights = [x for name, x in r.lights if name not in own]
     red = ft.Checks.READY_RED if r.flags.reds.failed_ready else checks_of(lights)
     return ft.Readiness(

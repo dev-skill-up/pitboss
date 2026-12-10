@@ -12,8 +12,8 @@ unmerged, ``mergeable`` true and ``mergeable_state`` clean, and auto-merge as it
 NO_SECTIONS -> PUSH, which no worker takes, so nothing merged it.
 """
 
-import json
 import unittest
+from collections.abc import Mapping, Sequence
 
 from hamcrest import assert_that, equal_to
 
@@ -21,15 +21,30 @@ from pitboss import census, cli, hub, parse
 from pitboss import facet_types as fc
 
 from .cliworld import run
-from .readyworld import Case, Runs, answers
-from .real import first_row, pull_field, read_answers
+from .doubles import Answering, Table
+from .readyworld import Case, table_of, with_statuses
+from .real import PullAnswers, first_row, pull_field, read_answers
 
 PR = read_answers("bats-lang/repository-prototype", 1002)
-RUNS: Runs = tuple(
-    (str(x["name"]), str(x["status"]), str(x["conclusion"]))
-    for x in json.loads(PR.answers["check-runs"])[0]["check_runs"]
-)
-OPEN = {
+
+
+def head_of(pr: PullAnswers) -> Mapping[str, object]:
+    """Read the head of a real PR.
+
+    Args:
+        pr: the PR.
+
+    Returns:
+        Its ``head`` object.
+    """
+    head = first_row(pr, "pull")["head"]
+    assert isinstance(head, dict)
+    return head
+
+
+HEAD = head_of(PR)
+LINE = "bats-lang/repository-prototype#1002: {}"
+OPEN: Mapping[str, object] = {
     "state": "open",
     "merged": False,
     "merged_at": None,
@@ -38,7 +53,7 @@ OPEN = {
     "mergeable": True,
     "mergeable_state": "clean",
 }
-ARMED = {
+ARMED: Mapping[str, object] = {
     **OPEN,
     "auto_merge": {
         "enabled_by": first_row(PR, "pull")["user"],
@@ -47,70 +62,77 @@ ARMED = {
         "commit_message": None,
     },
 }
+# The same body on a branch the workflow does not push: a person's PR.
+LOOKALIKE: Mapping[str, object] = {**OPEN, "head": {**HEAD, "ref": "publishing/x"}}
 
 
-def census_line(pull: dict[str, object], sight: fc.Sight) -> str:
-    """Read rp#1002 as it was with one sight, and say it as ``census`` does.
+def answered(pull: Mapping[str, object], pr: PullAnswers = PR) -> hub.Runner:
+    """rp#1002's ``gh`` as recorded, its check runs GitHub's, its fields put back.
 
     Args:
         pull: the fields put back.
-        sight: what of it is looked at.
+        pr: its answers, as recorded or with a status added.
 
     Returns:
-        Its state and the action the machine takes.
+        The runner.
     """
-    call = answers(Case(pr=PR, pull=pull, checks=RUNS))
-    texts = hub.fetch(call, PR.repo, PR.number)
-    state = parse.pull(texts, PR.repo, PR.number, parse.Gates(sight=sight))
-    return census.line(PR.repo, state)
+    recorded = table_of(Case(pr=pr, pull=pull))
+    return Answering(
+        inner=Table(answers={**recorded, "check-runs": pr.answers["check-runs"]})
+    )
+
+
+def lines(pull: Mapping[str, object], pr: PullAnswers = PR) -> Sequence[str]:
+    """Read rp#1002 with each sight, and say it as ``census`` does.
+
+    Args:
+        pull: the fields put back.
+        pr: its answers, as recorded or with a status added.
+
+    Returns:
+        Its state and the action the machine takes, for each sight.
+    """
+    texts = hub.fetch(answered(pull, pr), PR.repo, PR.number)
+    return [
+        census.line(
+            PR.repo, parse.pull(texts, PR.repo, PR.number, parse.Gates(sight=x))
+        )
+        for x in fc.Sight
+    ]
 
 
 class TestPublished(unittest.TestCase):
     """The publish workflow's PR is read by its checks alone."""
 
     def test_recorded(self) -> None:
-        """The answers are rp#1002's: its branch, body and head."""
-        found = [pull_field(PR, "body"), first_row(PR, "pull")["head"]]
+        """The answers are rp#1002's: its body, its branch and its head."""
         body = "Published by CI from bats-lang/bridge@" + (
             "1e490e7a06c67ea16e398d2b6a4f85b942171ebd."
         )
-        assert_that(found[0], equal_to(body))
-        head = found[1]
-        assert isinstance(head, dict)
-        assert_that(
-            (head["ref"], head["sha"]),
-            equal_to(
-                (
-                    "publish/wasm.bats-packages.dev_bridge_2026.12.10.7041",
-                    "4e88415069e062712f163216eb7a7a9ae6156d9c",
-                )
-            ),
+        found = (pull_field(PR, "body"), HEAD["ref"], HEAD["sha"])
+        branch = "publish/wasm.bats-packages.dev_bridge_2026.12.10.7041"
+        head = "4e88415069e062712f163216eb7a7a9ae6156d9c"
+        assert_that(found, equal_to((body, branch, head)))
+
+    def test_states(self) -> None:
+        """Each shape of it is one state, said for the whole PR and without its CI."""
+        stale = with_statuses(PR, ("guidelines-lint", "failure"))
+        cases = {
+            "armed, as at 02:46Z": (ARMED, PR, ("QUEUED -> WAIT",) * 2),
+            "disarmed, as at 02:47:34Z": (OPEN, PR, ("MERGEABLE -> MERGE",) * 2),
+            "a stale lint": (OPEN, stale, ("OUTDATED -> RERUN", "MERGEABLE -> MERGE")),
+            "another branch": (LOOKALIKE, PR, ("NO_SECTIONS -> PUSH",) * 2),
+        }
+        for name, (pull, pr, said) in cases.items():
+            with self.subTest(name):
+                expected = [LINE.format(x) for x in said]
+                assert_that(lines(pull, pr), equal_to(expected))
+
+    def test_check_ready(self) -> None:
+        """``pitboss check-ready bats-lang/repository-prototype 1002``, armed."""
+        printed = run(
+            cli.main, "check-ready", PR.repo, str(PR.number), call=answered(ARMED)
         )
-
-    def test_armed_waits_for_github(self) -> None:
-        """With auto-merge enabled, as at 02:46Z, it waits for GitHub's merge."""
-        found = [census_line(ARMED, x) for x in fc.Sight]
-        line = "bats-lang/repository-prototype#1002: QUEUED -> WAIT"
-        assert_that(found, equal_to([line] * len(fc.Sight)))
-
-    def test_unarmed_merges(self) -> None:
-        """With auto-merge disabled, as at 02:47:34Z, the machine merges it."""
-        found = [census_line(OPEN, x) for x in fc.Sight]
-        line = "bats-lang/repository-prototype#1002: MERGEABLE -> MERGE"
-        assert_that(found, equal_to([line] * len(fc.Sight)))
-
-    def test_the_command_passes(self) -> None:
-        """``pitboss check-ready bats-lang/repository-prototype 1002`` exits 0."""
-        call = answers(Case(pr=PR, pull=ARMED, checks=RUNS))
-        printed = run(cli.main, "check-ready", PR.repo, str(PR.number), call=call)
-        assert_that(printed[0], equal_to(0))
-
-    def test_lookalike_branch_is_a_person_s(self) -> None:
-        """The same body on another branch is a person's PR, which lacks sections."""
-        head = first_row(PR, "pull")["head"]
-        assert isinstance(head, dict)
-        found = census_line(
-            {**OPEN, "head": {**head, "ref": "publishing/bridge"}}, fc.Sight.WHOLE
-        )
-        line = "bats-lang/repository-prototype#1002: NO_SECTIONS -> PUSH"
-        assert_that(found, equal_to(line))
+        wait = "in the merge queue or bound for it; wait for the queue"
+        said = f"{LINE.format('QUEUED -> WAIT')}: PR #1002: {wait}\n"
+        assert_that(printed, equal_to((0, said)))
