@@ -5,7 +5,8 @@ from collections.abc import Sequence
 
 from . import branches, hub, machine, outcomes, sweeping, writes
 from .branch_states import BranchKept, Judged
-from .kinds import Unparseable, described
+from .kinds import Unparseable
+from .refusal import described
 
 EDGES = {True: hub.Github, False: hub.Dry}
 PAST = {True: "deleted", False: "would delete"}

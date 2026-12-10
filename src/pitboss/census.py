@@ -8,7 +8,7 @@ from . import pressure_states
 from . import machine
 from . import any_state
 from . import unstarted
-from . import kinds
+from . import kinds, refusal
 from .numbered import number_of
 
 BLOCKED = (kinds.Tag.BLOCKED, kinds.Tag.TICKET_BLOCKED)
@@ -44,7 +44,7 @@ def line(repo: str, state: any_state.State) -> str:
         The line; an ``Unparseable`` shows its source, field and value.
     """
     what = (
-        kinds.described(state)
+        refusal.described(state)
         if isinstance(state, kinds.Unparseable)
         else state.tag.name
     )

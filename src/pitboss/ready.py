@@ -42,7 +42,8 @@ from . import facet_types as fc
 from . import recheck_states as rs
 from .kinds import Action as Verb, Do
 from .runner import Command
-from .kinds import Unparseable, described
+from .kinds import Unparseable
+from .refusal import described
 from .seen import Gates, Texts
 
 Read = Callable[[Texts, str, int, Gates], any_state.State]

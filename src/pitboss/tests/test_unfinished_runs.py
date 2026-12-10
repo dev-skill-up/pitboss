@@ -355,7 +355,7 @@ class TestText(unittest.TestCase):
         same(json.loads(answer), [{"text": "read a/logs"}])
 
     def test_a_failed_read_is_what_gh_said(self) -> None:
-        """A read that failed is what ``gh`` said, which is no answer."""
+        """A read that failed is what ``gh`` said, with the path (pitboss#690)."""
 
         def refused(args: Sequence[str]) -> str:
             """Fail as ``gh`` does on a log that is gone.
@@ -371,7 +371,7 @@ class TestText(unittest.TestCase):
             """
             raise outcomes.Failure.of(status=1, message="gh: Gone (HTTP 410)")
 
-        same(runner.text(refused, "a/logs"), "gh: Gone (HTTP 410)")
+        same(runner.text(refused, "a/logs"), "gh: a/logs: Gone (HTTP 410)")
 
 
 class TestPassed(unittest.TestCase):

@@ -4,7 +4,7 @@ import dataclasses
 import datetime
 import enum
 from collections.abc import Sequence
-from typing import ClassVar, Protocol
+from typing import ClassVar, Literal, Protocol
 
 EPOCH = datetime.datetime.min.replace(tzinfo=datetime.UTC)
 
@@ -87,6 +87,7 @@ class Action(enum.Enum):
         FILE_BUG: file a ticket in pitboss for an input the parser could not read.
         IMPOSSIBLE: say that only the owner can act, with the owner's ruling.
         STALLED: say that a wait outlived its bound.
+        READ_REFUSED: say the path ``gh`` refused to read and its words; write nothing.
     """
 
     MERGE = enum.auto()
@@ -116,6 +117,7 @@ class Action(enum.Enum):
     FILE_BUG = enum.auto()
     IMPOSSIBLE = enum.auto()
     STALLED = enum.auto()
+    READ_REFUSED = enum.auto()
 
 
 class Awaited(enum.Enum):
@@ -255,6 +257,7 @@ class Tag(enum.Enum):
         RECHECK_SKIPPED: the newest run of a job of a head is skipped, its run done.
         OVERDUE: a state that waits and has waited longer than its bound.
         UNPARSEABLE: an input the parser could not classify.
+        UNREAD: an input ``gh`` refused to read: no parse failed (pitboss#690).
     """
 
     BLOCKED = enum.auto()
@@ -313,6 +316,7 @@ class Tag(enum.Enum):
     RECHECK_SKIPPED = enum.auto()
     OVERDUE = enum.auto()
     UNPARSEABLE = enum.auto()
+    UNREAD = enum.auto()
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
@@ -359,33 +363,20 @@ class Unparseable:
         number: the PR or ticket, 0 when unknown.
         source: the input.
         field: the field.
-        value: what it held, cut short.
-        tag: its tag.
+        value: what it held, cut short; the path, for a read ``gh`` refused.
+        said: what ``gh`` said of a read it refused.
+        tag: its tag: ``UNREAD`` for a read ``gh`` refused.
     """
 
     number: int
     source: Source
     field: str
     value: str
-    tag: ClassVar[Tag] = Tag.UNPARSEABLE
+    said: str = ""
+    tag: Literal[Tag.UNPARSEABLE, Tag.UNREAD] = Tag.UNPARSEABLE
 
 
 Names = Sequence[str] | Unparseable
-
-
-def described(state: Unparseable) -> str:
-    """Say an input the parser could not classify, with where it failed.
-
-    Args:
-        state: the state.
-
-    Returns:
-        Its source, field and what it held.
-    """
-    return (
-        f"Unparseable(source={state.source.name}, field={state.field}, "
-        f"value={state.value})"
-    )
 
 
 class Tagged(Protocol):

@@ -13,7 +13,14 @@ from .doubles import Table
 from .patterns import calls_of, same
 
 # Actions that write through the verbs of the writes they make, and have none.
-LOCAL = {Verb.MERGE_RELOCK, Verb.SPLIT, Verb.IMPOSSIBLE, Verb.STALLED, Verb.FILE_BUG}
+LOCAL = {
+    Verb.MERGE_RELOCK,
+    Verb.SPLIT,
+    Verb.IMPOSSIBLE,
+    Verb.STALLED,
+    Verb.FILE_BUG,
+    Verb.READ_REFUSED,
+}
 
 
 def write(do: Verb, number: int = 0, **texts: str) -> Sequence[Sequence[str]]:

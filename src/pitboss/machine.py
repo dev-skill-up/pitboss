@@ -233,6 +233,8 @@ RULES: Mapping[Tag, Rule] = {
     Tag.RECHECK_SKIPPED: waits(Awaited.NEW_HEAD, NEW_HEAD_HOURS, Tag.RECHECK_SKIPPED),
     Tag.OVERDUE: then_do(Verb.STALLED, Tag.OVERDUE),
     Tag.UNPARSEABLE: then_do(Verb.FILE_BUG, Tag.UNPARSEABLE),
+    # pitboss#690: a read gh refused is no parse bug.
+    Tag.UNREAD: then_do(Verb.READ_REFUSED, Tag.UNREAD),
 }
 
 # The merge gate (keyword: check-ready): whether a PR's state, read without its CI,
@@ -276,6 +278,7 @@ MERGE_READY: Mapping[Tag, bool] = {
     Tag.QUEUEABLE: True,
     Tag.QUEUED: True,
     Tag.UNPARSEABLE: False,
+    Tag.UNREAD: False,
 }
 
 
@@ -297,6 +300,7 @@ PRESSING: Mapping[Tag, bool] = {
     Tag.PRESSURE_QUEUE: True,
     Tag.PRESSURE_BACKLOG: True,
     Tag.UNPARSEABLE: False,
+    Tag.UNREAD: False,
 }
 PRESSURE_HOLDS = frozenset(
     {
