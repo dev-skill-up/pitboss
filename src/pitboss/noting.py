@@ -1,8 +1,8 @@
 """Actions that comment on an item: say an owner's ruling or a stall."""
 
-from . import any_state, briefs, composed, machine, numbered
+from . import any_state, briefs, composed, kinds, machine, numbered
 from .asks import Ask
-from .outcomes import Done, Outcome
+from .outcomes import Done, Outcome, Refused
 from .kinds import Action as Verb
 from .writes import Hub, Write, written
 
@@ -56,3 +56,17 @@ def stalled(state: any_state.Overdue, ask: Ask, hub: Hub) -> Outcome:
         briefs.aged(state.until),
     )
     return noted(hub, Verb.STALLED, numbered.number_of(state.was), text)
+
+
+def read_refused(state: kinds.Unparseable, ask: Ask, hub: Hub) -> Outcome:
+    """Say a read gh refused: no bug of pitboss, so nothing is filed (pitboss#690).
+
+    Args:
+        state: the read, tagged ``UNREAD``.
+        ask: unused.
+        hub: unused: nothing is written.
+
+    Returns:
+        ``Refused``, with the path and what gh said.
+    """
+    return Refused(do=Verb.READ_REFUSED, why=briefs.brief(state))

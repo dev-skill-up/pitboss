@@ -6,7 +6,7 @@ from collections.abc import Sequence
 from collections.abc import Iterable
 
 from . import handles
-from .bad import Bad, Fields
+from .bad import FAILED, READ, Bad, Fields
 from .kinds import Source
 
 ENVELOPES = ("check_runs", "workflow_runs", "statuses", "tree", "jobs")
@@ -23,11 +23,15 @@ def decode(source: Source, text: str) -> object:
         The value.
 
     Raises:
-        Bad: when it is not JSON.
+        Bad: when it is not JSON; of the field ``READ`` for a read gh refused
+            (``bad.failed``), holding the path and gh's words.
     """
     try:
         value: object = json.loads(text)
     except ValueError:
+        refused = FAILED.fullmatch(text.strip())
+        if refused:
+            raise Bad(source, READ, (refused["path"], refused["said"])) from None
         raise Bad(source, "json", text) from None
     return value
 
