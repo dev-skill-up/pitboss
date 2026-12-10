@@ -136,6 +136,8 @@ class Reds:
             run of a PR with auto-merge on and no queue entry (pitboss#660).
         failed_ready: that job when its run started after that comment: it read
             the PR as it is.
+        queued: the failed runs of a PR bound for the merge queue, which
+            ``check-ready`` reads of its own PR too (pitboss#660).
         unfinished: the jobs whose newest run ended with no verdict on the PR, on
             their first attempt: cancelled, or their runner lost (pitboss#595).
     """
@@ -145,6 +147,7 @@ class Reds:
     secrets: Sequence[Unsecreted]
     recheck: Sequence[Job] = ()
     failed_ready: Sequence[Job] = ()
+    queued: Sequence[Job] = ()
     unfinished: Sequence[Job] = ()
 
 

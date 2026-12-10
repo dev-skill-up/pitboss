@@ -19,10 +19,11 @@ from collections.abc import Sequence
 
 from hamcrest import assert_that, equal_to
 
-from pitboss import census, hub, parse
+from pitboss import census, cli, hub, parse
 from pitboss import facet_types as fc
 
 from . import world
+from .cliworld import run
 from .doubles import Answering, Table
 from .readyworld import Case, table_of
 from .real import read_answers, unmarked
@@ -68,10 +69,8 @@ def checks(rows: Sequence[Row], started: str) -> str:
     return json.dumps([page])
 
 
-def census_line(
-    case: Case, queue: str = "[[]]", started: str = "2026-12-09T19:00:00Z"
-) -> str:
-    """Read quire#1375 as it is, and say it as ``census`` does.
+def runner(case: Case, queue: str, started: str) -> hub.Runner:
+    """A ``gh`` that answers quire#1375 with the red ``check-ready``.
 
     Args:
         case: the PR and its changes.
@@ -79,15 +78,35 @@ def census_line(
         started: when the job ``check-ready`` started.
 
     Returns:
-        Its state and the action the machine takes.
+        The runner.
     """
     table = {
         **table_of(case),
         "matching-refs": queue,
         "check-runs": checks(RED_READY, started),
     }
-    texts = hub.fetch(Answering(inner=Table(answers=table)), PR.repo, PR.number)
-    state = parse.pull(texts, PR.repo, PR.number, parse.Gates(sight=fc.Sight.WHOLE))
+    return Answering(inner=Table(answers=table))
+
+
+def census_line(
+    case: Case,
+    queue: str = "[[]]",
+    started: str = "2026-12-09T19:00:00Z",
+    sight: fc.Sight = fc.Sight.WHOLE,
+) -> str:
+    """Read quire#1375 as it is, and say it as ``census`` does.
+
+    Args:
+        case: the PR and its changes.
+        queue: its merge queue branches.
+        started: when the job ``check-ready`` started.
+        sight: what of it is looked at.
+
+    Returns:
+        Its state and the action the machine takes.
+    """
+    texts = hub.fetch(runner(case, queue, started), PR.repo, PR.number)
+    state = parse.pull(texts, PR.repo, PR.number, parse.Gates(sight=sight))
     return census.line(PR.repo, state)
 
 
@@ -112,3 +131,28 @@ class TestQueuedRedReady(unittest.TestCase):
         red = LINE.format("CHECK_RED", "PUSH")
         expected = [again, again, LINE.format("HELD", "WAIT"), red, red]
         assert_that(found, equal_to(expected))
+
+    def test_check_ready_reads_it_the_same_way(self) -> None:
+        """The command ``check-ready`` prints the state the sweep reads (pitboss#660).
+
+        It reads no failed run of its own for a PR with a queue branch or with
+        auto-merge off, as before: QUEUED and QUEUEABLE.
+        """
+        found = [
+            census_line(case, queue, sight=fc.Sight.WITHOUT_CI)
+            for case, queue in ((ENABLED, "[[]]"), (ENABLED, ENTRY), (DISABLED, "[[]]"))
+        ]
+        expected = [
+            LINE.format("RECHECK_READY", "RERUN_JOB"),
+            LINE.format("QUEUED", "WAIT"),
+            LINE.format("QUEUEABLE", "ENQUEUE"),
+        ]
+        assert_that(found, equal_to(expected))
+
+    def test_the_command_prints_the_recheck(self) -> None:
+        """``pitboss check-ready bats-lang/quire 1375`` names the job to run again."""
+        call = runner(ENABLED, "[[]]", "2026-12-09T19:00:00Z")
+        code, out = run(cli.main, "check-ready", PR.repo, str(PR.number), call=call)
+        recheck = f"recheck check-ready: run its job {JOB} again"
+        expected = f"{LINE.format('RECHECK_READY', 'RERUN_JOB')}: PR #1375: {recheck}\n"
+        assert_that((code, out), equal_to((0, expected)))

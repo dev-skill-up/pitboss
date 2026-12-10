@@ -114,3 +114,16 @@ def read_until(since: datetime.datetime, bound: bool) -> datetime.datetime:
         The time before which a run started when it read the PR as it was.
     """
     return {True: LATEST, False: since}[bound]
+
+
+def bound_jobs(own: Sequence[Fields], bound: bool) -> Sequence[Job]:
+    """Name the jobs of the failed runs of a PR bound for the merge queue.
+
+    Args:
+        own: the failed runs.
+        bound: whether the PR is bound for the merge queue.
+
+    Returns:
+        Their jobs, none for a PR that is not.
+    """
+    return {True: jobs_of(own), False: []}[bound]

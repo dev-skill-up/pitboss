@@ -226,18 +226,19 @@ def reds_of(texts: Texts, pull: Fields) -> Reds:
     ended, lasting = causes.unfinished(runs, texts.notes)
     found = causes.reds_of(lasting, texts.learned, texts.notes, author_of(pull))
     own = ready_runs.failures(every, lasting)
-    early, late = ready_split(texts, pull, own)
+    early, late, queued = ready_split(texts, pull, own)
     return dataclasses.replace(
         found,
         recheck=[*early, *ready_runs.rerun(every, ended)],
         failed_ready=late,
+        queued=queued,
         unfinished=ready_runs.jobs_of(ended),
     )
 
 
 def ready_split(
     texts: Texts, pull: Fields, own: Sequence[Fields]
-) -> tuple[Sequence[Job], Sequence[Job]]:
+) -> tuple[Sequence[Job], Sequence[Job], Sequence[Job]]:
     """Split the failed runs of ``check-ready`` by whether they read the PR as it was.
 
     Args:
@@ -248,13 +249,14 @@ def ready_split(
     Returns:
         The jobs that started before the newest trusted comment in a form, written
         or edited, and the others; every job is the first for a PR bound for the
-        merge queue (pitboss#660).
+        merge queue (pitboss#660); and the jobs of a PR bound for it.
     """
     bound = pulls.bound_for_queue(texts.base, pull)
     since = ready_runs.read_until(formed_at(texts.commented), bound)
     return (
         ready_runs.started_before(own, since, True),
         ready_runs.started_before(own, since, False),
+        ready_runs.bound_jobs(own, bound),
     )
 
 
