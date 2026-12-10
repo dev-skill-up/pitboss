@@ -255,10 +255,15 @@ PLANNED: Final[Mapping[fc.PlanCheck, Stage]] = {
     fc.PlanCheck.PASSED: table(REVIEWED, lambda f: f.grading.review),
 }
 planned: Stage = table(PLANNED, lambda f: f.grading.plan)
-# pitboss#662: a stale failure is run again after the plan check, which needs no CI.
+# pitboss#662: a stale failure is run again after the plan check and the review,
+# which need no CI.
+STALE_REVIEWED: Final[Mapping[fc.Review, Stage]] = {
+    **REVIEWED,
+    fc.Review.APPROVED: lambda c: stale(c.seen),
+}
 STALE_PLANNED: Final[Mapping[fc.PlanCheck, Stage]] = {
     **PLANNED,
-    fc.PlanCheck.PASSED: lambda c: stale(c.seen),
+    fc.PlanCheck.PASSED: table(STALE_REVIEWED, lambda f: f.grading.review),
 }
 stale_planned: Stage = table(STALE_PLANNED, lambda f: f.grading.plan)
 
@@ -288,8 +293,8 @@ def cleared(relock: Stage, plan: Stage) -> Stage:
     """Make the stage of a PR that is clean, current and has no failure for good.
 
     The relock's body meets the tree, base and failure stages first (pitboss#605),
-    and its checks after them (pitboss#611): it has no Plan, review or gate. A stale
-    failure is run again after any other body's plan check (pitboss#662).
+    and its checks after them (pitboss#611): it has no Plan, review or gate. Any
+    other body's stale failure is run again after its plan check and review.
 
     Args:
         relock: the stage of the relock's body.
@@ -355,6 +360,7 @@ TOTAL: Final[Sequence[tuple[Set[enum.Enum], type[enum.Enum]]]] = [
     (FAILED.keys(), fc.Failure),
     (PLANNED.keys(), fc.PlanCheck),
     (STALE_PLANNED.keys(), fc.PlanCheck),
+    (STALE_REVIEWED.keys(), fc.Review),
     (UNCHECKED_WAITS.keys(), fc.PlanWait),
     (REFUSED_WAITS.keys(), fc.PlanWait),
     (AFTER_STEPS.keys(), fc.PlanCheck),
