@@ -227,6 +227,56 @@ class TestUngated(unittest.TestCase):
         pat.state_is(Tag.CHECKS_PENDING, statuses=GATE, thread=thread)
 
 
+MALFORMED = (
+    "The newest review has a code fence; use inline code",
+    "The newest review has HTML; use plain text",
+    "The newest review has a link or footnote definition",
+    "The newest review has invisible characters",
+    "The newest review has non-ASCII letters or marks",
+    "The newest review's first line is not exactly ## Adversarial review",
+    "The newest review has no single exact Verdict line",
+    "Approved, but not with one line Reviewed: <head SHA>",
+    "The newest review was edited: a new verdict needs a new comment",
+)
+
+
+def gate_says(description: str) -> str:
+    """The gate's pending status with the reason it gives.
+
+    Args:
+        description: the status description.
+
+    Returns:
+        The slurped text.
+    """
+    row = pat.status_row("adversarial-review", "pending", description=description)
+    return pat.slurp_statuses(row)
+
+
+class TestMalformedGateReview(unittest.TestCase):
+    """A gate that refuses the newest review waits for a new comment (pitboss#686)."""
+
+    def test_each_reason_of_the_gate_has_the_review_written_again(self) -> None:
+        """The comment reads as approved, the gate refuses it: both forms again."""
+        thread = approved_head(gate_comment())
+        for reason in MALFORMED:
+            with self.subTest(reason=reason):
+                found = pat.state(statuses=gate_says(reason), thread=thread)
+                pat.moves(found, Tag.REVIEW_REFUSED, Verb.REVIEW)
+                assert_that(reviews(found), has_length(2))
+
+    def test_the_gates_other_pending_reasons_are_a_wait(self) -> None:
+        """No comment of ours ends them: no review yet, and a verdict of changes."""
+        thread = approved_head(gate_comment())
+        for reason in (
+            "No adversarial review yet",
+            "Adversarial review: changes needed",
+        ):
+            with self.subTest(reason=reason):
+                statuses = gate_says(reason)
+                pat.state_is(Tag.CHECKS_PENDING, statuses=statuses, thread=thread)
+
+
 def gate_of(ask: actions.Ask) -> str:
     """Compose the gate's form.
 
