@@ -16,17 +16,20 @@ from collections.abc import Sequence
 
 from hamcrest import assert_that, empty, equal_to
 
-from pitboss import cli, composed, digests, ready
+from pitboss import cli, composed, ready
 
 from .cliworld import run
-from .readyworld import Case, answers, plan_check, with_statuses
+from .readyworld import (
+    CHECKED,
+    OPEN,
+    QUIRE_1157,
+    QUIRE_PULL,
+    Case,
+    answers,
+    with_statuses,
+)
 from .real import pull_field, read_answers, unmarked
 
-QUIRE_PULL = read_answers("bats-lang/quire", 1157)
-QUIRE_1157 = ("bats-lang/quire", "1157")
-PLAN = digests.plan_digests(str(pull_field(QUIRE_PULL, "body")))[0]
-CHECKED = Case(pr=QUIRE_PULL, comments=(plan_check("ok", PLAN),))
-OPEN = dataclasses.replace(CHECKED, pull={"draft": False})
 CHECKS = (
     "--plan",
     "approved",

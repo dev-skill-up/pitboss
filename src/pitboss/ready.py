@@ -24,6 +24,7 @@ from typing import TextIO
 
 from . import (
     any_state,
+    approvals,
     asks,
     briefs,
     census,
@@ -218,7 +219,7 @@ def review_form_command(
     """
     state = without_ci(by.read, options, call, options.number)
     step = machine.next_rule(state).do
-    reviews: dict[Do, Run] = {Verb.REVIEW: by.run, Verb.REVIEW_PLAN: by.run}
+    reviews: dict[Do, Run] = {verb: by.run for verb in approvals.APPROVES}
     act = reviews.get(step, not_due)
     outcome = act(step, state, by.asked(options), Printing(_out=sys.stdout))
     print(f"{census.line(options.repo, state)}: {outcome}", file=sys.stderr)
