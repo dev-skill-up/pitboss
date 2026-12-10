@@ -220,7 +220,8 @@ def next_command(options: argparse.Namespace, call: hub.Runner, git: hub.Runner)
         The exit status.
     """
     found = [holding(options, call, repo) for repo in options.repo]
-    print("\n".join(map(ranking.line, ranking.ordered(found))))
+    for line in map(ranking.line, ranking.ordered(found)):
+        print(line)
     return 0
 
 
