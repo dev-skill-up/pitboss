@@ -136,6 +136,10 @@ RULES: Mapping[Tag, Rule] = {
     Tag.NO_SECRETS: then_do(Verb.DISPATCH, Tag.NO_SECRETS, Tag.CHECKS_PENDING, *WORKED),
     Tag.CHECK_RED: then_do(Verb.PUSH, *WORKED),
     Tag.OUTDATED: then_do(Verb.RERUN, Tag.OUTDATED, *WORKED),
+    # pitboss#681: a push cannot fix a body; the lint runs again on the edited body.
+    Tag.BODY_REFUSED: waits(
+        Awaited.CHECK_RUN, CHECK_RUN_HOURS, Tag.BODY_REFUSED, *WORKED, Tag.PLAN_REFUSED
+    ),
     # pitboss#604: a draft waits for its run, whose failure is fixed before the plan.
     Tag.DRAFT_CHECKS_PENDING: waits(
         Awaited.CHECK_RUN,
@@ -245,6 +249,7 @@ MERGE_READY: Mapping[Tag, bool] = {
     Tag.CROSS_REPO: False,
     Tag.NO_SECRETS: False,
     Tag.CHECK_RED: False,
+    Tag.BODY_REFUSED: False,
     Tag.OUTDATED: False,
     Tag.REVIEW_REFUSED: False,
     Tag.DRAFT_REVIEW_REFUSED: False,

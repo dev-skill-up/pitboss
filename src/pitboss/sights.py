@@ -19,6 +19,8 @@ was read before its facets are made, so a PR still has one state.
   sweep reads the same way: its job is to run again (pitboss#660). Which
   checks are green, running or missing is read, so the state it names past the
   review is the one CI is in (pitboss#595); none of them is a failure.
+  A body the lint refused is read too (pitboss#681): no push fixes it, so it is
+  not a failure of CI but a state of its own that both commands name.
 """
 
 import dataclasses
@@ -79,7 +81,7 @@ def without_ci(r: Seen) -> Seen:
     """
     reds = Reds(jobs=(), causes=(), secrets=(), recheck=r.flags.reds.queued)
     flags = dataclasses.replace(r.flags, behind=False, reds=reds)
-    unfailed = kept(r, {Light.GREEN, Light.PENDING, Light.MISSING})
+    unfailed = kept(r, {Light.GREEN, Light.PENDING, Light.MISSING, Light.BODY_REFUSED})
     return dataclasses.replace(r, lights=unfailed, flags=flags)
 
 

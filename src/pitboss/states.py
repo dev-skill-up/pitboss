@@ -203,14 +203,19 @@ class ChecksPending:
         tag: ``CHECKS_PENDING`` while a check of an approved PR runs;
             ``RECHECK_MISSING`` when none runs and ``pending`` are the required
             checks with no run (pitboss#595); ``DRAFT_CHECKS_PENDING`` while a
-            check of a draft whose plan check is next runs (pitboss#604).
+            check of a draft whose plan check is next runs (pitboss#604);
+            ``BODY_REFUSED`` while the lint's refusal of the body waits for the
+            lint to run again on the edited body (pitboss#681).
     """
 
     pr: Handle
     pending: Sequence[str]
-    tag: Literal[Tag.CHECKS_PENDING, Tag.RECHECK_MISSING, Tag.DRAFT_CHECKS_PENDING] = (
-        Tag.CHECKS_PENDING
-    )
+    tag: Literal[
+        Tag.CHECKS_PENDING,
+        Tag.RECHECK_MISSING,
+        Tag.DRAFT_CHECKS_PENDING,
+        Tag.BODY_REFUSED,
+    ] = Tag.CHECKS_PENDING
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)

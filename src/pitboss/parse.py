@@ -131,6 +131,22 @@ def failed(c: rd.Dossier) -> s.PullState:
     return s.CheckRed(pr=c.seen.pr, failed=names)
 
 
+def body_refused(c: rd.Dossier) -> s.PullState:
+    """Name the state when the lint refused the PR's body (pitboss#681).
+
+    A push does not fix a body, so it is not ``CheckRed``: the PR waits for the lint
+    to run again on the edited body, read as ``act`` and ``check-ready`` both read it.
+
+    Args:
+        c: the case.
+
+    Returns:
+        ``ChecksPending``, tagged ``BODY_REFUSED``, with the names of the lints.
+    """
+    names = [n for n, x in rd.checked(c.seen) if x is Light.BODY_REFUSED]
+    return s.ChecksPending(pr=c.seen.pr, pending=names, tag=kinds.Tag.BODY_REFUSED)
+
+
 def lacking(c: rd.Dossier) -> s.PullState:
     """Name the state of a PR whose body lacks a section.
 
@@ -317,6 +333,7 @@ FAILED: Final[Mapping[fc.Failure, Stage]] = {
         c, "dispatch", c.facets.readiness.hold, s.NoSecrets(pr=pr_of(c))
     ),
     fc.Failure.FAILED: failed,
+    fc.Failure.BODY_REFUSED: body_refused,
     fc.Failure.OUTDATED: cleared(dict.fromkeys(OWN_BODIES, rerun), stale_planned),
     fc.Failure.REFUSED: table(REFUSAL, lambda f: f.grading.draft),
 }

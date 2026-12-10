@@ -105,10 +105,12 @@ def failure_of(r: Seen) -> ft.Failure:
     ]
     stale = named(lights, Light.OUTDATED)
     refused = [n for n, x in lights if x is Light.REFUSED]
+    body = [n for n, x in lights if x is Light.BODY_REFUSED]
     held = [
         (bool(r.flags.reds.causes), ft.Failure.CROSS_REPO),
         (bool(r.flags.reds.secrets), ft.Failure.NO_SECRETS),
         (bool(failed), ft.Failure.FAILED),
+        (bool(body), ft.Failure.BODY_REFUSED),
         (bool(stale or r.flags.reds.jobs), ft.Failure.OUTDATED),
         (bool(refused), ft.Failure.REFUSED),
     ]

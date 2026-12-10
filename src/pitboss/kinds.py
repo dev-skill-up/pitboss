@@ -211,6 +211,8 @@ class Tag(enum.Enum):
         CROSS_REPO: a file of another repository fails a check.
         NO_SECRETS: a Dependabot PR's check failed for a secret its run is not given.
         CHECK_RED: a check of the head failed.
+        BODY_REFUSED: the lint refused the PR's body; editing the body, not a push,
+            ends it, and the lint runs again by itself (pitboss#681).
         OUTDATED: a failure older than what it read.
         PLAN_UNCHECKED: no plan check of the Plan as it is.
         PLAN_REFUSED: the newest plan check refused the Plan.
@@ -273,6 +275,7 @@ class Tag(enum.Enum):
     CROSS_REPO = enum.auto()
     NO_SECRETS = enum.auto()
     CHECK_RED = enum.auto()
+    BODY_REFUSED = enum.auto()
     OUTDATED = enum.auto()
     PLAN_UNCHECKED = enum.auto()
     PLAN_REFUSED = enum.auto()

@@ -124,6 +124,7 @@ class Failure(enum.Enum):
         CROSS_REPO: a file of another repository fails a check.
         NO_SECRETS: a Dependabot PR's check failed for a secret its run is not given.
         FAILED: a check failed for good.
+        BODY_REFUSED: the lint refused the PR's body.
         OUTDATED: a failure before a change it read.
         REFUSED: the lint refused the newest review comment.
     """
@@ -132,6 +133,7 @@ class Failure(enum.Enum):
     CROSS_REPO = enum.auto()
     NO_SECRETS = enum.auto()
     FAILED = enum.auto()
+    BODY_REFUSED = enum.auto()
     OUTDATED = enum.auto()
     REFUSED = enum.auto()
 
