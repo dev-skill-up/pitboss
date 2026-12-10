@@ -305,3 +305,37 @@ class Program:
         if self.status:
             raise outcomes.Failure.of(status=self.status, message=self.message)
         return ""
+
+
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
+class Clone:
+    """A ``git`` in a clone: it says whether the clone is shallow and fetches as told.
+
+    Attributes:
+        shallow: what ``rev-parse --is-shallow-repository`` prints.
+        status: the exit status of a fetch.
+        message: what a fetch that fails says on standard error.
+        ran: the arguments of each call, in order.
+    """
+
+    shallow: str = "false"
+    status: int = 0
+    message: str = ""
+    ran: MutableSequence[Sequence[str]] = dataclasses.field(default_factory=list)
+
+    def __call__(self, args: Sequence[str]) -> str:
+        """Run it once.
+
+        Args:
+            args: the arguments of ``git``.
+
+        Returns:
+            Whether the clone is shallow, as ``git`` prints it.
+
+        Raises:
+            outcomes.Failure: a fetch, when its status is not zero.
+        """
+        self.ran.append(args)
+        if args[0] == "fetch" and self.status:
+            raise outcomes.Failure.of(status=self.status, message=self.message)
+        return self.shallow + "\n"
