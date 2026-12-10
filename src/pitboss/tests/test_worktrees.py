@@ -3,11 +3,9 @@
 import ast
 import contextlib
 import dataclasses
-import functools
 import io
 import json
 import pathlib
-import subprocess
 import tempfile
 import unittest
 from collections.abc import Callable, Mapping, Sequence
@@ -15,7 +13,7 @@ from collections.abc import Callable, Mapping, Sequence
 from hamcrest import assert_that, contains_string, equal_to
 
 import pitboss
-from pitboss import arguments, cli, hub, worktrees
+from pitboss import arguments, cli, worktrees
 
 from .cliworld import run
 from .doubles import fail
@@ -322,83 +320,6 @@ class Listing(unittest.TestCase):
         )
 
 
-def git_in(where: pathlib.Path, *args: str) -> str:
-    """Run a real ``git`` in a directory.
-
-    Args:
-        where: the directory.
-        *args: the git command and its arguments.
-
-    Returns:
-        What it printed.
-    """
-    return subprocess.run(
-        ["git", "-C", str(where), "-c", "user.name=t", "-c", "user.email=t@t", *args],
-        check=True,
-        capture_output=True,
-        text=True,
-    ).stdout
-
-
-class Detached(unittest.TestCase):
-    """A detached worktree is judged by what it holds, in a real repository."""
-
-    def worktree(self) -> tuple[pathlib.Path, pathlib.Path]:
-        """Make a remote, its clone and a worktree detached at the remote's tip.
-
-        Returns:
-            The directory of worktrees and the worktree in it.
-        """
-        base = scratch(self)
-        remote, home, root = base / "remote", base / "home", base / "root"
-        remote.mkdir()
-        root.mkdir()
-        git_in(remote, "init", "-q", "-b", "main")
-        git_in(remote, "commit", "-q", "--allow-empty", "-m", "first")
-        git_in(base, "clone", "-q", str(remote), str(home))
-        git_in(home, "worktree", "add", "-q", "--detach", str(root / "a"), "origin/main")
-        return root, root / "a"
-
-    def clean(self, root: pathlib.Path, *flags: str) -> tuple[int, str]:
-        """Run the command with real ``git``.
-
-        Args:
-            root: the directory of worktrees.
-            *flags: more of the command line.
-
-        Returns:
-            The status and what it printed.
-        """
-        git = functools.partial(hub.call_program, "git")
-        return run(
-            cli.main, "clean-worktrees", "o/r", str(root), *flags, call=Gh(text=pulls()), git=git
-        )
-
-    def test_a_clean_one_at_the_tip_of_a_remote_branch_goes(self) -> None:
-        """It is listed, and removed with ``--no-dry-run``."""
-        root, tree = self.worktree()
-        assert_that(self.clean(root), equal_to((0, f"{tree}: would remove\n")))
-        assert_that(tree.exists(), equal_to(True))
-        assert_that(self.clean(root, "--no-dry-run"), equal_to((0, f"{tree}: removed\n")))
-        assert_that(tree.exists(), equal_to(False))
-
-    def test_changes_or_a_commit_no_remote_has_keep_it(self) -> None:
-        """A dirty tree and a tip on no remote branch are said."""
-        root, tree = self.worktree()
-        (tree / "x").write_text("x")
-        assert_that(
-            self.clean(root, "--no-dry-run"),
-            equal_to((0, f"{tree}: kept: its tree is not clean\n")),
-        )
-        git_in(tree, "add", "x")
-        git_in(tree, "commit", "-q", "-m", "second")
-        assert_that(
-            self.clean(root, "--no-dry-run"),
-            equal_to((0, f"{tree}: kept: its branch has commits no remote has\n")),
-        )
-        assert_that(tree.exists(), equal_to(True))
-
-
 class Removing(unittest.TestCase):
     """The removal."""
 
@@ -467,12 +388,12 @@ class Standing(unittest.TestCase):
         assert_that(arguments.CLEAN_EPILOG, contains_string("files git ignores"))
 
     def test_it_reads_nothing_of_the_rest_of_pitboss(self) -> None:
-        """The module imports only the edge: hub, outcomes and runner."""
+        """The module imports the edge and the machine, and no other command."""
         source = pathlib.Path(pitboss.__file__).with_name("worktrees.py").read_text()
-        taken = {
+        got = {
             alias.name
             for node in ast.walk(ast.parse(source))
             if isinstance(node, ast.ImportFrom) and node.level == 1 and not node.module
             for alias in node.names
         }
-        assert_that(taken, equal_to({"hub", "outcomes", "runner"}))
+        assert_that(got, equal_to({"hub", "machine", "outcomes", "pending", "runner"}))

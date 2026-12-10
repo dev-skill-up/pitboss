@@ -1,0 +1,138 @@
+"""clean-worktrees on real git repositories: a detached worktree holds nothing."""
+
+import functools
+import os
+import pathlib
+import subprocess
+import tempfile
+import unittest
+from collections.abc import Sequence
+
+from hamcrest import assert_that, equal_to
+
+from pitboss import cli, hub, machine, outcomes, worktree_states, worktrees
+from pitboss.kinds import Action as Verb
+
+from .cliworld import run
+
+
+def gh(args: Sequence[str]) -> str:
+    """Answer ``gh``: no open PRs, and ``main`` as the default branch.
+
+    Args:
+        args: the arguments of ``gh``.
+
+    Returns:
+        The answer for the path asked.
+    """
+    return "[[]]" if "pulls" in args[-1] else '[{"default_branch": "main"}]'
+
+
+def git_in(where: pathlib.Path, *args: str) -> str:
+    """Run a real ``git`` in a directory.
+
+    Args:
+        where: the directory; also git's temporary directory, since nox's own is a
+            relative path that no directory but the repository's root resolves.
+        *args: the git command and its arguments.
+
+    Returns:
+        What it printed.
+    """
+    return subprocess.run(
+        ["git", "-C", str(where), "-c", "user.name=t", "-c", "user.email=t@t", *args],
+        check=True,
+        capture_output=True,
+        text=True,
+        env={**os.environ, "TMPDIR": str(where)},
+    ).stdout
+
+
+def detached_worktree(case: unittest.TestCase) -> tuple[pathlib.Path, pathlib.Path]:
+    """Make a remote, its clone and a worktree detached at the remote's tip.
+
+    Args:
+        case: the test.
+
+    Returns:
+        The directory of worktrees and the worktree in it.
+    """
+    holder = tempfile.TemporaryDirectory()
+    case.addCleanup(holder.cleanup)
+    parent = pathlib.Path(holder.name)
+    remote, home, root = parent / "remote", parent / "home", parent / "root"
+    for directory in (remote, root):
+        directory.mkdir()
+    git_in(remote, "init", "-q", "-b", "main")
+    git_in(remote, "commit", "-q", "--allow-empty", "-m", "first")
+    git_in(parent, "clone", "-q", str(remote), str(home))
+    tree = root / "a"
+    git_in(home, "worktree", "add", "-q", "--detach", str(tree), "origin/main")
+    return root, tree
+
+
+def clean_for_real(root: pathlib.Path, *flags: str) -> tuple[int, str]:
+    """Run the command with real ``git``.
+
+    Args:
+        root: the directory of worktrees.
+        *flags: more of the command line.
+
+    Returns:
+        The status and what it printed.
+    """
+    git = functools.partial(hub.call_program, "git")
+    argv = ("clean-worktrees", "o/r", str(root), *flags)
+    return run(cli.main, *argv, call=gh, git=git)
+
+
+def kept_says(case: unittest.TestCase, root: pathlib.Path, reason: str) -> None:
+    """Assert that a run that removes keeps the worktree and says why.
+
+    Args:
+        case: the test.
+        root: the directory of worktrees.
+        reason: what is said after ``kept:``.
+    """
+    tree = root / "a"
+    said = clean_for_real(root, "--no-dry-run")
+    assert_that(
+        (said, tree.exists()), equal_to(((0, f"{tree}: kept: {reason}\n"), True))
+    )
+
+
+class Detached(unittest.TestCase):
+    """A detached worktree is judged by what it holds, in a real repository."""
+
+    def test_a_clean_one_at_the_tip_of_a_remote_branch_goes(self) -> None:
+        """It is listed, and removed with ``--no-dry-run``."""
+        root, tree = detached_worktree(self)
+        listed = clean_for_real(root)
+        assert_that(
+            (listed, tree.exists()), equal_to(((0, f"{tree}: would remove\n"), True))
+        )
+        removed = clean_for_real(root, "--no-dry-run")
+        assert_that(
+            (removed, tree.exists()), equal_to(((0, f"{tree}: removed\n"), False))
+        )
+
+    def test_the_machine_answers_the_remove_action_for_it(self) -> None:
+        """The stale worktree's tag has the action, run through the machine."""
+        _, tree = detached_worktree(self)
+        state = worktree_states.WorktreeStale(path=str(tree))
+        assert_that(machine.next_rule(state).do, equal_to(Verb.REMOVE_WORKTREE))
+        done = worktrees.run(functools.partial(hub.call_program, "git"), state)
+        absent = (done, tree.exists())
+        assert_that(absent, equal_to((outcomes.Done(do=Verb.REMOVE_WORKTREE), False)))
+
+    def test_a_dirty_tree_keeps_it(self) -> None:
+        """Changes are said, and the worktree stays."""
+        root, tree = detached_worktree(self)
+        (tree / "x").write_text("x")
+        kept_says(self, root, "its tree is not clean")
+
+    def test_a_tip_on_no_remote_branch_keeps_it(self) -> None:
+        """A commit no remote has is said, and the worktree stays."""
+        root, tree = detached_worktree(self)
+        git_in(tree, "commit", "-q", "--allow-empty", "-m", "second")
+        kept_says(self, root, "its branch has commits no remote has")

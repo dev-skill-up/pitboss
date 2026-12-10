@@ -201,6 +201,7 @@ RULES: Mapping[Tag, Rule] = {
         Awaited.ITEMS, ITEMS_HOURS, Tag.TICKET_BLOCKED, Tag.TICKET_NEEDS_PR
     ),
     Tag.BRANCH_STALE: then_do(Verb.DELETE_BRANCH),
+    Tag.WORKTREE_STALE: then_do(Verb.REMOVE_WORKTREE),
     Tag.PRESSURE_QUEUE: waits(Awaited.RUNNERS, RUNNER_HOURS, Tag.PRESSURE_QUEUE),
     Tag.PRESSURE_BACKLOG: waits(Awaited.RUNNERS, RUNNER_HOURS, Tag.PRESSURE_BACKLOG),
     # A run GitHub never started (keyword: never-started) leaves by a new head or a

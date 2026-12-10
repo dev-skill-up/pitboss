@@ -13,7 +13,9 @@ import pathlib
 import re
 import typing
 
-from . import hub, outcomes, runner
+from . import hub, machine, outcomes, pending, runner
+from .kinds import Action as Verb
+from .worktree_states import WorktreeStale, brief
 
 
 class Kept(enum.Enum):
@@ -22,7 +24,6 @@ class Kept(enum.Enum):
     Attributes:
         LINK: it is a symbolic link; what it points to is not in the directory.
         NOT_A_WORKTREE: it is a clone, a plain directory or a file.
-        DETACHED: no branch is checked out in it.
         NO_UPSTREAM: its branch tracks no remote branch.
         OTHER_REPOSITORY: the remote its branch tracks is not OWNER/NAME on github.com.
         OPEN_PULL: its branch, or the remote branch it tracks, has an open PR.
@@ -35,7 +36,6 @@ class Kept(enum.Enum):
 
     LINK = "a symbolic link"
     NOT_A_WORKTREE = "not a linked worktree"
-    DETACHED = "no branch is checked out"
     NO_UPSTREAM = "its branch tracks no remote branch"
     OTHER_REPOSITORY = "its branch tracks another repository"
     OPEN_PULL = "its branch has an open PR"
@@ -43,19 +43,6 @@ class Kept(enum.Enum):
     DIRTY = "its tree is not clean"
     UNPUSHED = "its branch has commits no remote has"
     UNREADABLE = "git could not read it"
-
-
-@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
-class Said:
-    """What is done with one directory.
-
-    Attributes:
-        text: what is printed after the directory.
-        failed: whether a removal failed.
-    """
-
-    text: str
-    failed: bool
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
@@ -144,7 +131,7 @@ def judged(ask: Ask, pulls: Pulls) -> Kept | None:
     """
     branch = ask("branch", "--show-current")
     if not branch:
-        return Kept.DETACHED
+        return judged_tree(ask)
     tracked = ask("for-each-ref", TRACKED, f"refs/heads/{branch}")
     remote, _, ref = tracked.partition(" ")
     if not remote:
@@ -186,6 +173,18 @@ def judged_branch(ask: Ask, pulls: Pulls, tracking: Tracking) -> Kept | None:
         return Kept.OPEN_PULL
     if upstream == pulls.default and not ask("for-each-ref", named):
         return Kept.NEVER_PUSHED
+    return judged_tree(ask)
+
+
+def judged_tree(ask: Ask) -> Kept | None:
+    """Find what keeps a worktree by what it holds: changes, or commits no remote has.
+
+    Args:
+        ask: runs a git command in the worktree and gives what it printed, stripped.
+
+    Returns:
+        The reason, or none when the worktree holds nothing.
+    """
     if ask("status", "--porcelain", "--untracked-files=normal"):
         return Kept.DIRTY
     if ask("rev-list", "HEAD", "--not", "--remotes"):
@@ -214,7 +213,7 @@ def why_kept(git: runner.Runner, path: pathlib.Path, pulls: Pulls) -> Kept | Non
         return Kept.UNREADABLE
 
 
-def remove(git: runner.Runner, path: pathlib.Path) -> Said:
+def remove(git: runner.Runner, state: WorktreeStale) -> outcomes.Outcome:
     """Remove a worktree through the repository it belongs to.
 
     ``git worktree remove`` refuses a tree that is not clean, so a change made since
@@ -222,19 +221,66 @@ def remove(git: runner.Runner, path: pathlib.Path) -> Said:
 
     Args:
         git: runs ``git``.
-        path: the worktree.
+        state: the worktree.
 
     Returns:
-        What happened to it.
+        ``Done``; a failed ``git`` raises, and ``outcomes.settled`` says it.
     """
-    try:
-        common = git(
-            ["-C", str(path), "rev-parse", "--path-format=absolute", "--git-common-dir"]
-        ).strip()
-        git([f"--git-dir={common}", "worktree", "remove", str(path)])
-    except outcomes.Failure as failure:
-        return Said(text=f"failed: {failure.message}", failed=True)
-    return Said(text="removed", failed=False)
+    path = state.path
+    common = git(
+        ["-C", path, "rev-parse", "--path-format=absolute", "--git-common-dir"]
+    ).strip()
+    git([f"--git-dir={common}", "worktree", "remove", path])
+    return outcomes.Done(do=Verb.REMOVE_WORKTREE)
+
+
+Act = collections.abc.Callable[[runner.Runner, WorktreeStale], outcomes.Outcome]
+ACTIONS: collections.abc.Mapping[Verb, Act] = {Verb.REMOVE_WORKTREE: remove}
+PAST = {True: "removed", False: "would remove"}
+
+
+def dry(args: collections.abc.Sequence[str]) -> str:
+    """Stand for ``git`` in a dry run: it is given each call and makes none.
+
+    Args:
+        args: the arguments of ``git``; not used.
+
+    Returns:
+        An empty answer.
+    """
+    return ""
+
+
+def run(git: runner.Runner, state: WorktreeStale) -> outcomes.Outcome:
+    """Run the action the machine named for the worktree.
+
+    Args:
+        git: runs ``git`` for the action: the real one, or ``dry``.
+        state: the worktree.
+
+    Returns:
+        What happened.
+    """
+    return pending.run(
+        machine.next_rule(state).do,
+        lambda v: outcomes.settled(v, lambda: ACTIONS[v](git, state)),
+        lambda: brief(state),
+    )
+
+
+def said(outcome: outcomes.Outcome, past: str) -> str:
+    """Say what happened to a worktree.
+
+    Args:
+        outcome: what its action gave.
+        past: ``removed`` for a run, ``would remove`` for a dry run.
+
+    Returns:
+        One line, after the directory.
+    """
+    if isinstance(outcome, outcomes.Failed):
+        return f"failed: {outcome.message}"
+    return past
 
 
 def clean_worktrees_command(
@@ -242,10 +288,11 @@ def clean_worktrees_command(
 ) -> int:
     """List the worktrees of a directory that are finished, or remove them.
 
-    A worktree is finished when its branch tracks a branch of the repository named,
-    neither its branch nor that branch has an open PR, it is not a branch just
-    started from the default branch and never pushed under its name, its tree is
-    clean and every commit of its branch is on a remote. Anything else is kept and
+    A worktree is finished when its tree is clean and every commit of it is on a
+    remote, and either no branch is checked out in it or its branch tracks a branch
+    of the repository named, neither its branch nor that branch has an open PR and it
+    is not a branch just started from the default branch and never pushed under its
+    name. Anything else is kept and
     said so.
 
     Args:
@@ -264,8 +311,9 @@ def clean_worktrees_command(
             f"{options.repo}: cannot read the open PRs or the default branch ({bad!r})"
         )
         return 1
-    finish = remove if options.no_dry_run else would_remove
-    return report(git, pathlib.Path(options.directory), pulls, finish)
+    acting = git if options.no_dry_run else dry
+    past = PAST[options.no_dry_run]
+    return report(git, pathlib.Path(options.directory), pulls, (acting, past))
 
 
 def read_pulls(call: hub.Runner, repo: str) -> Pulls:
@@ -287,7 +335,7 @@ def read_pulls(call: hub.Runner, repo: str) -> Pulls:
     )
 
 
-Finish = collections.abc.Callable[[runner.Runner, pathlib.Path], Said]
+Finish = tuple[runner.Runner, str]
 
 
 def report(
@@ -299,47 +347,36 @@ def report(
         git: runs ``git``.
         directory: what holds the worktrees.
         pulls: the open PRs.
-        finish: what is done with a finished worktree.
+        finish: the ``git`` the action runs, and the word for it.
 
     Returns:
         1 when a removal failed, else 0.
     """
     failed = False
     for path in sorted(entry for entry in directory.iterdir() if entry.is_dir()):
-        what = dispose(git, path, pulls, finish)
-        print(f"{path}: {what.text}", flush=True)
-        failed = failed or what.failed
+        text, bad = dispose(git, path, pulls, finish)
+        print(f"{path}: {text}", flush=True)
+        failed = failed or bad
     return int(failed)
-
-
-def would_remove(git: runner.Runner, path: pathlib.Path) -> Said:
-    """Say that a finished worktree would go, and leave it.
-
-    Args:
-        git: runs ``git``; not used.
-        path: the worktree; not used.
-
-    Returns:
-        The line for a dry run.
-    """
-    return Said(text="would remove", failed=False)
 
 
 def dispose(
     git: runner.Runner, path: pathlib.Path, pulls: Pulls, finish: Finish
-) -> Said:
-    """Keep a directory that something keeps, and finish the others.
+) -> tuple[str, bool]:
+    """Keep a directory that something keeps; run the machine's action on the rest.
 
     Args:
         git: runs ``git``.
         path: the directory.
         pulls: the open PRs.
-        finish: what is done with a finished worktree: remove it, or say so.
+        finish: the ``git`` the action runs, and the word for it.
 
     Returns:
-        What was done.
+        What was done, and whether it failed.
     """
     kept = why_kept(git, path, pulls)
     if kept:
-        return Said(text=f"kept: {kept.value}", failed=False)
-    return finish(git, path)
+        return f"kept: {kept.value}", False
+    acting, past = finish
+    outcome = run(acting, WorktreeStale(path=str(path)))
+    return said(outcome, past), isinstance(outcome, outcomes.Failed)
