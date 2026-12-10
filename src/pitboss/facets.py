@@ -6,11 +6,11 @@ exactly one state by construction.
 """
 
 import dataclasses
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 
 from . import facet_types as ft
 from . import kinds, markup
-from .bodies import Opener
+from .bodies import Opener, sections_kind
 from .handles import explained
 from .lights import GATES, Light, checks_of, named
 from .seen import Seen
@@ -68,6 +68,24 @@ def ruling_of(r: Seen) -> ft.Ruling:
     return kinds.get(newest, ft.Ruling.NONE) if newest else ft.Ruling.NONE
 
 
+def checked(r: Seen) -> Sequence[tuple[str, Light]]:
+    """Say the lights that are checks of the head (keyword: relock-gate).
+
+    A relock whose gate has not approved the head does not count the gate's own
+    status as a check, pending or failed, since no CI run or push ends it and the
+    action that posts the review does (pitboss#611, pitboss#643).
+
+    Args:
+        r: what was read.
+
+    Returns:
+        Each light's name and colour, the gate's left out of such a relock.
+    """
+    relock = r.flags.sections.opener is Opener.RELOCK
+    own = GATES if relock and gate_of(r) is ft.Gate.MISSING else {}
+    return [(name, x) for name, x in r.lights if name not in own]
+
+
 def failure_of(r: Seen) -> ft.Failure:
     """Read why the head's checks are not well.
 
@@ -81,11 +99,12 @@ def failure_of(r: Seen) -> ft.Failure:
         The first that holds: another repository's file, a secret a Dependabot
         run is not given, a failure for good, a stale one, or a refusal of the lint.
     """
+    lights = checked(r)
     failed = [
-        n for n, x in r.lights if x is Light.RED and n not in explained(r.flags.reds)
+        n for n, x in lights if x is Light.RED and n not in explained(r.flags.reds)
     ]
-    stale = named(r.lights, Light.OUTDATED)
-    refused = [n for n, x in r.lights if x is Light.REFUSED]
+    stale = named(lights, Light.OUTDATED)
+    refused = [n for n, x in lights if x is Light.REFUSED]
     held = [
         (bool(r.flags.reds.causes), ft.Failure.CROSS_REPO),
         (bool(r.flags.reds.secrets), ft.Failure.NO_SECRETS),
@@ -235,27 +254,6 @@ def hold_of(r: Seen) -> ft.Hold:
     return held.get(r.flags.held, ft.Hold.PRESSURE if r.flags.pressed else ft.Hold.NONE)
 
 
-# The body of a PR a workflow opened, which has no sections and is asked for none.
-OPENED: Mapping[Opener, ft.Sections] = {
-    Opener.RELOCK: ft.Sections.RELOCK,
-    Opener.PUBLISH: ft.Sections.PUBLISHED,
-}
-
-
-def sections_of(r: Seen) -> ft.Sections:
-    """Read whether a PR's body has its sections, or is a workflow's own.
-
-    Args:
-        r: what was read.
-
-    Returns:
-        The facet.
-    """
-    whole = {"Plan", "Execution"} <= r.flags.sections.names
-    sectioned = ft.Sections.COMPLETE if whole else ft.Sections.MISSING
-    return OPENED.get(r.flags.sections.opener, sectioned)
-
-
 def standing_of(r: Seen) -> ft.Standing:
     """Read where a PR stands in its repository.
 
@@ -268,7 +266,7 @@ def standing_of(r: Seen) -> ft.Standing:
     return ft.Standing(
         waiting=waiting_of(r),
         ruling=ruling_of(r),
-        sections=sections_of(r),
+        sections=sections_kind(r.flags.sections),
         tree=ft.Tree.CONFLICT if r.flags.conflict else ft.Tree.CLEAN,
         base=ft.Base.BEHIND if r.flags.behind else ft.Base.CURRENT,
         failure=failure_of(r),
@@ -276,11 +274,7 @@ def standing_of(r: Seen) -> ft.Standing:
 
 
 def readiness_of(r: Seen) -> ft.Readiness:
-    """Read what stands between a PR and its merge.
-
-    A relock whose gate has not approved the head does not count the gate's own
-    status as a check, since no CI run ends it and the action that posts the review
-    does (pitboss#611).
+    """Read what stands between a PR and its merge, from its ``checked`` lights.
 
     Args:
         r: what was read.
@@ -288,9 +282,7 @@ def readiness_of(r: Seen) -> ft.Readiness:
     Returns:
         The facets.
     """
-    relock = r.flags.sections.opener is Opener.RELOCK
-    own = GATES if relock and gate_of(r) is ft.Gate.MISSING else {}
-    lights = [x for name, x in r.lights if name not in own]
+    lights = [x for _, x in checked(r)]
     red = ft.Checks.READY_RED if r.flags.reds.failed_ready else checks_of(lights)
     return ft.Readiness(
         e2e=ft.E2E.WANTED if r.flags.e2e else ft.E2E.NOT_WANTED,

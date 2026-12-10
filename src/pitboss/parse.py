@@ -127,7 +127,7 @@ def failed(c: rd.Dossier) -> s.PullState:
         ``CheckRed`` with the names of the checks.
     """
     skip = handles.explained(c.seen.flags.reds)
-    names = [n for n, x in c.seen.lights if x is Light.RED and n not in skip]
+    names = [n for n, x in rd.checked(c.seen) if x is Light.RED and n not in skip]
     return s.CheckRed(pr=c.seen.pr, failed=names)
 
 

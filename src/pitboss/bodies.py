@@ -5,6 +5,8 @@ import enum
 import re
 from collections.abc import Mapping, Sequence, Set
 
+from . import facet_types as ft
+
 EXECUTION_SECTION = re.compile(r"^## Execution\b", re.M)
 # The daily relock (relock-pins.yml) opens its PR on this branch, with this body.
 RELOCK_BRANCH = "relock/"
@@ -85,3 +87,24 @@ def sections_of(body: str, digests: Sequence[str], branch: str) -> Sectioned:
         names={n for n, ok in found.items() if ok},
         opener=opener_of(body, branch),
     )
+
+
+# The body of a PR a workflow opened, which has no sections and is asked for none.
+OPENED: Mapping[Opener, ft.Sections] = {
+    Opener.RELOCK: ft.Sections.RELOCK,
+    Opener.PUBLISH: ft.Sections.PUBLISHED,
+}
+
+
+def sections_kind(sectioned: Sectioned) -> ft.Sections:
+    """Read whether a PR's body has its sections, or is a workflow's own.
+
+    Args:
+        sectioned: what the body is made of.
+
+    Returns:
+        The facet.
+    """
+    whole = {"Plan", "Execution"} <= sectioned.names
+    complete = ft.Sections.COMPLETE if whole else ft.Sections.MISSING
+    return OPENED.get(sectioned.opener, complete)

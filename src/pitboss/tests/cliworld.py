@@ -188,3 +188,17 @@ def queued(
         The answers by the path they are asked for.
     """
     return answers(pull, issues(pull_row(ago(hours)), *rows), checks)
+
+
+RELOCK_BRANCH = "relock/2026-12-08"
+RELOCK = "The daily relock (bats-lang/repository-prototype#269)."
+
+
+def relock_pull() -> str:
+    """Make the daily relock's PR 3, green.
+
+    Returns:
+        The PR.
+    """
+    head = {"sha": world.HEAD, "ref": RELOCK_BRANCH, "repo": {"full_name": "o/r"}}
+    return world.pull(body=RELOCK, head=head, labels=[])

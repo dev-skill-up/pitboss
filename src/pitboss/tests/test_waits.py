@@ -88,10 +88,6 @@ def nothing_written(
     has(out, text)
 
 
-RELOCK_BRANCH = "relock/2026-12-08"
-RELOCK = "The daily relock (bats-lang/repository-prototype#269)."
-
-
 def relocked(
     git: Runner, bats: Runner, table: Mapping[str, str] | None = None
 ) -> tuple[int, str, dbl.Writing]:
@@ -105,28 +101,21 @@ def relocked(
     Returns:
         The exit status, what it printed and the ``gh`` it ran.
     """
-    answered = table or cliworld.answers(relock_pull())
+    answered = table or cliworld.answers(cliworld.relock_pull())
     return command(["act", "o/r", "3"], answered, (git, bats))
 
 
-def gated() -> Mapping[str, str]:
-    """Make what the repository answers for a green relock whose gate is pending.
+def gated(state: str = "pending") -> Mapping[str, str]:
+    """Make what the repository answers for a green relock whose gate is not green.
+
+    Args:
+        state: the gate's status.
 
     Returns:
         The answers by the path they are asked for.
     """
-    status = json.dumps([status_row("adversarial-review", "pending")])
-    return {**cliworld.answers(relock_pull()), "/status": status}
-
-
-def relock_pull() -> str:
-    """Make the daily relock's PR 3, green.
-
-    Returns:
-        The PR.
-    """
-    head = {"sha": world.HEAD, "ref": RELOCK_BRANCH, "repo": {"full_name": "o/r"}}
-    return world.pull(body=RELOCK, head=head, labels=[])
+    rows = json.dumps([status_row("adversarial-review", state)])
+    return {**cliworld.answers(cliworld.relock_pull()), "/status": rows}
 
 
 def unpinned(table: Mapping[str, str] | None, said: str) -> None:
@@ -172,10 +161,17 @@ class TestRelock(unittest.TestCase):
         has(out, "couldn't find remote ref")
         same((bats.ran, gh.written), ([], []))
 
-    def test_a_pending_gate_names_the_action_that_sets_it(self) -> None:
-        """A relock whose ``adversarial-review`` is pending is not merged (#612)."""
-        _, out, _ = command(["next", "--repo", "o/r"], gated())
-        has(out, "GATE_RELOCK: PR #3: a relock PR whose gate is pending")
+    def test_a_pending_or_failed_gate_names_the_action_that_sets_it(self) -> None:
+        """A relock whose gate is pending or failed is reviewed (#612, #643)."""
+        for state in ("pending", "failure"):
+            _, out, _ = command(["next", "--repo", "o/r"], gated(state))
+            has(out, "GATE_RELOCK: PR #3: a relock PR whose gate is pending")
+
+    def test_a_failed_gate_is_not_named_among_the_failed_checks(self) -> None:
+        """A relock with a red ``ci`` and a failed gate is told to fix ``ci`` only."""
+        red = world.checks(("ci", "completed", "failure"))
+        table = {**gated("failure"), "check-runs": red}
+        has(command(["next", "--repo", "o/r"], table)[1], "failed checks ci\n")
 
     def test_the_action_posts_the_gate_review_of_the_head_after_the_check(
         self,
@@ -215,12 +211,12 @@ class TestRelock(unittest.TestCase):
 
     def test_a_relock_waiting_for_its_checks_is_not_merged(self) -> None:
         """A relock with a running check waits, as any PR does."""
-        table = cliworld.answers(relock_pull(), checks=cliworld.PENDING)
+        table = cliworld.answers(cliworld.relock_pull(), checks=cliworld.PENDING)
         nothing_written(["act", "o/r", "3"], table, 0, "Waiting(on=<Awaited.CHECK_RUN")
 
     def test_next_names_the_action_and_orders_it_with_the_work(self) -> None:
         """The relock is an action, so a wait comes after it."""
-        table = cliworld.queued(relock_pull(), 1)
+        table = cliworld.queued(cliworld.relock_pull(), 1)
         _, out, _ = command(["next", "--repo", "o/r"], table)
         assert_that(
             out,
@@ -231,7 +227,7 @@ class TestRelock(unittest.TestCase):
 
     def test_a_relock_holds_under_a_hold(self) -> None:
         """The merge of a relock is held like any merge."""
-        table = cliworld.answers(relock_pull())
+        table = cliworld.answers(cliworld.relock_pull())
         nothing_written(
             ["act", "o/r", "3", "--hold"], table, 0, "Waiting(on=<Awaited.HOLD"
         )
