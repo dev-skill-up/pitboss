@@ -7,11 +7,11 @@ import dataclasses
 import json
 from collections.abc import Mapping, Sequence
 
-from pitboss import hub
+from pitboss import digests, hub
 
 from . import world
 from .doubles import Answering, Table
-from .real import PullAnswers, first_page
+from .real import PullAnswers, first_page, pull_field, read_answers
 
 Runs = Sequence[tuple[str, str, str | None]]
 # Checks of quire's CI by name: the ones its base requires, and check-ready.
@@ -169,3 +169,11 @@ def table_of(case: Case) -> Mapping[str, str]:
         **{f"collaborators/{k}/permission": v for k, v in case.permissions.items()},
         f"pulls/{n}": json.dumps([{**pull, **case.pull}]),
     }
+
+
+# quire#1157 as GitHub answered it on 2026-12-01 (``real.py``), plan-checked.
+QUIRE_PULL = read_answers("bats-lang/quire", 1157)
+QUIRE_1157 = ("bats-lang/quire", "1157")
+PLAN = digests.plan_digests(str(pull_field(QUIRE_PULL, "body")))[0]
+CHECKED = Case(pr=QUIRE_PULL, comments=(plan_check("ok", PLAN),))
+OPEN = dataclasses.replace(CHECKED, pull={"draft": False})

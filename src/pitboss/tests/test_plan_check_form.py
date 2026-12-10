@@ -16,24 +16,29 @@ from collections.abc import Sequence
 
 from hamcrest import assert_that, equal_to
 
-from pitboss import cli, digests, machine, ready
+from pitboss import cli, machine, ready
 from pitboss.kinds import Action as Verb
 from pitboss.kinds import Tag
 
 from .cliworld import run
-from .readyworld import Case, answers, plan_check
-from .real import pull_field, read_answers
+from .readyworld import OPEN, PLAN, QUIRE_1157, Case, answers, plan_check
 
-QUIRE_PULL = read_answers("bats-lang/quire", 1157)
-QUIRE_1157 = ("bats-lang/quire", "1157")
-PLAN = digests.plan_digests(str(pull_field(QUIRE_PULL, "body")))[0]
-UNCHECKED = Case(pr=QUIRE_PULL, pull={"draft": False})
-CASES = {
-    Tag.PLAN_UNCHECKED: UNCHECKED,
-    Tag.PLAN_REFUSED: dataclasses.replace(
-        UNCHECKED, comments=(plan_check("refused", PLAN),)
-    ),
-}
+UNCHECKED = dataclasses.replace(OPEN, comments=())
+
+
+def checked(word: str) -> Case:
+    """The PR with one plan check of its Plan.
+
+    Args:
+        word: what the check says.
+
+    Returns:
+        The case.
+    """
+    return dataclasses.replace(UNCHECKED, comments=(plan_check(word, PLAN),))
+
+
+CASES = {Tag.PLAN_UNCHECKED: UNCHECKED, Tag.PLAN_REFUSED: checked("refused")}
 REVIEW = (
     *("--plan", "approved", "--execution", "approved", "--text", "fine"),
     *("--overlap-check", "none", "--quarantine-check", "none", "--race-check", "none"),
@@ -102,10 +107,10 @@ class TestPlanCheckForm(unittest.TestCase):
 
     def test_no_form_is_due_after_the_review(self) -> None:
         """Checked and reviewed: no form is due, and the command says so."""
-        checked = dataclasses.replace(UNCHECKED, comments=(plan_check("ok", PLAN),))
-        _, review = command("review-form", checked, *REVIEW)
+        passed = checked("ok")
+        _, review = command("review-form", passed, *REVIEW)
         reviewed = dataclasses.replace(
-            checked, comments=(*checked.comments, review.split(ready.END)[0])
+            passed, comments=(*passed.comments, review.split(ready.END)[0])
         )
         said = io.StringIO()
         with contextlib.redirect_stderr(said):
