@@ -109,9 +109,9 @@ class Project:
             args: the arguments of ``gh``.
 
         Returns:
-            The answer of the repository its path names.
+            The answer of the repository its path names, in any case, as GitHub's.
         """
-        return self.repos[args[-1].split("/")[2]](args)
+        return self.repos[args[-1].split("/")[2].lower()](args)
 
 
 def next_lines(**repos: hub.Runner) -> Sequence[str]:
@@ -127,6 +127,22 @@ def next_lines(**repos: hub.Runner) -> Sequence[str]:
     code, out = run_with(cli.main, "next", *named, call=Project(repos=repos))
     assert_that(code, equal_to(0))
     return out.splitlines()
+
+
+def fixing(ticket: str) -> Sequence[str]:
+    """Run ``next`` over PR 3 of ``o/r``, which fixes a ticket, and ``o/tickets``.
+
+    Args:
+        ticket: the ticket the PR's body names, as ``owner/name#number``.
+
+    Returns:
+        The lines it printed; ``o/tickets`` has the p0 ticket 5 and the p1 ticket 6.
+    """
+    body = world.BODY.replace("Fixes #7", f"Fixes {ticket}")
+    return next_lines(
+        r=repository([pull_row(3, 1)], REVIEWED, body=body),
+        tickets=repository([row(5, 1, "p0"), row(6, 1, "p1")]),
+    )
 
 
 UNREVIEWED = (world.PLAN_OK,)
@@ -177,13 +193,13 @@ class TestOrder(unittest.TestCase):
 
     def test_a_pull_takes_the_priority_of_a_ticket_elsewhere(self) -> None:
         """A PR that fixes a ticket of another repository ranks at that ticket's."""
-        body = world.BODY.replace("Fixes #7", "Fixes o/tickets#5")
-        lines = next_lines(
-            r=repository([pull_row(3, 1)], REVIEWED, body=body),
-            tickets=repository([row(5, 1, "p0"), row(6, 1, "p1")]),
-        )
+        lines = fixing("o/tickets#5")
         assert_that(lines[0], equal_to("p0 o/r MERGE: PR #3: merge it"))
         assert_that(lines[1], contains_string("p0 o/tickets PR_CREATE: ticket #5"))
+
+    def test_a_fixed_repository_is_named_in_any_case(self) -> None:
+        """``Fixes O/Tickets#5`` is ticket 5 of ``--repo o/tickets`` (#630)."""
+        assert_that(fixing("O/Tickets#5")[0], equal_to("p0 o/r MERGE: PR #3: merge it"))
 
     def test_an_unreadable_answer_ranks_last(self) -> None:
         """An issues answer that cannot be read is said, after what can be ranked."""
