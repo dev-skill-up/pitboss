@@ -20,6 +20,7 @@ from . import patterns as pat
 
 READY = ["api", "-X", "POST", "repos/o/r/pulls/3/ccr/ready_for_review"]
 ARM = ["api", "-X", "PUT", "repos/o/r/pulls/3/ccr/auto_merge", "-f"]
+OUT, WROTE = pat.ran(Verb.UNDRAFT, s.DraftApproved(pr=dbl.PR))
 
 
 class TestUndraftArms(unittest.TestCase):
@@ -27,9 +28,8 @@ class TestUndraftArms(unittest.TestCase):
 
     def test_the_writes(self) -> None:
         """Ready for review, then auto-merge, and the action is UNDRAFT."""
-        out, wrote = pat.ran(Verb.UNDRAFT, s.DraftApproved(pr=dbl.PR))
         assert_that(
-            (out, wrote),
+            (OUT, WROTE),
             equal_to(
                 (
                     actions.Done(do=Verb.UNDRAFT),
@@ -43,6 +43,5 @@ class TestUndraftArms(unittest.TestCase):
 
     def test_the_calls(self) -> None:
         """What ``gh`` is asked, in order: the ready call, then the auto-merge call."""
-        _, wrote = pat.ran(Verb.UNDRAFT, s.DraftApproved(pr=dbl.PR))
-        calls = [list(c[: len(ARM)]) for w in wrote for c in pat.calls_of(w)]
+        calls = [list(c[: len(ARM)]) for w in WROTE for c in pat.calls_of(w)]
         assert_that(calls, equal_to([READY, ARM]))

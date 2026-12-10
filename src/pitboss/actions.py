@@ -23,6 +23,8 @@ Branching = s.Plain | s.Behind
 Pushing = s.NoSections | s.CheckRed | s.Rejected
 Reviewing = composed.Reviewable
 PlanChecking = s.Subjected | s.PlanRefused
+# Ready for review, then auto-merge (keyword: undraft-arms).
+UNDRAFT_WRITES = (Verb.UNDRAFT, Verb.ENQUEUE)
 
 
 def merge_at_head(pr: Handle, hub: Hub) -> Outcome:
@@ -82,7 +84,10 @@ def enqueue(state: s.Queueable, ask: Ask, hub: Hub) -> Outcome:
 
 
 def undraft(state: s.Plain, ask: Ask, hub: Hub) -> Outcome:
-    """Mark the PR ready.
+    """Mark the PR ready, then enable its auto-merge, so it merges on green.
+
+    GitHub arms no draft and no PR already green, so this is the moment
+    (keyword: undraft-arms, pitboss#667).
 
     Args:
         state: the PR.
@@ -92,7 +97,8 @@ def undraft(state: s.Plain, ask: Ask, hub: Hub) -> Outcome:
     Returns:
         ``Done``.
     """
-    return written(hub, Write(do=Verb.UNDRAFT, number=state.pr.number))
+    [written(hub, Write(do=d, number=state.pr.number)) for d in UNDRAFT_WRITES]
+    return Done(do=Verb.UNDRAFT)
 
 
 def update_branch(state: Branching, ask: Ask, hub: Hub) -> Outcome:
