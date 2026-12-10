@@ -184,6 +184,20 @@ def add_pressure(sub: "argparse._SubParsersAction[argparse.ArgumentParser]") -> 
     ).add_argument("repos", nargs="+", metavar="REPO")
 
 
+def add_lint(sub: "argparse._SubParsersAction[argparse.ArgumentParser]") -> None:
+    """Add ``lint pins``: the files named, or ``--discover`` (keyword: lint-pins).
+
+    Args:
+        sub: the commands.
+    """
+    lints = sub.add_parser("lint").add_subparsers(dest="lint", required=True)
+    pins = lints.add_parser(
+        "pins", help="refuse the inputs of CI that move under a passing commit"
+    )
+    pins.add_argument("files", nargs="*", metavar="FILE")
+    pins.add_argument("--discover", action="count", default=0)
+
+
 def command_line(repo_words: Iterable[str]) -> argparse.ArgumentParser:
     """Build the command line.
 
@@ -204,6 +218,7 @@ def command_line(repo_words: Iterable[str]) -> argparse.ArgumentParser:
     following.add_argument("--repo", action="append", required=True)
     add_hold(following)
     add_pressure(sub)
+    add_lint(sub)
     for every in (sub.add_parser("census"), sub.add_parser("owner-count")):
         every.add_argument("owner")
         every.add_argument("--repo", action="append", default=[])
