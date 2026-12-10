@@ -44,6 +44,8 @@ def head_of(pr: PullAnswers) -> Mapping[str, object]:
 
 
 HEAD = head_of(PR)
+HEAD_REPO = HEAD["repo"]
+assert isinstance(HEAD_REPO, dict)
 LINE = "bats-lang/repository-prototype#1002: {}"
 OPEN: Mapping[str, object] = {
     "state": "open",
@@ -65,6 +67,13 @@ ARMED: Mapping[str, object] = {
 }
 # The same body on a branch the workflow does not push: a person's PR.
 LOOKALIKE: Mapping[str, object] = {**OPEN, "head": {**HEAD, "ref": "publishing/x"}}
+# The same body and branch from a fork, or from a fork since deleted: anyone may open
+# those, so they are a person's PR.
+FORK: Mapping[str, object] = {
+    **OPEN,
+    "head": {**HEAD, "repo": {**HEAD_REPO, "full_name": "other/repository"}},
+}
+DELETED_FORK: Mapping[str, object] = {**OPEN, "head": {**HEAD, "repo": None}}
 
 
 def answered(pull: Mapping[str, object], pr: PullAnswers = PR) -> hub.Runner:
@@ -152,6 +161,8 @@ class TestPublished(unittest.TestCase):
             "disarmed, as at 02:47:34Z": (OPEN, PR, ("MERGEABLE -> MERGE",) * 2),
             "a stale lint": (OPEN, stale, ("OUTDATED -> RERUN", "MERGEABLE -> MERGE")),
             "another branch": (LOOKALIKE, PR, ("NO_SECTIONS -> PUSH",) * 2),
+            "the same from a fork": (FORK, PR, ("NO_SECTIONS -> PUSH",) * 2),
+            "from a deleted fork": (DELETED_FORK, PR, ("NO_SECTIONS -> PUSH",) * 2),
         }
         for name, (pull, pr, said) in cases.items():
             with self.subTest(name):
