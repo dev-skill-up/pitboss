@@ -19,6 +19,31 @@ class Ref:
     number: int
 
 
+def folded(repo: str) -> str:
+    """Name a repository as one string whatever its case, as GitHub does (ref-case).
+
+    Args:
+        repo: ``owner/name`` in any case.
+
+    Returns:
+        The name folded.
+    """
+    return repo.casefold()
+
+
+def ticket_ref(repo: str, number: int) -> Ref:
+    """Name a ticket, its repository folded, so two names of it are one (ref-case).
+
+    Args:
+        repo: ``owner/name`` in any case.
+        number: the ticket.
+
+    Returns:
+        The ref.
+    """
+    return Ref(repo=folded(repo), number=number)
+
+
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
 class Handle:
     """What names a PR and what it says it fixes.
