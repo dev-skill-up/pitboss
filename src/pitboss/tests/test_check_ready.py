@@ -257,23 +257,29 @@ class TestCheckReadyStates(unittest.TestCase):
 
 
 class TestCheckReadyConditions(unittest.TestCase):
-    """What CI, the base and the merge queue give does not change the answer."""
+    """What CI, a base ahead of the PR and the merge queue give leaves the answer."""
 
     def test_ci_and_base_do_not_change_an_unchecked_pr(self) -> None:
-        """Conflict, behind, red, running, none run: no plan check is not ready."""
+        """Behind, red, running, none run: no plan check is not ready.
+
+        A conflict is read as the sweep reads it, CONFLICT, not ready either
+        (pitboss#662).
+        """
         found = {c: ready(CONDITIONS[c](UNCHECKED)) for c in CONDITIONS}
-        assert_that(found, equal_to({c: (1, "PLAN_UNCHECKED") for c in CONDITIONS}))
+        expected = {c: (1, "PLAN_UNCHECKED") for c in CONDITIONS}
+        assert_that(found, equal_to({**expected, "conflicting": (1, "CONFLICT")}))
 
     def test_ci_and_base_do_not_change_a_ready_pr(self) -> None:
-        """Conflict, behind, red, running, none run: a reviewed PR is ready.
+        """Behind, red, running, none run: a reviewed PR is ready.
 
         The state named past the review is the one its checks are in, a failure
         not read (pitboss#595): ``android / smoke-test``, which the base requires,
-        has no run in ``red`` and ``none run``.
+        has no run in ``red`` and ``none run``. A conflict cannot merge: CONFLICT,
+        as the sweep reads it (pitboss#662).
         """
         found = {c: ready(CONDITIONS[c](REVIEWED)) for c in CONDITIONS}
         expected = {
-            "conflicting": (0, "QUEUEABLE"),
+            "conflicting": (1, "CONFLICT"),
             "behind": (0, "MERGEABLE"),
             "red": (0, "RECHECK_MISSING"),
             "running": (0, "CHECKS_PENDING"),
