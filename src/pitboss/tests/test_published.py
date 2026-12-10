@@ -23,8 +23,8 @@ from pitboss import facet_types as fc
 
 from .cliworld import run
 from .doubles import Answering, Table
-from .readyworld import Case, table_of, with_statuses
-from .real import PullAnswers, first_row, pull_field, read_answers
+from .readyworld import GREEN_RUNS, Case, table_of, with_statuses
+from .real import PullAnswers, first_row, pull_field, read_answers, unmarked
 
 PR = read_answers("bats-lang/repository-prototype", 1002)
 
@@ -102,6 +102,35 @@ def lines(pull: Mapping[str, object], pr: PullAnswers = PR) -> Sequence[str]:
     ]
 
 
+# quire#1375 (real, ``data/``, pitboss#660): plan-checked, reviewed and approved at its
+# head, its base's rules keep a merge queue; read with its .md lines left out.
+QUIRE = unmarked(read_answers("bats-lang/quire", 1375))
+QUIRE_OPEN: Mapping[str, object] = {
+    "state": "open",
+    "merged": False,
+    "auto_merge": None,
+}
+# Its checks green, ``check-ready`` among them.
+QUIRE_GREEN = (*GREEN_RUNS, ("check-ready", "completed", "success"))
+QUIRE_ARMED: Mapping[str, object] = {**QUIRE_OPEN, "auto_merge": ARMED["auto_merge"]}
+
+
+def quire_line(pull: Mapping[str, object]) -> str:
+    """Read quire#1375 with its checks green, and say it as ``census`` does.
+
+    Args:
+        pull: the fields put back.
+
+    Returns:
+        Its state and the action the machine takes.
+    """
+    call = Answering(
+        inner=Table(answers=table_of(Case(pr=QUIRE, pull=pull, checks=QUIRE_GREEN)))
+    )
+    texts = hub.fetch(call, QUIRE.repo, QUIRE.number)
+    return census.line(QUIRE.repo, parse.pull(texts, QUIRE.repo, QUIRE.number))
+
+
 class TestPublished(unittest.TestCase):
     """The publish workflow's PR is read by its checks alone."""
 
@@ -119,7 +148,7 @@ class TestPublished(unittest.TestCase):
         """Each shape of it is one state, said for the whole PR and without its CI."""
         stale = with_statuses(PR, ("guidelines-lint", "failure"))
         cases = {
-            "armed, as at 02:46Z": (ARMED, PR, ("QUEUED -> WAIT",) * 2),
+            "armed, as at 02:46Z": (ARMED, PR, ("MERGEABLE -> MERGE",) * 2),
             "disarmed, as at 02:47:34Z": (OPEN, PR, ("MERGEABLE -> MERGE",) * 2),
             "a stale lint": (OPEN, stale, ("OUTDATED -> RERUN", "MERGEABLE -> MERGE")),
             "another branch": (LOOKALIKE, PR, ("NO_SECTIONS -> PUSH",) * 2),
@@ -134,6 +163,14 @@ class TestPublished(unittest.TestCase):
         printed = run(
             cli.main, "check-ready", PR.repo, str(PR.number), call=answered(ARMED)
         )
-        wait = "in the merge queue or bound for it; wait for the queue"
-        said = f"{LINE.format('QUEUED -> WAIT')}: PR #1002: {wait}\n"
+        said = f"{LINE.format('MERGEABLE -> MERGE')}: PR #1002: merge it\n"
         assert_that(printed, equal_to((0, said)))
+
+    def test_a_queue_keeps_its_wait(self) -> None:
+        """quire#1375, whose base keeps a merge queue, armed and green: GitHub queues it.
+
+        Without auto-merge it is enqueued, as before (pitboss#660).
+        """
+        found = [quire_line(x) for x in (QUIRE_ARMED, QUIRE_OPEN)]
+        said = ["QUEUED -> WAIT", "QUEUEABLE -> ENQUEUE"]
+        assert_that(found, equal_to([f"bats-lang/quire#1375: {x}" for x in said]))
