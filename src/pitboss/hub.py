@@ -10,7 +10,6 @@ from . import based, learn, outcomes, pulls, seen, trust, vouching, waiting, wri
 from .runner import Runner as Runner, get as get
 from . import handles
 from .kinds import Action as Verb
-from .outcomes import Unpinning
 
 
 def call_program(program: str, args: Sequence[str]) -> str:
@@ -287,46 +286,6 @@ class Dry:
             w: the write.
         """
         self._held.append(w)
-
-
-def pins_checked(git: Runner, bats: Runner, w: writes.Write) -> None:
-    """Fetch a PR's base and head, then run ``bats pins-check`` on them.
-
-    The check reads the base as ``origin/<base>`` and the head as its sha; only
-    the exit status of each program is read.
-
-    Args:
-        git: runs ``git``.
-        bats: runs ``bats``.
-        w: the write; ``branch`` is the base, ``number`` the PR, ``head`` its sha.
-
-    Raises:
-        Unpinning: the pins-check exited non-zero; it carries what it said.
-    """
-    git(["fetch", "origin", w.branch, f"pull/{w.number}/head"])
-    try:
-        bats(["pins-check", f"origin/{w.branch}", w.head])
-    except outcomes.Failure as failure:
-        raise Unpinning(failure.message) from failure
-
-
-@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
-class Pinning:
-    """The edge of a relock's merge: ``pins-check`` in the checkout, else GitHub."""
-
-    _github: writes.Hub
-    _git: Runner
-    _bats: Runner
-
-    def write(self, w: writes.Write) -> None:
-        """Write one action: the pins-check runs here, any other write goes to GitHub.
-
-        Args:
-            w: the write.
-        """
-        {Verb.PINS_CHECK: lambda x: pins_checked(self._git, self._bats, x)}.get(
-            w.do, self._github.write
-        )(w)
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)

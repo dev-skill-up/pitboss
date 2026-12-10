@@ -282,11 +282,15 @@ class Program:
     Attributes:
         status: its exit status.
         message: what it says on standard error when it fails.
+        answer: what it prints when it does not fail.
+        only: the one subcommand that exits with ``status``, every call when empty.
         ran: the arguments of each call, in order.
     """
 
     status: int = 0
     message: str = ""
+    answer: str = ""
+    only: str = ""
     ran: MutableSequence[Sequence[str]] = dataclasses.field(default_factory=list)
 
     def __call__(self, args: Sequence[str]) -> str:
@@ -296,12 +300,12 @@ class Program:
             args: the arguments after the program.
 
         Returns:
-            Nothing it printed.
+            Its answer.
 
         Raises:
-            outcomes.Failure: its status is not zero.
+            outcomes.Failure: its status is not zero, for this subcommand.
         """
         self.ran.append(args)
-        if self.status:
+        if self.status and self.only in ("", args[0]):
             raise outcomes.Failure.of(status=self.status, message=self.message)
-        return ""
+        return self.answer

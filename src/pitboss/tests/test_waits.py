@@ -88,6 +88,11 @@ def nothing_written(
     has(out, text)
 
 
+# The checkouts ``bats pins-check`` looks the pins up in (pitboss#688).
+CHECKOUTS = ("--compiler", "/w/bats", "--repository", "/w/repository-prototype")
+CHECKED = ["pins-check", "origin/main", world.HEAD, *CHECKOUTS]
+
+
 def relocked(
     git: Runner, bats: Runner, table: Mapping[str, str] | None = None
 ) -> tuple[int, str, dbl.Writing]:
@@ -102,7 +107,7 @@ def relocked(
         The exit status, what it printed and the ``gh`` it ran.
     """
     answered = table or cliworld.answers(cliworld.relock_pull())
-    return command(["act", "o/r", "3"], answered, (git, bats))
+    return command(["act", "o/r", "3", *CHECKOUTS], answered, (git, bats))
 
 
 def gated(state: str = "pending") -> Mapping[str, str]:
@@ -142,8 +147,8 @@ class TestRelock(unittest.TestCase):
         code, out, gh = relocked(git, bats)
         same(code, 0)
         has(out, "Done(do=<Action.MERGE_RELOCK")
-        same(git.ran, [["fetch", "origin", "main", "pull/3/head"]])
-        same(bats.ran, [["pins-check", "origin/main", world.HEAD]])
+        same(git.ran[1:], [["fetch", "origin", "main", "pull/3/head"]])
+        same(bats.ran, [CHECKED])
         same([c[3] for c in gh.written], ["repos/o/r/pulls/3/merge"])
 
     def test_a_check_that_exits_non_zero_is_its_own_outcome(self) -> None:
@@ -152,7 +157,9 @@ class TestRelock(unittest.TestCase):
 
     def test_a_fetch_that_fails_is_a_failure_and_the_check_is_not_run(self) -> None:
         """The program's status and message are the outcome; no pins-check, no merge."""
-        git = dbl.Program(status=128, message="fatal: couldn't find remote ref")
+        git = dbl.Program(
+            status=128, message="fatal: couldn't find remote ref", only="fetch"
+        )
         bats = dbl.Program()
         code, out, gh = relocked(git, bats)
         same(code, 1)
@@ -181,7 +188,7 @@ class TestRelock(unittest.TestCase):
         code, out, gh = relocked(dbl.Program(), bats, gated())
         same(code, 0)
         has(out, "Done(do=<Action.GATE_RELOCK")
-        same(bats.ran, [["pins-check", "origin/main", world.HEAD]])
+        same(bats.ran, [CHECKED])
         [call] = gh.written
         same(call[3], "repos/o/r/issues/3/comments")
         has(call[-1], "body=## Adversarial review")
@@ -207,7 +214,7 @@ class TestRelock(unittest.TestCase):
         bats = dbl.Program()
         _, _, gh = relocked(dbl.Program(), bats)
         [call] = gh.written
-        same(call[-2:], ["-f", f"sha={bats.ran[0][-1]}"])
+        same(call[-2:], ["-f", f"sha={bats.ran[0][2]}"])
 
     def test_a_relock_waiting_for_its_checks_is_not_merged(self) -> None:
         """A relock with a running check waits, as any PR does."""
