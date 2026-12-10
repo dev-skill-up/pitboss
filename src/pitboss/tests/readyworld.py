@@ -7,7 +7,8 @@ import dataclasses
 import json
 from collections.abc import Mapping, Sequence
 
-from pitboss import digests, hub
+from pitboss import digests, hub, parse
+from pitboss import facet_types as fc
 
 from . import world
 from .doubles import Answering, Table
@@ -107,26 +108,32 @@ def thread_of(case: Case) -> str:
     return json.dumps([[*kept, *added]])
 
 
-def with_statuses(pr: PullAnswers, *added: tuple[str, str]) -> PullAnswers:
+Status = tuple[str, str] | tuple[str, str, str]
+
+
+def with_statuses(pr: PullAnswers, *added: Status) -> PullAnswers:
     """A real PR whose head has more commit statuses, as a gate sets its own.
 
     Args:
         pr: the PR.
-        *added: each status to add: its context and its state (keyword: gate).
+        *added: each status to add: its context, its state and, when it has one,
+            its description (keyword: gate).
 
     Returns:
         The PR, its statuses answer with them after its own.
     """
     answer = pr.answers["status"]
     page, *rest = json.loads(answer)
+    newest = max((x["id"] for x in page["statuses"]), default=0)
     rows = [
         {
-            "id": number,
+            "id": newest + number,
             "context": context,
             "state": state,
+            "description": " ".join(said),
             "updated_at": page["statuses"][-1]["updated_at"],
         }
-        for number, (context, state) in enumerate(added, 1)
+        for number, (context, state, *said) in enumerate(added, 1)
     ]
     status = json.dumps([{**page, "statuses": [*page["statuses"], *rows]}, *rest])
     return dataclasses.replace(pr, answers={**pr.answers, "status": status})
@@ -142,6 +149,21 @@ def answers(case: Case) -> hub.Runner:
         The runner.
     """
     return Answering(inner=Table(answers=table_of(case)))
+
+
+def read_as(case: Case, sight: fc.Sight) -> str:
+    """Read a case as ``act`` (the whole PR) or ``check-ready`` (without CI) does.
+
+    Args:
+        case: the PR and its changes.
+        sight: what of it is looked at.
+
+    Returns:
+        The name of the tag of its state.
+    """
+    texts = hub.fetch(answers(case), case.pr.repo, case.pr.number)
+    state = parse.pull(texts, case.pr.repo, case.pr.number, parse.Gates(sight=sight))
+    return state.tag.name
 
 
 def table_of(case: Case) -> Mapping[str, str]:
