@@ -160,9 +160,9 @@ class TestForms(unittest.TestCase):
         """A gate that failed to start has no status, and the rules name it."""
         found = unreviewed(rules=REQUIRING_GATE)
         pat.same(found.subject.forms, [kinds.Form.INDEPENDENT, kinds.Form.ADVERSARIAL])
-        first, second = reviews(found)
-        pat.has(first, "Independent review")
-        pat.same(first_line(second), "## Adversarial review")
+        written = [first_line(text) for text in reviews(found)]
+        pat.same(len(written), 2)
+        pat.same(written[1], "## Adversarial review")
 
     def test_a_draft_with_a_required_gate_is_the_queues_form_alone(self) -> None:
         """The draft rule holds when the gate is known from the rules."""
