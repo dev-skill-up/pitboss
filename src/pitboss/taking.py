@@ -20,8 +20,10 @@ TAKES: Mapping[Verb, Set[str]] = {
 
 
 REQUIRES: Mapping[Verb, Sequence[str]] = {
-    Verb.REVIEW: ("execution", *CHECKS),
-    Verb.REVIEW_PLAN: CHECKS,
+    Verb.REVIEW: ("plan", "execution", *CHECKS),
+    Verb.REVIEW_PLAN: ("plan", *CHECKS),
+    Verb.PLAN_CHECK: ("verdict",),
+    Verb.RULING: ("ruling",),
     Verb.BLOCK: ("on",),
     Verb.BLOCK_TICKET: ("on",),
 }

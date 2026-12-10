@@ -45,11 +45,14 @@ MARKED = {"pulls/3/files": ADDS}
 NEEDED = "changes-needed"
 # Reviews that ask for changes: the Plan, the first or the last Execution grade.
 ASKING = (
-    ("--execution", NEEDED),
+    ("--plan", "approved", "--execution", NEEDED),
     ("--plan", NEEDED, "--execution", "approved"),
-    ("--execution", NEEDED, "--execution", "approved"),
-    ("--execution", "approved", "--execution", NEEDED),
-    ("--execution", "approved", "--execution", "approved", "--execution", NEEDED),
+    ("--plan", "approved", "--execution", NEEDED, "--execution", "approved"),
+    ("--plan", "approved", "--execution", "approved", "--execution", NEEDED),
+    (
+        *("--plan", "approved", "--execution", "approved"),
+        *("--execution", "approved", "--execution", NEEDED),
+    ),
 )
 # A diff that adds lines to files whose names end in "md" or "rst" but are not
 # .md or .rst files.

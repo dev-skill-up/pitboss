@@ -238,7 +238,9 @@ def approving(text: str = "") -> actions.Ask:
     Returns:
         The ask.
     """
-    return actions.Ask(text=text, execution=(kinds.Grade.APPROVED,))
+    return actions.Ask(
+        text=text, plan=kinds.Grade.APPROVED, execution=(kinds.Grade.APPROVED,)
+    )
 
 
 def briefed(found: any_state.State, part: str) -> None:
@@ -341,7 +343,7 @@ def plan_only(text: str) -> actions.Ask:
     Returns:
         The ask.
     """
-    return checked(actions.Ask(text=text))
+    return checked(actions.Ask(text=text, plan=kinds.Grade.APPROVED))
 
 
 def asked_with(runner: Writing, argument: str) -> None:

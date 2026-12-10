@@ -28,6 +28,8 @@ PLAN = digests.plan_digests(str(pull_field(QUIRE_PULL, "body")))[0]
 CHECKED = Case(pr=QUIRE_PULL, comments=(plan_check("ok", PLAN),))
 OPEN = dataclasses.replace(CHECKED, pull={"draft": False})
 CHECKS = (
+    "--plan",
+    "approved",
     "--overlap-check",
     "no published signature changes",
     "--quarantine-check",

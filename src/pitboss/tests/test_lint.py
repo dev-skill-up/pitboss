@@ -90,7 +90,7 @@ class TestComposed(unittest.TestCase):
     def test_a_plan_review_needs_them_too(self) -> None:
         """The review of a draft holds the same lines."""
         out, wrote = pat.ran(Verb.REVIEW_PLAN, DRAFT_UNREVIEWED, actions.Ask(text="x"))
-        why = "REVIEW_PLAN needs overlap_check, quarantine_check, race_check"
+        why = "REVIEW_PLAN needs plan, overlap_check, quarantine_check, race_check"
         pat.same(out, outcomes.Refused(do=Verb.REVIEW_PLAN, why=why))
         pat.same(wrote, [])
 
