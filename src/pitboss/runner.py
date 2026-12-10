@@ -6,6 +6,7 @@ from collections.abc import Callable, Sequence
 from typing import Protocol
 
 from . import outcomes
+from .bad import failed
 
 
 class Runner(Protocol):
@@ -26,6 +27,24 @@ class Runner(Protocol):
 Command = Callable[[argparse.Namespace, Runner, Runner], int]
 
 
+def answered(run: Runner, args: Sequence[str], path: str) -> str:
+    """Run ``gh`` on one REST path, saying a failure as the parser reads it.
+
+    Args:
+        run: runs ``gh``.
+        args: the arguments of ``gh``.
+        path: the path under the API root, named in a failure.
+
+    Returns:
+        What ``gh`` printed, or, when it failed, what it said with the path
+        (``bad.failed``), which the parser reads as an ``Unread`` (pitboss#690).
+    """
+    try:
+        return run(args)
+    except outcomes.Failure as failure:
+        return failed(path, failure.message)
+
+
 def get(run: Runner, path: str) -> str:
     """Read one REST path, every page, as text.
 
@@ -34,13 +53,9 @@ def get(run: Runner, path: str) -> str:
         path: the path under the API root.
 
     Returns:
-        What ``gh`` printed, or what it said when it failed: the parser reads either,
-        and text that is no answer is an ``Unparseable`` that quotes it.
+        What ``gh`` printed, or what it said when it failed (``answered``).
     """
-    try:
-        return run(["api", "--paginate", "--slurp", path])
-    except outcomes.Failure as failure:
-        return failure.message
+    return answered(run, ["api", "--paginate", "--slurp", path], path)
 
 
 def text(run: Runner, path: str) -> str:
@@ -52,9 +67,6 @@ def text(run: Runner, path: str) -> str:
 
     Returns:
         The text as one object ``{"text": ...}``, slurped as ``get`` answers, or
-        what ``gh`` said when it failed, which the parser cannot read.
+        what ``gh`` said when it failed (``answered``).
     """
-    try:
-        return json.dumps([{"text": run(["api", path])}])
-    except outcomes.Failure as failure:
-        return failure.message
+    return answered(lambda args: json.dumps([{"text": run(args)}]), ["api", path], path)
