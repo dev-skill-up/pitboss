@@ -12,6 +12,7 @@ from pitboss.kinds import Action as Verb, Tag
 from . import world
 from .doubles import checked
 from . import patterns as pat
+from .said import passing, steps_ruling
 
 
 def subject() -> s.Subject:
@@ -25,7 +26,9 @@ def subject() -> s.Subject:
     return found.subject
 
 
-def ruling(ask: actions.Ask = actions.Ask(text="go")) -> str:
+def ruling(
+    ask: actions.Ask = steps_ruling("go"),
+) -> str:
     """Write a ruling on a PR that was rejected again.
 
     Args:
@@ -74,7 +77,7 @@ def reviewed(kind: Tag, grade: kinds.Grade) -> None:
         kind: the state it is read as.
         grade: the Execution grade.
     """
-    ask = checked(actions.Ask(text="ok", execution=[grade]))
+    ask = checked(actions.Ask(text="ok", plan=kinds.Grade.APPROVED, execution=[grade]))
     text = pat.written(Verb.REVIEW, pat.planned(), ask)
     pat.state_is(kind, thread=[world.PLAN_OK, text])
 
@@ -101,7 +104,10 @@ class TestRoundTrip(unittest.TestCase):
 
     def test_plan_check_ok(self) -> None:
         """A passed plan check is read as passed."""
-        pat.state_is(Tag.UNREVIEWED, thread=[plan_check(actions.Ask(text="fine"))])
+        pat.state_is(
+            Tag.UNREVIEWED,
+            thread=[plan_check(passing("fine"))],
+        )
 
     def test_plan_check_refused(self) -> None:
         """A refused plan check is read as refused."""

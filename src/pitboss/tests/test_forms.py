@@ -2,12 +2,13 @@
 
 import unittest
 
-from pitboss import actions, digests
+from pitboss import digests
 from pitboss import states as s
 from pitboss.kinds import Action as Verb, Tag
 
 from . import shapes, world
 from . import patterns as pat
+from .said import passing
 from .patterns import narrowed
 
 OLD_REVIEW = f"Verdict: changes needed. Reviewed head {world.HEAD}."
@@ -113,6 +114,6 @@ class TestPlanEdited(unittest.TestCase):
         """Round trip: the action's comment ends PlanUnchecked."""
         first = pat.state(thread=[])
         first = narrowed(first, s.Subjected, Tag.PLAN_UNCHECKED)
-        _, wrote = pat.ran(Verb.PLAN_CHECK, first, actions.Ask(text="fine"))
+        _, wrote = pat.ran(Verb.PLAN_CHECK, first, passing("fine"))
         found = pat.state(thread=[wrote[0].text])
         shapes.checked_tag(found, Tag.UNREVIEWED)

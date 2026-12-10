@@ -11,12 +11,16 @@ from . import ticketed
 
 GATE_FIRST = "## Adversarial review"
 Reviewable = s.Subjected | s.Pinned | s.Refused
-GRADE_TEXT = {
+# The caller says each before its action runs (keyword: act-flags, pitboss#636).
+GRADE_TEXT: Mapping[kinds.Grade | None, str] = {
     kinds.Grade.APPROVED: "approved",
     kinds.Grade.CHANGES_NEEDED: "changes needed",
 }
-VERDICT_TEXT = {kinds.Verdict.OK: "ok", kinds.Verdict.REFUSED: "refused"}
-RULING_TEXT = {
+VERDICT_TEXT: Mapping[kinds.Verdict | None, str] = {
+    kinds.Verdict.OK: "ok",
+    kinds.Verdict.REFUSED: "refused",
+}
+RULING_TEXT: Mapping[kinds.Ruling | None, str] = {
     kinds.Ruling.STEPS: "do these steps",
     kinds.Ruling.ESCALATE: "escalate to the owner",
 }

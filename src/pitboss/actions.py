@@ -6,6 +6,7 @@ What it would branch on is already in the state the parser gave.
 from collections.abc import Sequence
 
 from . import composed
+from . import kinds
 from .handles import Handle
 from . import states as s
 from . import ticket_states
@@ -382,5 +383,5 @@ def gate_relock(state: s.Plain, ask: Ask, hub: Hub) -> Outcome:
     pr = state.pr
     pins_checked(pr, hub)
     said = f"`bats pins-check origin/{pr.base} {pr.head}` exited zero: only pins moved."
-    text = composed.gate_text(Ask(text=said), state)
+    text = composed.gate_text(Ask(text=said, plan=kinds.Grade.APPROVED), state)
     return writes(hub, Verb.GATE_RELOCK, pr.number, [text])

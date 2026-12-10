@@ -14,6 +14,7 @@ from pitboss.kinds import Action as Verb, Tag
 from . import world
 from . import doubles as dbl
 from . import patterns as pat
+from .said import steps_ruling
 from hamcrest import assert_that, contains_string
 
 from .patterns import approving, has, typed, same, written, narrowed
@@ -71,7 +72,7 @@ class TestActions(unittest.TestCase):
 
     def test_ruling(self) -> None:
         """Ruling."""
-        ask = actions.Ask(text="go")
+        ask = steps_ruling("go")
         _, wrote = pat.ran(
             Verb.RULING,
             s.RejectedAgain(pr=dbl.PR, reasons=[], subject=dbl.SUBJECT),
@@ -122,7 +123,7 @@ class TestActions(unittest.TestCase):
         has(wrote.body, "(evidence: `bats check`)")
 
 
-UNGRADED = dbl.checked(actions.Ask())
+UNGRADED = dbl.checked(actions.Ask(plan=kinds.Grade.APPROVED))
 
 
 class TestReview(unittest.TestCase):
@@ -133,7 +134,7 @@ class TestReview(unittest.TestCase):
         _, wrote = pat.ran(
             Verb.REVIEW_PLAN,
             dbl.DRAFT_UNREVIEWED,
-            dbl.checked(actions.Ask(text="why")),
+            dbl.checked(actions.Ask(text="why", plan=kinds.Grade.APPROVED)),
         )
         text = wrote[0].text
         has(text, "of head " + "h" * 40 + ": approved")
@@ -146,7 +147,11 @@ class TestReview(unittest.TestCase):
 
     def test_both_graded(self) -> None:
         """Both graded."""
-        ask = dbl.checked(actions.Ask(execution=[kinds.Grade.CHANGES_NEEDED]))
+        ask = dbl.checked(
+            actions.Ask(
+                plan=kinds.Grade.APPROVED, execution=[kinds.Grade.CHANGES_NEEDED]
+            )
+        )
         text = written(Verb.REVIEW, dbl.UNREVIEWED, ask)
         has(text, ": changes needed")
         has(text, "Execution: changes needed")
@@ -156,7 +161,11 @@ class TestReview(unittest.TestCase):
         """Composed review is read back."""
         state = parse.pull(world.pull_texts(thread=[world.PLAN_OK]), "o/r", 3)
         state = narrowed(state, s.Subjected, Tag.UNREVIEWED)
-        ask = dbl.checked(actions.Ask(execution=[kinds.Grade.APPROVED], text="ok"))
+        ask = dbl.checked(
+            actions.Ask(
+                plan=kinds.Grade.APPROVED, execution=[kinds.Grade.APPROVED], text="ok"
+            )
+        )
         spy = dbl.Spy()
         dispatch.run(Verb.REVIEW, state, ask, spy)
         again = parse.pull(

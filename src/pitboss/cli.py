@@ -309,9 +309,9 @@ def asked(options: argparse.Namespace) -> actions.Ask:
     """
     return actions.Ask(
         text=options.text,
-        verdict=arguments.VERDICTS[options.verdict],
-        ruling=arguments.RULINGS[options.ruling],
-        plan=arguments.GRADES[options.plan],
+        verdict=arguments.VERDICTS.get(options.verdict),
+        ruling=arguments.RULINGS.get(options.ruling),
+        plan=arguments.GRADES.get(options.plan),
         execution=tuple(arguments.GRADES[g] for g in options.execution),
         branch=options.branch,
         on=tuple(blocking.items_of(options.on, options.repo)),
