@@ -8,12 +8,12 @@ import tempfile
 import unittest
 from collections.abc import Sequence
 
-from hamcrest import assert_that, equal_to
+from hamcrest import assert_that, contains_string, equal_to, is_not
 
 from pitboss import cli, hub, machine, outcomes, worktree_states, worktrees
 from pitboss.kinds import Action as Verb
 
-from .cliworld import run
+from .cliworld import fake, run
 
 
 def gh(args: Sequence[str]) -> str:
@@ -136,3 +136,60 @@ class Detached(unittest.TestCase):
         root, tree = detached_worktree(self)
         git_in(tree, "commit", "-q", "--allow-empty", "-m", "second")
         kept_says(self, root, "its branch has commits no remote has")
+
+
+def sweep_says(root: pathlib.Path) -> str:
+    """Run ``next`` on the repository with the directory of worktrees, real ``git``.
+
+    Args:
+        root: the directory of worktrees.
+
+    Returns:
+        What it printed.
+    """
+    git = functools.partial(hub.call_program, "git")
+    argv = ("next", "--repo", "o/r", "--worktrees", str(root))
+    return run(cli.main, *argv, call=fake(), git=git)[1]
+
+
+def act_on(tree: pathlib.Path) -> tuple[int, str]:
+    """Run ``act-worktree`` on a worktree, real ``git``.
+
+    Args:
+        tree: the worktree.
+
+    Returns:
+        The status and what it printed.
+    """
+    git = functools.partial(hub.call_program, "git")
+    return run(cli.main, "act-worktree", "o/r", str(tree), call=gh, git=git)
+
+
+class Sweeping(unittest.TestCase):
+    """The sweep's own output names a finished worktree, and ``act`` removes it."""
+
+    def test_next_says_a_stale_worktree_and_its_action(self) -> None:
+        """The line of a worktree that holds nothing is the machine's action."""
+        root, tree = detached_worktree(self)
+        assert_that(sweep_says(root), contains_string(f"REMOVE_WORKTREE: {tree}: "))
+
+    def test_next_says_nothing_of_a_worktree_that_holds_something(self) -> None:
+        """A dirty tree has no line."""
+        root, tree = detached_worktree(self)
+        (tree / "x").write_text("x")
+        assert_that(sweep_says(root), is_not(contains_string("REMOVE_WORKTREE")))
+
+    def test_act_removes_it(self) -> None:
+        """The action the line names is run, and the checkout is gone."""
+        _, tree = detached_worktree(self)
+        code, out = act_on(tree)
+        assert_that((code, tree.exists()), equal_to((0, False)))
+        assert_that(out, contains_string("Done(do=<Action.REMOVE_WORKTREE"))
+
+    def test_act_leaves_a_worktree_that_holds_something(self) -> None:
+        """A dirty tree is refused and stays."""
+        _, tree = detached_worktree(self)
+        (tree / "x").write_text("x")
+        code, out = act_on(tree)
+        assert_that((code, tree.exists()), equal_to((1, True)))
+        assert_that(out, contains_string("its tree is not clean"))
