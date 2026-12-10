@@ -23,6 +23,7 @@ from . import (
     machine,
     overdue,
     parse,
+    pins_cli,
     pressing,
     pressure,
     pull_numbers,
@@ -338,6 +339,7 @@ COMMANDS = {
     "clean-worktrees": worktrees.clean_worktrees_command,
     **ready.commands(parse.pull, asked, dispatch.run),
     "next": next_command,
+    "lint": pins_cli.lint_command,
     **inspecting.commands(
         inspecting.Reading(
             listing=listing, live=repos.live_names, issues=ranking.open_issues
