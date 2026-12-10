@@ -40,6 +40,22 @@ REVIEW_REFUSED = "review:"
 BODY_REFUSED = "PR body:"
 BODY_LINTS = {"text-lint"}
 GATES = {"adversarial-review": Form.ADVERSARIAL}
+# The reasons a gate's pending status gives for a review it cannot read (pwa's
+# review-gate.yml, ``why_not``): only a new comment ends them (pitboss#686).
+GATE_MALFORMED = frozenset(
+    {
+        "The newest review has a code fence; use inline code",
+        "The newest review has HTML; use plain text",
+        "The newest review has a link or footnote definition",
+        "The newest review has invisible characters",
+        "The newest review has non-ASCII letters or marks",
+        "The newest review's first line is not exactly ## Adversarial review",
+        "The newest review has no single exact Verdict line",
+        "Approved, but not with one line Reviewed: <head SHA>",
+        "The newest review was edited: a new verdict needs a new comment",
+        "The newest review is a formal review: only a comment can approve",
+    }
+)
 RED = {
     "failure",
     "cancelled",
@@ -166,10 +182,14 @@ def status_state(row: Fields, last: datetime.datetime | None) -> Light:
 
     Returns:
         Its light; ``OUTDATED`` when it is red, listens for a comment, and is older
-        than ``last``.
+        than ``last``; ``REFUSED`` when a gate is pending for want of a readable
+        review.
     """
     light = status_light(row)
     name = STATUS_TEXT(row, "context")
+    said = text_or_empty(STATUSES, row, "description")
+    if light is Light.PENDING and name in GATES and said in GATE_MALFORMED:
+        return Light.REFUSED
     if light is Light.RED and name in BODY_LINTS:
         return Light.BODY_REFUSED if body_refusal_of(row) else light
     if light is not Light.RED or name not in RERUN_BY_COMMENT:
