@@ -221,7 +221,7 @@ class TestRelock(unittest.TestCase):
         assert_that(
             out,
             starts_with(
-                "none o/r MERGE_RELOCK: PR #3: a relock PR: run `bats pins-check`"
+                "p0 o/r MERGE_RELOCK: PR #3: a relock PR: run `bats pins-check`"
             ),
         )
 
