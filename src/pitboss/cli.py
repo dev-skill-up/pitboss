@@ -162,7 +162,7 @@ def read_ticket(
     """
     text = hub.at(run, "repos", repo, f"issues/{number}")
     known = known_of(run, text, repo)
-    ref = handles.Ref(repo=repo, number=number)
+    ref = handles.ticket_ref(repo, number)
     found = tickets.issue(text, ref, read_open(run, repo, gates), known)
     if found is None:
         return None

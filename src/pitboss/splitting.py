@@ -89,7 +89,9 @@ def staged(text: str, repo: str) -> Sequence[handles.Ref]:
         Each item once, in the order of its address; an item of another repository
         is not broken along its steps from here.
     """
-    return blocking.ordered(r for _, r in stages_of(text, repo) if r.repo == repo)
+    return blocking.ordered(
+        r for _, r in stages_of(text, repo) if r.repo == handles.folded(repo)
+    )
 
 
 def listed(text: str) -> Sequence[Stage]:
@@ -196,7 +198,7 @@ def split_of(
     steps = [
         (n, r)
         for n, r in stages_of(form.body, repo)
-        if r in open_ones and r.repo == repo
+        if r in open_ones and r.repo == handles.folded(repo)
     ]
     found = [x for x in (step_of(number, form, known, st) for st in steps) if x]
     piece = TicketPiece(number=number, parents=open_ones) if open_ones else None

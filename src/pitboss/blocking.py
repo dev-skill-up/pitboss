@@ -231,7 +231,7 @@ def refs_in(clause: str, repo: str, named: Mapping[int, str]) -> Sequence[handle
         current = full if each["name"] else current if follows else elsewhere
         out.add((current, number))
         ended = each.end()
-    return [handles.Ref(repo=r, number=n) for r, n in sorted(out)]
+    return [handles.ticket_ref(r, n) for r, n in sorted(out)]
 
 
 def ordered(refs: Iterable[handles.Ref]) -> Sequence[handles.Ref]:

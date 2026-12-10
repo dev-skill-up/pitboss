@@ -91,7 +91,7 @@ def ticket(
     """
     n = whole(kinds.Source.ISSUE, data, "number")
     state = one_of(kinds.Source.ISSUE, "state", issue_text(data, "state"), STATES)
-    ref = handles.Ref(repo=repo, number=n)
+    ref = handles.ticket_ref(repo, n)
     fixed = by.get(ref)
     if state == "closed":
         return None

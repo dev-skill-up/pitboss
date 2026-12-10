@@ -46,7 +46,7 @@ def reopened_in(text: str, repo: str) -> Sequence[handles.Ref]:
     try:
         rows = [x for x in joined(ISSUE, text) if "pull_request" not in x]
         return [
-            handles.Ref(repo=repo, number=whole(ISSUE, x, "number"))
+            handles.ticket_ref(repo, whole(ISSUE, x, "number"))
             for x in rows
             if reopened(x)
         ]
@@ -75,7 +75,7 @@ def merged_fix(event: Fields, ref: handles.Ref) -> Sequence[handles.Ref]:
     repo = text_of(ISSUE, object_at(ISSUE, issue, "repository"), "full_name")
     if ref not in pulls.refs(text_or_empty(ISSUE, issue, "body"), repo):
         return []
-    return [handles.Ref(repo=repo, number=whole(ISSUE, issue, "number"))]
+    return [handles.ticket_ref(repo, whole(ISSUE, issue, "number"))]
 
 
 def merged_fixes(answer: str, ref: handles.Ref) -> Sequence[handles.Ref]:

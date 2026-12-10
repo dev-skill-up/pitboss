@@ -17,7 +17,7 @@ from .any_state import State
 from .bad import Bad, Fields
 from .readers import StatesReader
 from .fields import moment, whole
-from .handles import Ref
+from .handles import Ref, ticket_ref
 from .any_state import Overdue
 from .reading import joined
 from .seen import Gates
@@ -102,7 +102,7 @@ def order_of(row: Fields, repo: str) -> Mapping[Ref, Order]:
         found = None if "pull_request" in row else tickets.priority_of(row)
         created = moment(ISSUE, row, "created_at")
         return {
-            Ref(repo=repo, number=whole(ISSUE, row, "number")): Order(
+            ticket_ref(repo, whole(ISSUE, row, "number")): Order(
                 priority=found, created=created
             )
         }
@@ -155,7 +155,7 @@ def position(repo: str, state: State, known: Mapping[Ref, Order]) -> Ranked:
     Returns:
         The item in the order.
     """
-    own = known.get(Ref(repo=repo, number=numbered.number_of(state)), UNREAD)
+    own = known.get(ticket_ref(repo, numbered.number_of(state)), UNREAD)
     labels = [known[r].priority for r in fixed(state) if r in known]
     best = min([own.priority, *labels], key=PLACES.__getitem__)
     return Ranked(

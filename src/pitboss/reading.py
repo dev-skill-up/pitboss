@@ -156,4 +156,4 @@ def refs_at(addresses: Iterable[tuple[str, str]], repo: str) -> Sequence[handles
         Each ticket once, in the order of its address.
     """
     found = {(slug or repo, int(n)) for slug, n in addresses}
-    return [handles.Ref(repo=r, number=n) for r, n in sorted(found)]
+    return [handles.ticket_ref(r, n) for r, n in sorted(found)]
