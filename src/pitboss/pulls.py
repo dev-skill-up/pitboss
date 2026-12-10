@@ -254,6 +254,24 @@ def branch_of(pull: Fields) -> str:
     return PULL_TEXT(head_side(pull), "ref")
 
 
+def own_branch(pull: Fields, repo: str) -> str:
+    """Read the branch of a PR that is in the repository the PR is for.
+
+    Only a writer of a repository can push a branch to it; anyone can open a PR from
+    a fork, whose branch may have any name.
+
+    Args:
+        pull: the PR.
+        repo: ``owner/name``.
+
+    Returns:
+        Its branch, empty for a PR from a fork or from a fork since deleted.
+    """
+    origin = head_side(pull).get("repo")
+    ours = isinstance(origin, dict) and origin.get("full_name") == repo
+    return branch_of(pull) if ours else ""
+
+
 def standing(pull: Fields, rules: str) -> tuple[bool, bool]:
     """Say whether a PR conflicts with its base, or is behind it where that matters.
 

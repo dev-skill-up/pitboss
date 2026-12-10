@@ -280,29 +280,29 @@ def formed_at(commented: Commented) -> datetime.datetime:
     )
 
 
-def flags_of(texts: Texts, pull: Fields, body: str, gates: Gates) -> Flags:
+def flags_of(texts: Texts, pull: Fields, repo: str, gates: Gates) -> Flags:
     """Read what a PR says about itself.
 
     Args:
         texts: what was read.
         pull: the PR.
-        body: its body.
+        repo: ``owner/name`` the PR is for.
         gates: holds and pressure.
 
     Returns:
         Its flags.
     """
     labels = labels_of(pull)
-    files = files_of(texts.files)
     conflict, behind = standing(pull, texts.base.rules)
+    body = text_or_empty(kinds.Source.PULL, pull, "body")
     digests = plan_digests(body)
     return Flags(
         draft=is_draft(pull),
         conflict=conflict,
         held=holder(labels, gates),
         pressed=gates.pressure,
-        e2e=needs_e2e(files, labels, texts.checks),
-        sections=sections_of(body, digests, branch_of(pull)),
+        e2e=needs_e2e(files_of(texts.files), labels, texts.checks),
+        sections=sections_of(body, digests, pulls.own_branch(pull, repo)),
         digests=digests,
         behind=behind,
         gate=gates_of(texts.statuses),
@@ -388,7 +388,7 @@ def look(texts: Texts, repo: str, gates: Gates) -> Seen:
         texts=said,
         reviews=reviews,
         lights=lights_of(texts.checks, texts.statuses, required_of(texts.base.rules)),
-        flags=flags_of(texts, pull, body, gates),
+        flags=flags_of(texts, pull, repo, gates),
         refusal=refused_by(texts.statuses),
         blocked=still_open(texts.blockers),
         ready=ready_of(handle, repo, texts.base, pull),
