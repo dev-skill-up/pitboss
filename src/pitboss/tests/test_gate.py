@@ -237,6 +237,7 @@ MALFORMED = (
     "The newest review has no single exact Verdict line",
     "Approved, but not with one line Reviewed: <head SHA>",
     "The newest review was edited: a new verdict needs a new comment",
+    "The newest review is a formal review: only a comment can approve",
 )
 
 
@@ -271,10 +272,23 @@ class TestMalformedGateReview(unittest.TestCase):
         for reason in (
             "No adversarial review yet",
             "Adversarial review: changes needed",
+            "Adversarial review: changes needed (a formal review)",
+            "The newest review could not be read",
+            "A Request changes review stands until dismissed",
         ):
             with self.subTest(reason=reason):
                 statuses = gate_says(reason)
                 pat.state_is(Tag.CHECKS_PENDING, statuses=statuses, thread=thread)
+
+    def test_a_reason_of_a_status_that_is_not_pending_is_not_a_refused_review(
+        self,
+    ) -> None:
+        """Only a pending gate waits for a comment: a red one is a red check."""
+        row = pat.status_row("adversarial-review", "failure", description=MALFORMED[0])
+        statuses = pat.slurp_statuses(row)
+        pat.state_is(
+            Tag.CHECK_RED, statuses=statuses, thread=approved_head(gate_comment())
+        )
 
 
 def gate_of(ask: actions.Ask) -> str:

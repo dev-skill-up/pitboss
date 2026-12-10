@@ -53,6 +53,7 @@ GATE_MALFORMED = frozenset(
         "The newest review has no single exact Verdict line",
         "Approved, but not with one line Reviewed: <head SHA>",
         "The newest review was edited: a new verdict needs a new comment",
+        "The newest review is a formal review: only a comment can approve",
     }
 )
 RED = {
@@ -186,7 +187,8 @@ def status_state(row: Fields, last: datetime.datetime | None) -> Light:
     """
     light = status_light(row)
     name = STATUS_TEXT(row, "context")
-    if name in GATES and text_or_empty(STATUSES, row, "description") in GATE_MALFORMED:
+    said = text_or_empty(STATUSES, row, "description")
+    if light is Light.PENDING and name in GATES and said in GATE_MALFORMED:
         return Light.REFUSED
     if light is Light.RED and name in BODY_LINTS:
         return Light.BODY_REFUSED if body_refusal_of(row) else light
