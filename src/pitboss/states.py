@@ -131,10 +131,8 @@ class Outdated:
 
     Attributes:
         pr: the PR.
-        checks: the statuses that failed before the newest finished check; a
-            comment runs them again.
-        jobs: the failed jobs that read an input of another repository, or a branch,
-            that has changed since they started; each is run again by itself.
+        checks: the statuses that failed before the newest finished check.
+        jobs: the failed jobs whose inputs changed since they started.
         tag: its tag.
     """
 
@@ -200,17 +198,19 @@ class ChecksPending:
     Attributes:
         pr: the PR.
         pending: the names of the checks waited for.
-        tag: ``CHECKS_PENDING`` while a check of an approved PR runs;
-            ``RECHECK_MISSING`` when none runs and ``pending`` are the required
-            checks with no run (pitboss#595); ``DRAFT_CHECKS_PENDING`` while a
-            check of a draft whose plan check is next runs (pitboss#604).
+        tag: ``CHECKS_PENDING``: a check of an approved PR runs; ``RECHECK_MISSING``:
+            a required check has no run (#595); ``DRAFT_CHECKS_PENDING``: a draft's
+            check runs (#604); ``BODY_REFUSED``: the lint refused the body (#681).
     """
 
     pr: Handle
     pending: Sequence[str]
-    tag: Literal[Tag.CHECKS_PENDING, Tag.RECHECK_MISSING, Tag.DRAFT_CHECKS_PENDING] = (
-        Tag.CHECKS_PENDING
-    )
+    tag: Literal[
+        Tag.CHECKS_PENDING,
+        Tag.RECHECK_MISSING,
+        Tag.DRAFT_CHECKS_PENDING,
+        Tag.BODY_REFUSED,
+    ] = Tag.CHECKS_PENDING
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)

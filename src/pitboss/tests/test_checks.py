@@ -232,7 +232,7 @@ class TestReplacedRuns(unittest.TestCase):
         state_is(Tag.MERGEABLE, checks=slurp_rows("check_runs", *LINT_RERUN))
 
     def test_the_lint_s_own_status_still_fails(self) -> None:
-        """bats#674's PUSH named the text-lint status, which refused the body."""
+        """bats#674's text-lint status, which refused the body, is not green (#681)."""
         refused = status_row(
             "text-lint",
             "failure",
@@ -244,8 +244,8 @@ class TestReplacedRuns(unittest.TestCase):
             checks=slurp_rows("check_runs", *LINT_RERUN),
             statuses=slurp_statuses(refused),
         )
-        typed(found, Tag.CHECK_RED)
-        same(getattr(found, "failed"), ["text-lint"])
+        typed(found, Tag.BODY_REFUSED)
+        same(getattr(found, "pending"), ["text-lint"])
 
     def test_a_replaced_run_beside_a_running_one_is_pending(self) -> None:
         """bats#724: the newer run is running, and its check is not there yet."""

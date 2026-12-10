@@ -22,7 +22,7 @@ from . import handles
 from . import kinds
 from . import sights
 from .lights import Light
-from .outdated import stale
+from .outdated import refused_body, stale
 from .bad import Bad
 from .plan_waits import draft_running
 from .refusal import unparseable
@@ -241,7 +241,6 @@ REVIEWED: Final[Mapping[fc.Review, Stage]] = {
     ),
     fc.Review.APPROVED: table(APPROVED, lambda f: f.grading.draft),
 }
-# pitboss#604: a draft's plan check waits for the run of its head.
 UNCHECKED_WAITS: Final[Mapping[fc.PlanWait, Stage]] = {
     fc.PlanWait.NONE: lambda c: s.PlanUnchecked(pr=pr_of(c), subject=subject_of(c)),
     fc.PlanWait.RUN: lambda c: draft_running(c.seen.pr, c.seen.lights),
@@ -257,7 +256,7 @@ PLANNED: Final[Mapping[fc.PlanCheck, Stage]] = {
 }
 planned: Stage = table(PLANNED, lambda f: f.grading.plan)
 rerun: Stage = lambda c: stale(c.seen)
-# pitboss#662: a stale failure is run again after its plan check and review.
+# pitboss#604, #662: a draft waits for its run; a stale failure is run last.
 STALE_REVIEWED: Final[Mapping[fc.Review, Stage]] = {
     **REVIEWED,
     fc.Review.APPROVED: rerun,
@@ -317,6 +316,7 @@ FAILED: Final[Mapping[fc.Failure, Stage]] = {
         c, "dispatch", c.facets.readiness.hold, s.NoSecrets(pr=pr_of(c))
     ),
     fc.Failure.FAILED: failed,
+    fc.Failure.BODY_REFUSED: lambda c: refused_body(c.seen),
     fc.Failure.OUTDATED: cleared(dict.fromkeys(OWN_BODIES, rerun), stale_planned),
     fc.Failure.REFUSED: table(REFUSAL, lambda f: f.grading.draft),
 }

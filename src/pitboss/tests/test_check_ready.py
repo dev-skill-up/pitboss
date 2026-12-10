@@ -14,7 +14,7 @@ from collections.abc import Callable, Mapping
 
 from hamcrest import assert_that, equal_to
 
-from pitboss import cli, digests, hub, machine, parse
+from pitboss import cli, digests, machine, parse
 from pitboss import facet_types as fc
 from pitboss.kinds import Tag
 
@@ -29,6 +29,7 @@ from .readyworld import (
     answers,
     plan_check,
 )
+from . import readyworld
 from .real import PullAnswers, pull_field, read_answers, unmarked
 
 UNCHECKED_PULL = read_answers("bats-lang/quire", 1157)
@@ -179,8 +180,7 @@ def whole(case: Case) -> Tag:
     Returns:
         The tag of its state.
     """
-    texts = hub.fetch(answers(case), case.pr.repo, case.pr.number)
-    return parse.pull(texts=texts, repo=case.pr.repo, wanted=case.pr.number).tag
+    return Tag[readyworld.read_as(case, fc.Sight.WHOLE)]
 
 
 class TestCheckReadyStates(unittest.TestCase):

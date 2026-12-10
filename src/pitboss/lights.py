@@ -37,6 +37,8 @@ PENDING = {"queued", "in_progress", "waiting", "pending", "requested"}
 E2E_PREFIX = "e2e ("
 RERUN_BY_COMMENT = {"guidelines-lint"}
 REVIEW_REFUSED = "review:"
+BODY_REFUSED = "PR body:"
+BODY_LINTS = {"text-lint"}
 GATES = {"adversarial-review": Form.ADVERSARIAL}
 RED = {
     "failure",
@@ -57,6 +59,7 @@ class Light(enum.Enum):
         PENDING: not finished.
         OUTDATED: failed before the newest finished check, and a comment reruns it.
         REFUSED: the lint refused the newest review comment.
+        BODY_REFUSED: the lint refused the PR's body, which a push does not fix.
         MISSING: the base requires the check and the head has no run or status of it.
     """
 
@@ -65,6 +68,7 @@ class Light(enum.Enum):
     PENDING = enum.auto()
     OUTDATED = enum.auto()
     REFUSED = enum.auto()
+    BODY_REFUSED = enum.auto()
     MISSING = enum.auto()
 
 
@@ -166,6 +170,8 @@ def status_state(row: Fields, last: datetime.datetime | None) -> Light:
     """
     light = status_light(row)
     name = STATUS_TEXT(row, "context")
+    if light is Light.RED and name in BODY_LINTS:
+        return Light.BODY_REFUSED if body_refusal_of(row) else light
     if light is not Light.RED or name not in RERUN_BY_COMMENT:
         return light
     older = last is not None and moment(kinds.Source.STATUSES, row, "updated_at") < last
@@ -188,6 +194,21 @@ def refusal_of(row: Fields) -> str:
     """
     said = text_or_empty(STATUSES, row, "description")
     return said if said.startswith(REVIEW_REFUSED) else ""
+
+
+def body_refusal_of(row: Fields) -> str:
+    """Read what the lint said when it refused the PR's body.
+
+    A finding of the body begins ``PR body:``; editing the body runs the lint again.
+
+    Args:
+        row: a red commit status.
+
+    Returns:
+        The description, empty when it is not about the body.
+    """
+    said = text_or_empty(STATUSES, row, "description")
+    return said if said.startswith(BODY_REFUSED) else ""
 
 
 def refused_by(statuses: str) -> str:

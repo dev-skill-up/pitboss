@@ -9,7 +9,8 @@ the same state.
 
 from .lights import Light, named
 from .seen import Seen
-from .states import Outdated
+from .kinds import Tag
+from .states import ChecksPending, Outdated
 
 
 def stale(r: Seen) -> Outdated:
@@ -23,4 +24,21 @@ def stale(r: Seen) -> Outdated:
     """
     return Outdated(
         pr=r.pr, checks=named(r.lights, Light.OUTDATED), jobs=r.flags.reds.jobs
+    )
+
+
+def refused_body(r: Seen) -> ChecksPending:
+    """Name the state of a PR whose body the lint refused (pitboss#681).
+
+    A push does not fix a body: the PR waits for the lint to run again on the
+    edited body, and ``check-ready`` and ``act`` both read it so.
+
+    Args:
+        r: what was read of the PR.
+
+    Returns:
+        ``ChecksPending``, tagged ``BODY_REFUSED``, with the lints that refused.
+    """
+    return ChecksPending(
+        pr=r.pr, pending=named(r.lights, Light.BODY_REFUSED), tag=Tag.BODY_REFUSED
     )

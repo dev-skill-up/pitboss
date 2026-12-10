@@ -211,11 +211,11 @@ class Tag(enum.Enum):
         CROSS_REPO: a file of another repository fails a check.
         NO_SECRETS: a Dependabot PR's check failed for a secret its run is not given.
         CHECK_RED: a check of the head failed.
+        BODY_REFUSED: the lint refused the PR's body: a push does not fix it (#681).
         OUTDATED: a failure older than what it read.
         PLAN_UNCHECKED: no plan check of the Plan as it is.
         PLAN_REFUSED: the newest plan check refused the Plan.
-        DRAFT_CHECKS_PENDING: a draft whose plan check is next, a check of its head
-            running: the run decides first whether a check failed (pitboss#604).
+        DRAFT_CHECKS_PENDING: a draft's plan check waits for its head's run (#604).
         UNREVIEWED: no review grades the head.
         PLAN_EDITED: the Plan changed since the review pinned it.
         DRAFT_PLAN_EDITED: the Plan of a draft changed since the review pinned it.
@@ -247,8 +247,7 @@ class Tag(enum.Enum):
         PRESSURE_BACKLOG: runs of other events wait and none is running.
         RUN_WAITING: a queued run that waits for a runner.
         RUN_NEVER_STARTED: a queued run GitHub never started (no job, its head ran).
-        RECHECK_FINISHED: the newest run of a job of a head, not skipped, is in a
-            finished run.
+        RECHECK_FINISHED: the newest run of a job of a head, not skipped, is done.
         RECHECK_RUNNING: the newest run of a job of a head is in a run not done.
         RECHECK_MISSING: no run of a job of a head; of a PR, approved and ready,
             no check running and a check its base requires has no run at the head.
@@ -273,6 +272,7 @@ class Tag(enum.Enum):
     CROSS_REPO = enum.auto()
     NO_SECRETS = enum.auto()
     CHECK_RED = enum.auto()
+    BODY_REFUSED = enum.auto()
     OUTDATED = enum.auto()
     PLAN_UNCHECKED = enum.auto()
     PLAN_REFUSED = enum.auto()
