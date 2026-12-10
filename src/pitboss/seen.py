@@ -346,7 +346,7 @@ def written_forms(texts: Texts, pull: Fields) -> Sequence[kinds.Form]:
     Returns:
         The forms, in the order they are written.
     """
-    forms = forms_of(texts.statuses)
+    forms = forms_of(texts.statuses, required_of(texts.base.rules))
     return forms[:1] if is_draft(pull) else forms
 
 

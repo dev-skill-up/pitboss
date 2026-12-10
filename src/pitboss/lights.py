@@ -229,23 +229,22 @@ def refused_by(statuses: str) -> str:
     return " ".join(reasons).strip()
 
 
-def forms_of(statuses: str) -> Sequence[Form]:
+def forms_of(statuses: str, required: Set[str]) -> Sequence[Form]:
     """Read the forms of review comment the repository reads.
 
     The queue's own form always; a gate adds its own, and it shows as a commit
-    status of the head, which the gate sets on every pull request event.
+    status of the head or as a check the rules of the branch require. A gate
+    that failed to start has no status, and the rules still name it.
 
     Args:
         statuses: the commit statuses of the head.
+        required: the contexts the rules of the branch require.
 
     Returns:
         The forms, the queue's first.
     """
-    found = {
-        GATES[name]
-        for x in newest_statuses(statuses)
-        if (name := STATUS_TEXT(x, "context")) in GATES
-    }
+    named = {STATUS_TEXT(x, "context") for x in newest_statuses(statuses)} | required
+    found = {form for name, form in GATES.items() if name in named}
     return [Form.INDEPENDENT, *sorted(found, key=lambda f: f.value)]
 
 

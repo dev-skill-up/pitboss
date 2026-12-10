@@ -1,5 +1,6 @@
 """A repository's gate has a review form of its own; the state says which to write."""
 
+import json
 import re
 import unittest
 from collections.abc import Sequence
@@ -32,6 +33,18 @@ def status_of(context: str, state: str) -> str:
 
 GATE = status_of("adversarial-review", "pending")
 OTHER = status_of("text-lint", "success")
+REQUIRING_GATE = json.dumps(
+    [
+        [
+            {
+                "type": "required_status_checks",
+                "parameters": {
+                    "required_status_checks": [{"context": "adversarial-review"}]
+                },
+            }
+        ]
+    ]
+)
 REFUSED = pat.slurp_statuses(
     pat.status_row(
         "guidelines-lint",
@@ -142,6 +155,26 @@ class TestForms(unittest.TestCase):
         first, second = reviews(found)
         pat.has(first, "Independent review")
         pat.same(first_line(second), "## Adversarial review")
+
+    def test_a_required_gate_with_no_status_adds_its_form(self) -> None:
+        """A gate that failed to start has no status, and the rules name it."""
+        found = unreviewed(rules=REQUIRING_GATE)
+        pat.same(found.subject.forms, [kinds.Form.INDEPENDENT, kinds.Form.ADVERSARIAL])
+        written = [first_line(text) for text in reviews(found)]
+        pat.same(len(written), 2)
+        pat.same(written[1], "## Adversarial review")
+
+    def test_a_draft_with_a_required_gate_is_the_queues_form_alone(self) -> None:
+        """The draft rule holds when the gate is known from the rules."""
+        plan = pat.plan_only("fine")
+        counted(
+            Tag.DRAFT_UNREVIEWED,
+            1,
+            plan,
+            draft=True,
+            rules=REQUIRING_GATE,
+            thread=PLANNED,
+        )
 
     def test_a_draft_is_reviewed_in_the_queues_form_alone(self) -> None:
         """A Plan review must not approve the head at the gate."""
