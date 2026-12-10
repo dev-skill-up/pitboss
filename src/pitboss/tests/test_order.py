@@ -10,7 +10,7 @@ from hamcrest import assert_that, contains_string, equal_to
 from pitboss import cli, hub
 from pitboss.markup import RULE
 
-from . import world
+from . import cliworld, world
 from .cliworld import one_issue
 from .cliworld import run as run_with
 from .doubles import Answering, Table
@@ -55,6 +55,7 @@ def repository(
     rows: Sequence[object],
     thread: Sequence[str] | None = None,
     body: str = world.BODY,
+    pull: str = "",
 ) -> hub.Runner:
     """A repository's answers: its open issues and at most PR 3.
 
@@ -62,6 +63,7 @@ def repository(
         rows: the open issues answer's rows.
         thread: the comments of PR 3, none for no open PR.
         body: the body of PR 3.
+        pull: PR 3's answer, one with that body by default.
 
     Returns:
         The runner.
@@ -74,7 +76,7 @@ def repository(
         "check-runs": world.checks(*world.GREEN),
         "issues/5": one_issue(5, "T5", "x"),
         "issues/7": one_issue(7, "T7", "x"),
-        "pulls/3": world.pull(body=body),
+        "pulls/3": pull or world.pull(body=body),
     }
     return Answering(inner=Table(answers=answers))
 
@@ -233,6 +235,12 @@ class TestOrder(unittest.TestCase):
         named = ("--repo", "o/r")
         call = Project(repos={"r": repository([])})
         assert_that(run_with(cli.main, "next", *named, call=call), equal_to((0, "")))
+
+    def test_a_relock_ranks_before_the_tickets(self) -> None:
+        """An open relock holds the next one, so its merge comes first (#674)."""
+        relock = repository([pull_row(3, 9)], UNREVIEWED, pull=cliworld.relock_pull())
+        lines = next_lines(r=relock, t=repository([row(8, 1, "p0")]))
+        assert_that(lines[0], contains_string("p0 o/r MERGE_RELOCK: PR #3"))
 
     def test_a_pull_labels_are_not_read(self) -> None:
         """A PR with two priority labels is placed by the ticket it fixes."""
