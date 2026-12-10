@@ -28,8 +28,8 @@ from .readyworld import (
     Runs,
     answers,
     plan_check,
-    read_as,
 )
+from . import readyworld
 from .real import PullAnswers, pull_field, read_answers, unmarked
 
 UNCHECKED_PULL = read_answers("bats-lang/quire", 1157)
@@ -180,7 +180,7 @@ def whole(case: Case) -> Tag:
     Returns:
         The tag of its state.
     """
-    return Tag[read_as(case, fc.Sight.WHOLE)]
+    return Tag[readyworld.read_as(case, fc.Sight.WHOLE)]
 
 
 class TestCheckReadyStates(unittest.TestCase):

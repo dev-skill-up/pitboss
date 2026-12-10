@@ -22,7 +22,7 @@ from . import handles
 from . import kinds
 from . import sights
 from .lights import Light
-from .outdated import stale
+from .outdated import refused_body, stale
 from .bad import Bad
 from .plan_waits import draft_running
 from .refusal import unparseable
@@ -129,22 +129,6 @@ def failed(c: rd.Dossier) -> s.PullState:
     skip = handles.explained(c.seen.flags.reds)
     names = [n for n, x in rd.checked(c.seen) if x is Light.RED and n not in skip]
     return s.CheckRed(pr=c.seen.pr, failed=names)
-
-
-def body_refused(c: rd.Dossier) -> s.PullState:
-    """Name the state when the lint refused the PR's body (pitboss#681).
-
-    A push does not fix a body, so it is not ``CheckRed``: the PR waits for the lint
-    to run again on the edited body, read as ``act`` and ``check-ready`` both read it.
-
-    Args:
-        c: the case.
-
-    Returns:
-        ``ChecksPending``, tagged ``BODY_REFUSED``, with the names of the lints.
-    """
-    names = [n for n, x in rd.checked(c.seen) if x is Light.BODY_REFUSED]
-    return s.ChecksPending(pr=c.seen.pr, pending=names, tag=kinds.Tag.BODY_REFUSED)
 
 
 def lacking(c: rd.Dossier) -> s.PullState:
@@ -257,7 +241,6 @@ REVIEWED: Final[Mapping[fc.Review, Stage]] = {
     ),
     fc.Review.APPROVED: table(APPROVED, lambda f: f.grading.draft),
 }
-# pitboss#604: a draft's plan check waits for the run of its head.
 UNCHECKED_WAITS: Final[Mapping[fc.PlanWait, Stage]] = {
     fc.PlanWait.NONE: lambda c: s.PlanUnchecked(pr=pr_of(c), subject=subject_of(c)),
     fc.PlanWait.RUN: lambda c: draft_running(c.seen.pr, c.seen.lights),
@@ -273,7 +256,7 @@ PLANNED: Final[Mapping[fc.PlanCheck, Stage]] = {
 }
 planned: Stage = table(PLANNED, lambda f: f.grading.plan)
 rerun: Stage = lambda c: stale(c.seen)
-# pitboss#662: a stale failure is run again after its plan check and review.
+# pitboss#604, #662: a draft waits for its run; a stale failure is run last.
 STALE_REVIEWED: Final[Mapping[fc.Review, Stage]] = {
     **REVIEWED,
     fc.Review.APPROVED: rerun,
@@ -333,7 +316,7 @@ FAILED: Final[Mapping[fc.Failure, Stage]] = {
         c, "dispatch", c.facets.readiness.hold, s.NoSecrets(pr=pr_of(c))
     ),
     fc.Failure.FAILED: failed,
-    fc.Failure.BODY_REFUSED: body_refused,
+    fc.Failure.BODY_REFUSED: lambda c: refused_body(c.seen),
     fc.Failure.OUTDATED: cleared(dict.fromkeys(OWN_BODIES, rerun), stale_planned),
     fc.Failure.REFUSED: table(REFUSAL, lambda f: f.grading.draft),
 }
