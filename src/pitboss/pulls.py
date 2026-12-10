@@ -115,6 +115,21 @@ class Base:
     queue: str = "[]"
 
 
+def bound_for_queue(base: Base, pull: Fields) -> bool:
+    """Say whether a PR has auto-merge on and the merge queue has no entry of it.
+
+    GitHub does not enqueue a PR whose required check is red (pitboss#660).
+
+    Args:
+        base: the rules of the base branch and the PR's merge queue branches.
+        pull: the PR.
+
+    Returns:
+        Whether auto-merge is on and the PR has no queue branch.
+    """
+    return pull.get("auto_merge") is not None and not in_queue(base.queue)
+
+
 def ready_of(pr: handles.Handle, repo: str, base: Base, pull: Fields) -> s.Ready:
     """Name the state of an approved, green PR by what its base branch requires.
 

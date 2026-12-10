@@ -12,7 +12,9 @@ was read before its facets are made, so a PR still has one state.
   check run or status (its own run is one of them, still running), no conflict with
   the base and not behind it, so the stages before the plan check that CI and the
   base decide are not reached and the state is the one the comments, the body and
-  the review give, and a failed run of ``check-ready`` is not read either. Which
+  the review give, and a failed run of ``check-ready`` is not read either, except
+  one of a PR bound for the merge queue (auto-merge on, no queue entry), which the
+  sweep reads the same way: its job is to run again (pitboss#660). Which
   checks are green, running or missing is read, so the state it names past the
   review is the one CI is in (pitboss#595); none of them is a failure.
 """
@@ -70,14 +72,11 @@ def without_ci(r: Seen) -> Seen:
 
     Returns:
         The same, with only its green, running and missing checks, no failure
-        explained, no conflict, not behind and no failed run of ``check-ready``.
+        explained, no conflict, not behind and no failed run of ``check-ready``
+        but a bound PR's.
     """
-    flags = dataclasses.replace(
-        r.flags,
-        conflict=False,
-        behind=False,
-        reds=Reds(jobs=(), causes=(), secrets=()),
-    )
+    reds = Reds(jobs=(), causes=(), secrets=(), recheck=r.flags.reds.queued)
+    flags = dataclasses.replace(r.flags, conflict=False, behind=False, reds=reds)
     unfailed = kept(r, {Light.GREEN, Light.PENDING, Light.MISSING})
     return dataclasses.replace(r, lights=unfailed, flags=flags)
 
