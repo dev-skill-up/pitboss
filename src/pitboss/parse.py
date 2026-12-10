@@ -256,11 +256,11 @@ PLANNED: Final[Mapping[fc.PlanCheck, Stage]] = {
     fc.PlanCheck.PASSED: table(REVIEWED, lambda f: f.grading.review),
 }
 planned: Stage = table(PLANNED, lambda f: f.grading.plan)
-# pitboss#662: a stale failure is run again after the plan check and the review,
-# which need no CI.
+rerun: Stage = lambda c: stale(c.seen)
+# pitboss#662: a stale failure is run again after its plan check and review.
 STALE_REVIEWED: Final[Mapping[fc.Review, Stage]] = {
     **REVIEWED,
-    fc.Review.APPROVED: lambda c: stale(c.seen),
+    fc.Review.APPROVED: rerun,
 }
 STALE_PLANNED: Final[Mapping[fc.PlanCheck, Stage]] = {
     **PLANNED,
@@ -293,10 +293,8 @@ relocked: Stage = table(RELOCKED, lambda f: f.readiness.checks)
 def cleared(own: Mapping[fc.Sections, Stage], plan: Stage) -> Stage:
     """Make the stage of a PR that is clean, current and has no failure for good.
 
-    The body a workflow opened its PR with meets the tree, base and failure stages
-    first (pitboss#605), and its checks after them (pitboss#611, pitboss#663): it has
-    no Plan or review. Any other body's stale failure is run again after its plan
-    check and review.
+    A workflow's body has no Plan or review: its checks follow the failure stage
+    (pitboss#605, #611, #663). Any other body goes on from its plan check.
 
     Args:
         own: the stage of each workflow's body.
@@ -308,22 +306,10 @@ def cleared(own: Mapping[fc.Sections, Stage], plan: Stage) -> Stage:
     return lambda c: own.get(c.facets.standing.sections, plan)(c)
 
 
-def rerun(c: rd.Dossier) -> s.PullState:
-    """Name the state of a PR whose failure is older than what it read.
-
-    Args:
-        c: the case.
-
-    Returns:
-        ``Outdated``.
-    """
-    return stale(c.seen)
-
-
+# The stage of each workflow's body once it is clean and current.
+OWN_BODIES = {fc.Sections.RELOCK: relocked, fc.Sections.PUBLISHED: checked}
 FAILED: Final[Mapping[fc.Failure, Stage]] = {
-    fc.Failure.NONE: cleared(
-        {fc.Sections.RELOCK: relocked, fc.Sections.PUBLISHED: checked}, planned
-    ),
+    fc.Failure.NONE: cleared(OWN_BODIES, planned),
     fc.Failure.CROSS_REPO: lambda c: s.CrossRepo(
         pr=pr_of(c), causes=c.seen.flags.reds.causes
     ),
@@ -331,9 +317,7 @@ FAILED: Final[Mapping[fc.Failure, Stage]] = {
         c, "dispatch", c.facets.readiness.hold, s.NoSecrets(pr=pr_of(c))
     ),
     fc.Failure.FAILED: failed,
-    fc.Failure.OUTDATED: cleared(
-        {fc.Sections.RELOCK: rerun, fc.Sections.PUBLISHED: rerun}, stale_planned
-    ),
+    fc.Failure.OUTDATED: cleared(dict.fromkeys(OWN_BODIES, rerun), stale_planned),
     fc.Failure.REFUSED: table(REFUSAL, lambda f: f.grading.draft),
 }
 BASED: Final[Mapping[fc.Base, Stage]] = {

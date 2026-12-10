@@ -1,15 +1,16 @@
 """A PR the publish workflow opened is merged on green, not given a push (pitboss#663).
 
 bats-lang/repository-prototype#1002 (real, ``data/``) at its head
-4e88415069e062712f163216eb7a7a9ae6156d9c, as GitHub answered on 2026-12-10 after it
-merged: opened at 01:58:33Z by the publish workflow (``.github/workflows/publish.yml``
-of repository-prototype, on the branch ``publish/<archive>`` with the body
-``Published by CI from <owner>/<repo>@<sha>.``, by a token of the user ``moshez``, so
-its author is no bot), auto-merge enabled at 01:58:35Z, its three checks green, no
-required check on main. What changed with the merge is put back: the PR open and
-unmerged, ``mergeable`` true and ``mergeable_state`` clean, and auto-merge as it was
-(enabled until 02:47:34Z, disabled after). ``pitboss check-ready`` read it at 02:46Z as
-NO_SECTIONS -> PUSH, which no worker takes, so nothing merged it.
+4e88415069e062712f163216eb7a7a9ae6156d9c, as GitHub answered on 2026-12-10 after it had
+merged. It was opened at 01:58:33Z by the publish workflow
+(``.github/workflows/publish.yml`` of repository-prototype, on the branch
+``publish/<archive>`` with the body ``Published by CI from <owner>/<repo>@<sha>.``, by a
+token of the user ``moshez``, so its author is no bot), auto-merge enabled at 01:58:35Z,
+its three checks green, no required check on main. The test puts back what the merge
+changed, with the PR open and unmerged, ``mergeable`` true and ``mergeable_state``
+clean, and auto-merge as it was (enabled until 02:47:34Z, disabled after). ``pitboss
+check-ready`` read it at 02:46Z as NO_SECTIONS -> PUSH, which no worker takes, so
+nothing merged it.
 """
 
 import unittest
