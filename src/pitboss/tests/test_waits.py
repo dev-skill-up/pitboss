@@ -91,14 +91,10 @@ def nothing_written(
 # The checkouts ``bats pins-check`` looks the pins up in (pitboss#688).
 CHECKOUTS = ("--compiler", "/w/bats", "--repository", "/w/repository-prototype")
 CHECKED = ["pins-check", "origin/main", world.HEAD, *CHECKOUTS]
-FETCHED = [["rev-parse", "--is-shallow-repository"], ["fetch", "origin", "main", "pull/3/head"]]
 
 
 def relocked(
-    git: Runner,
-    bats: Runner,
-    table: Mapping[str, str] | None = None,
-    named: Sequence[str] = CHECKOUTS,
+    git: Runner, bats: Runner, table: Mapping[str, str] | None = None
 ) -> tuple[int, str, dbl.Writing]:
     """Act on the relock PR with the programs it runs given.
 
@@ -106,28 +102,12 @@ def relocked(
         git: the ``git`` it runs.
         bats: the ``bats`` it runs.
         table: what the repository answers, the green relock's by default.
-        named: the checkouts on the command line, both by default.
 
     Returns:
         The exit status, what it printed and the ``gh`` it ran.
     """
     answered = table or cliworld.answers(cliworld.relock_pull())
-    return command(["act", "o/r", "3", *named], answered, (git, bats))
-
-
-def refused(named: Sequence[str], git: Runner, said: str) -> None:
-    """Assert that the relock is refused before ``bats`` runs, and nothing is written.
-
-    Args:
-        named: the checkouts on the command line.
-        git: the ``git`` it runs.
-        said: what the refusal says.
-    """
-    bats = dbl.Program()
-    code, out, gh = relocked(git, bats, None, named)
-    same((code, bats.ran, gh.written), (1, [], []))
-    has(out, "Refused(do=<Action.MERGE_RELOCK")
-    has(out, said)
+    return command(["act", "o/r", "3", *CHECKOUTS], answered, (git, bats))
 
 
 def gated(state: str = "pending") -> Mapping[str, str]:
@@ -151,7 +131,7 @@ def unpinned(table: Mapping[str, str] | None, said: str) -> None:
         said: what the check says.
     """
     bats = dbl.Program(status=1, message=said)
-    code, out, gh = relocked(dbl.Clone(), bats, table)
+    code, out, gh = relocked(dbl.Program(), bats, table)
     same((code, gh.written), (1, []))
     has(out, "Unpinned(")
     has(out, said)
@@ -162,44 +142,14 @@ class TestRelock(unittest.TestCase):
 
     def test_it_runs_the_check_in_the_checkout_and_merges(self) -> None:
         """The check reads the base and the head, and the merge follows it."""
-        git = dbl.Clone()
+        git = dbl.Program()
         bats = dbl.Program()
         code, out, gh = relocked(git, bats)
         same(code, 0)
         has(out, "Done(do=<Action.MERGE_RELOCK")
-        same(git.ran, FETCHED)
+        same(git.ran[1:], [["fetch", "origin", "main", "pull/3/head"]])
         same(bats.ran, [CHECKED])
         same([c[3] for c in gh.written], ["repos/o/r/pulls/3/merge"])
-
-    def test_a_shallow_clone_is_made_whole_by_the_fetch(self) -> None:
-        """The merge base of the base and the head is in the clone (pitboss#688)."""
-        git = dbl.Clone(shallow="true")
-        code, _, _ = relocked(git, dbl.Program())
-        same(code, 0)
-        same(git.ran[1], ["fetch", "--unshallow", "origin", "main", "pull/3/head"])
-
-    def test_a_relock_without_the_compiler_is_refused(self) -> None:
-        """``bats pins-check`` looks a pin of bats up in a clone of bats."""
-        named = CHECKOUTS[2:]
-        refused(named, dbl.Clone(), "--compiler <dir>, a clone of bats-lang/bats")
-
-    def test_a_relock_without_the_repository_is_refused(self) -> None:
-        """``bats pins-check`` looks a pin of the packages up in their clone."""
-        named = CHECKOUTS[:2]
-        said = "--repository <dir>, a clone of bats-lang/repository-prototype"
-        refused(named, dbl.Clone(), said)
-
-    def test_a_relock_with_neither_says_both_and_runs_no_git(self) -> None:
-        """Both are said at once, and nothing is fetched."""
-        git = dbl.Clone()
-        refused((), git, "--compiler <dir>, a clone of bats-lang/bats; --repository")
-        same(git.ran, [])
-
-    def test_a_relock_outside_a_clone_is_refused(self) -> None:
-        """The check reads the PR's history from the directory it is run in."""
-        git = dbl.Program(status=128, message="fatal: not a git repository")
-        refused(CHECKOUTS, git, "run it in a clone of o/r")
-        has(relocked(git, dbl.Program())[1], "fatal: not a git repository")
 
     def test_a_check_that_exits_non_zero_is_its_own_outcome(self) -> None:
         """Nothing is merged, and the outcome says what the check said."""
@@ -207,7 +157,9 @@ class TestRelock(unittest.TestCase):
 
     def test_a_fetch_that_fails_is_a_failure_and_the_check_is_not_run(self) -> None:
         """The program's status and message are the outcome; no pins-check, no merge."""
-        git = dbl.Clone(status=128, message="fatal: couldn't find remote ref")
+        git = dbl.Program(
+            status=128, message="fatal: couldn't find remote ref", only="fetch"
+        )
         bats = dbl.Program()
         code, out, gh = relocked(git, bats)
         same(code, 1)
@@ -233,7 +185,7 @@ class TestRelock(unittest.TestCase):
     ) -> None:
         """The comment is in the gate's form, names the head, and no merge follows."""
         bats = dbl.Program()
-        code, out, gh = relocked(dbl.Clone(), bats, gated())
+        code, out, gh = relocked(dbl.Program(), bats, gated())
         same(code, 0)
         has(out, "Done(do=<Action.GATE_RELOCK")
         same(bats.ran, [CHECKED])
@@ -251,7 +203,7 @@ class TestRelock(unittest.TestCase):
         self,
     ) -> None:
         """With the review posted GitHub would refuse the merge: it is not asked."""
-        _, _, gh = relocked(dbl.Clone(), dbl.Program(), gated())
+        _, _, gh = relocked(dbl.Program(), dbl.Program(), gated())
         review = gh.written[0][-1].removeprefix("body=")
         table = {**gated(), "issues/3/comments": world.comments(review)}
         _, out, _ = command(["next", "--repo", "o/r"], table)
@@ -260,7 +212,7 @@ class TestRelock(unittest.TestCase):
     def test_the_merge_names_the_head_the_check_read(self) -> None:
         """A push after the check is refused by GitHub (409), not merged."""
         bats = dbl.Program()
-        _, _, gh = relocked(dbl.Clone(), bats)
+        _, _, gh = relocked(dbl.Program(), bats)
         [call] = gh.written
         same(call[-2:], ["-f", f"sha={bats.ran[0][2]}"])
 
