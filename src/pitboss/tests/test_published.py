@@ -167,7 +167,7 @@ class TestPublished(unittest.TestCase):
         assert_that(printed, equal_to((0, said)))
 
     def test_a_queue_keeps_its_wait(self) -> None:
-        """quire#1375, whose base keeps a merge queue, armed and green: GitHub queues it.
+        """quire#1375, whose base keeps a merge queue, armed and green, is queued.
 
         Without auto-merge it is enqueued, as before (pitboss#660).
         """
