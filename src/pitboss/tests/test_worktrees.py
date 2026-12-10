@@ -3,9 +3,11 @@
 import ast
 import contextlib
 import dataclasses
+import functools
 import io
 import json
 import pathlib
+import subprocess
 import tempfile
 import unittest
 from collections.abc import Callable, Mapping, Sequence
@@ -13,7 +15,7 @@ from collections.abc import Callable, Mapping, Sequence
 from hamcrest import assert_that, contains_string, equal_to
 
 import pitboss
-from pitboss import arguments, cli, worktrees
+from pitboss import arguments, cli, hub, worktrees
 
 from .cliworld import run
 from .doubles import fail
@@ -205,7 +207,6 @@ KEPT = {
     "b": (Tree(tracked="origin refs/heads/busy"), "its branch has an open PR"),
     "c": (Tree(dirty=" M x"), "its tree is not clean"),
     "d": (Tree(unpushed="abc"), "its branch has commits no remote has"),
-    "e": (Tree(branch=""), "no branch is checked out"),
     "f": (Tree(unreadable=True), "git could not read it"),
     "g": (Tree(tracked=" "), "its branch tracks no remote branch"),
     "h": (
@@ -319,6 +320,83 @@ class Listing(unittest.TestCase):
             ["-C", f"{root}/a", "config", "--get", "remote.up.url"] in git.calls,
             equal_to(True),
         )
+
+
+def git_in(where: pathlib.Path, *args: str) -> str:
+    """Run a real ``git`` in a directory.
+
+    Args:
+        where: the directory.
+        *args: the git command and its arguments.
+
+    Returns:
+        What it printed.
+    """
+    return subprocess.run(
+        ["git", "-C", str(where), "-c", "user.name=t", "-c", "user.email=t@t", *args],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout
+
+
+class Detached(unittest.TestCase):
+    """A detached worktree is judged by what it holds, in a real repository."""
+
+    def worktree(self) -> tuple[pathlib.Path, pathlib.Path]:
+        """Make a remote, its clone and a worktree detached at the remote's tip.
+
+        Returns:
+            The directory of worktrees and the worktree in it.
+        """
+        base = scratch(self)
+        remote, home, root = base / "remote", base / "home", base / "root"
+        remote.mkdir()
+        root.mkdir()
+        git_in(remote, "init", "-q", "-b", "main")
+        git_in(remote, "commit", "-q", "--allow-empty", "-m", "first")
+        git_in(base, "clone", "-q", str(remote), str(home))
+        git_in(home, "worktree", "add", "-q", "--detach", str(root / "a"), "origin/main")
+        return root, root / "a"
+
+    def clean(self, root: pathlib.Path, *flags: str) -> tuple[int, str]:
+        """Run the command with real ``git``.
+
+        Args:
+            root: the directory of worktrees.
+            *flags: more of the command line.
+
+        Returns:
+            The status and what it printed.
+        """
+        git = functools.partial(hub.call_program, "git")
+        return run(
+            cli.main, "clean-worktrees", "o/r", str(root), *flags, call=Gh(text=pulls()), git=git
+        )
+
+    def test_a_clean_one_at_the_tip_of_a_remote_branch_goes(self) -> None:
+        """It is listed, and removed with ``--no-dry-run``."""
+        root, tree = self.worktree()
+        assert_that(self.clean(root), equal_to((0, f"{tree}: would remove\n")))
+        assert_that(tree.exists(), equal_to(True))
+        assert_that(self.clean(root, "--no-dry-run"), equal_to((0, f"{tree}: removed\n")))
+        assert_that(tree.exists(), equal_to(False))
+
+    def test_changes_or_a_commit_no_remote_has_keep_it(self) -> None:
+        """A dirty tree and a tip on no remote branch are said."""
+        root, tree = self.worktree()
+        (tree / "x").write_text("x")
+        assert_that(
+            self.clean(root, "--no-dry-run"),
+            equal_to((0, f"{tree}: kept: its tree is not clean\n")),
+        )
+        git_in(tree, "add", "x")
+        git_in(tree, "commit", "-q", "-m", "second")
+        assert_that(
+            self.clean(root, "--no-dry-run"),
+            equal_to((0, f"{tree}: kept: its branch has commits no remote has\n")),
+        )
+        assert_that(tree.exists(), equal_to(True))
 
 
 class Removing(unittest.TestCase):
