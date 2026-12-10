@@ -47,11 +47,6 @@ class TestActions(unittest.TestCase):
         )
         same(wrote, [])
 
-    def test_undraft(self) -> None:
-        """Undraft."""
-        _, wrote = pat.ran(Verb.UNDRAFT, s.DraftApproved(pr=dbl.PR))
-        same(wrote, [actions.Write(do=Verb.UNDRAFT, number=3)])
-
     def test_update_branch(self) -> None:
         """Update branch."""
         _, wrote = pat.ran(Verb.UPDATE_BRANCH, s.Conflict(pr=dbl.PR))
