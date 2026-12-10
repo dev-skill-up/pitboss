@@ -219,9 +219,10 @@ CHECKED: Final[Mapping[fc.Checks, Stage]] = {
     fc.Checks.READY_RED: rd.ready_red,
     fc.Checks.MISSING: rd.missing,
 }
+checked: Stage = table(CHECKED, lambda f: f.readiness.checks)
 GATED: Final[Mapping[fc.Gate, Stage]] = {
     fc.Gate.MISSING: gated,
-    fc.Gate.OPEN: table(CHECKED, lambda f: f.readiness.checks),
+    fc.Gate.OPEN: checked,
 }
 APPROVED: Final[Mapping[fc.Draft, Stage]] = {
     fc.Draft.DRAFT: table(DRAFTED, lambda f: f.readiness.e2e),
@@ -255,11 +256,11 @@ PLANNED: Final[Mapping[fc.PlanCheck, Stage]] = {
     fc.PlanCheck.PASSED: table(REVIEWED, lambda f: f.grading.review),
 }
 planned: Stage = table(PLANNED, lambda f: f.grading.plan)
-# pitboss#662: a stale failure is run again after the plan check and the review,
-# which need no CI.
+rerun: Stage = lambda c: stale(c.seen)
+# pitboss#662: a stale failure is run again after its plan check and review.
 STALE_REVIEWED: Final[Mapping[fc.Review, Stage]] = {
     **REVIEWED,
-    fc.Review.APPROVED: lambda c: stale(c.seen),
+    fc.Review.APPROVED: rerun,
 }
 STALE_PLANNED: Final[Mapping[fc.PlanCheck, Stage]] = {
     **PLANNED,
@@ -289,26 +290,26 @@ RELOCKED: Final[Mapping[fc.Checks, Stage]] = {
 relocked: Stage = table(RELOCKED, lambda f: f.readiness.checks)
 
 
-def cleared(relock: Stage, plan: Stage) -> Stage:
+def cleared(own: Mapping[fc.Sections, Stage], plan: Stage) -> Stage:
     """Make the stage of a PR that is clean, current and has no failure for good.
 
-    The relock's body meets the tree, base and failure stages first (pitboss#605),
-    and its checks after them (pitboss#611): it has no Plan, review or gate. Any
-    other body's stale failure is run again after its plan check and review.
+    A workflow's body has no Plan or review: its checks follow the failure stage
+    (pitboss#605, #611, #663). Any other body goes on from its plan check.
 
     Args:
-        relock: the stage of the relock's body.
+        own: the stage of each workflow's body.
         plan: the stage of any other body, which starts at the plan check.
 
     Returns:
         The stage.
     """
-    rows = {fc.Sections.RELOCK: relock}
-    return lambda c: rows.get(c.facets.standing.sections, plan)(c)
+    return lambda c: own.get(c.facets.standing.sections, plan)(c)
 
 
+# The stage of each workflow's body once it is clean and current.
+OWN_BODIES = {fc.Sections.RELOCK: relocked, fc.Sections.PUBLISHED: checked}
 FAILED: Final[Mapping[fc.Failure, Stage]] = {
-    fc.Failure.NONE: cleared(relocked, planned),
+    fc.Failure.NONE: cleared(OWN_BODIES, planned),
     fc.Failure.CROSS_REPO: lambda c: s.CrossRepo(
         pr=pr_of(c), causes=c.seen.flags.reds.causes
     ),
@@ -316,7 +317,7 @@ FAILED: Final[Mapping[fc.Failure, Stage]] = {
         c, "dispatch", c.facets.readiness.hold, s.NoSecrets(pr=pr_of(c))
     ),
     fc.Failure.FAILED: failed,
-    fc.Failure.OUTDATED: cleared(lambda c: stale(c.seen), stale_planned),
+    fc.Failure.OUTDATED: cleared(dict.fromkeys(OWN_BODIES, rerun), stale_planned),
     fc.Failure.REFUSED: table(REFUSAL, lambda f: f.grading.draft),
 }
 BASED: Final[Mapping[fc.Base, Stage]] = {
@@ -331,6 +332,7 @@ treed: Stage = table(TREED, lambda f: f.standing.tree)
 SECTIONED: Final[Mapping[fc.Sections, Stage]] = {
     fc.Sections.MISSING: lacking,
     fc.Sections.RELOCK: treed,
+    fc.Sections.PUBLISHED: treed,
     fc.Sections.COMPLETE: treed,
 }
 AFTER_STEPS: Final[Mapping[fc.PlanCheck, Stage]] = {

@@ -230,7 +230,7 @@ class Tag(enum.Enum):
             the PR was ready, or a first attempt was cancelled or lost its runner.
         MERGEABLE: approved, ready, every check green.
         QUEUEABLE: mergeable, and the base requires a queue.
-        QUEUED: auto-merge is enabled, or the merge queue has the PR.
+        QUEUED: the merge queue has the PR, or auto-merge is on and its base keeps one.
         HELD: a hold withholds the write.
         UNPRIORITIZED: the ticket carries no priority label.
         TICKET_LOW_PRIORITY: the ticket is labeled p3: filed, never worked.

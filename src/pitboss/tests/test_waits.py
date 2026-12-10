@@ -125,9 +125,8 @@ def relock_pull() -> str:
     Returns:
         The PR.
     """
-    return world.pull(
-        body=RELOCK, head={"sha": world.HEAD, "ref": RELOCK_BRANCH}, labels=[]
-    )
+    head = {"sha": world.HEAD, "ref": RELOCK_BRANCH, "repo": {"full_name": "o/r"}}
+    return world.pull(body=RELOCK, head=head, labels=[])
 
 
 def unpinned(table: Mapping[str, str] | None, said: str) -> None:

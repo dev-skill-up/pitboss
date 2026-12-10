@@ -82,11 +82,14 @@ class Sections(enum.Enum):
         COMPLETE: it has Plan and Execution.
         MISSING: one is missing.
         RELOCK: it is the daily relock's, which has neither and is asked for none.
+        PUBLISHED: it is the publish workflow's, which has neither and is asked for
+            none: its checks alone stand between it and its merge (pitboss#663).
     """
 
     COMPLETE = enum.auto()
     MISSING = enum.auto()
     RELOCK = enum.auto()
+    PUBLISHED = enum.auto()
 
 
 class Tree(enum.Enum):

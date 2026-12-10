@@ -2,7 +2,7 @@
 
 import dataclasses
 import re
-from collections.abc import Sequence
+from collections.abc import Callable, Mapping, Sequence
 
 from . import states as s
 from . import handles
@@ -130,6 +130,30 @@ def bound_for_queue(base: Base, pull: Fields) -> bool:
     return pull.get("auto_merge") is not None and not in_queue(base.queue)
 
 
+def merged(pr: handles.Handle, repo: str) -> s.Ready:
+    """Name an approved, green PR of a base with no merge queue.
+
+    Args:
+        pr: the PR.
+        repo: ``owner/name``, which a merge does not need.
+
+    Returns:
+        ``Mergeable``.
+    """
+    return s.Mergeable(pr=pr)
+
+
+# An approved, green PR by whether its base keeps a merge queue and whether the PR
+# is in it or has auto-merge on. With no queue, GitHub's auto-merge merges only once
+# what is pending passes, so a green, clean PR is merged (pitboss#663).
+READY: Mapping[tuple[bool, bool], Callable[[handles.Handle, str], s.Ready]] = {
+    (True, True): lambda pr, repo: s.Queued(pr=pr),
+    (True, False): lambda pr, repo: s.Queueable(pr=pr, repo=repo),
+    (False, True): merged,
+    (False, False): merged,
+}
+
+
 def ready_of(pr: handles.Handle, repo: str, base: Base, pull: Fields) -> s.Ready:
     """Name the state of an approved, green PR by what its base branch requires.
 
@@ -140,15 +164,10 @@ def ready_of(pr: handles.Handle, repo: str, base: Base, pull: Fields) -> s.Ready
         pull: the PR.
 
     Returns:
-        ``Queued`` when the PR has auto-merge enabled or a merge queue branch,
-        ``Queueable`` when a rule is the merge queue, else ``Mergeable``.
+        Its row of ``READY``.
     """
-    entry = in_queue(base.queue)
-    if entry or pull.get("auto_merge") is not None:
-        return s.Queued(pr=pr)
-    if queued_by(base.rules):
-        return s.Queueable(pr=pr, repo=repo)
-    return s.Mergeable(pr=pr)
+    bound = in_queue(base.queue) or pull.get("auto_merge") is not None
+    return READY[(queued_by(base.rules), bound)](pr, repo)
 
 
 def base_of(text: str) -> str:
@@ -233,6 +252,24 @@ def branch_of(pull: Fields) -> str:
         Its branch.
     """
     return PULL_TEXT(head_side(pull), "ref")
+
+
+def own_branch(pull: Fields, repo: str) -> str:
+    """Read the branch of a PR that is in the repository the PR is for.
+
+    Only a writer of a repository can push a branch to it; anyone can open a PR from
+    a fork, whose branch may have any name.
+
+    Args:
+        pull: the PR.
+        repo: ``owner/name``.
+
+    Returns:
+        Its branch, empty for a PR from a fork or from a fork since deleted.
+    """
+    origin = head_side(pull).get("repo")
+    ours = isinstance(origin, dict) and origin.get("full_name") == repo
+    return branch_of(pull) if ours else ""
 
 
 def standing(pull: Fields, rules: str) -> tuple[bool, bool]:

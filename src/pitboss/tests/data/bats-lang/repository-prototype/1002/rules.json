@@ -1,0 +1,1 @@
+[[{"type":"required_status_checks","parameters":{"strict_required_status_checks_policy":false,"do_not_enforce_on_create":false,"required_status_checks":[]},"ruleset_source_type":"Repository","ruleset_source":"bats-lang/repository-prototype","ruleset_id":28448623}]]
