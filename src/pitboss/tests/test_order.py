@@ -212,6 +212,12 @@ class TestOrder(unittest.TestCase):
             ),
         )
 
+    def test_nothing_to_list_prints_nothing(self) -> None:
+        """A repository with no open item prints no line, not an empty one (#631)."""
+        named = ("--repo", "o/r")
+        call = Project(repos={"r": repository([])})
+        assert_that(run_with(cli.main, "next", *named, call=call), equal_to((0, "")))
+
     def test_a_pull_labels_are_not_read(self) -> None:
         """A PR with two priority labels is placed by the ticket it fixes."""
         labelled = {**pull_row(3, 1), "labels": [{"name": "p0"}, {"name": "p1"}]}
