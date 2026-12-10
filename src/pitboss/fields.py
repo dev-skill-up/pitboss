@@ -130,9 +130,7 @@ CHECK_TEXT = functools.partial(text_of, Source.CHECKS)
 CHECK_TEXT_OR_EMPTY = functools.partial(text_or_empty, Source.CHECKS)
 CHECK_MOMENT = functools.partial(moment, Source.CHECKS)
 STATUS_TEXT = functools.partial(text_of, Source.STATUSES)
-STATUS_TEXT_OR_EMPTY = functools.partial(text_or_empty, Source.STATUSES)
 PULL_TEXT = functools.partial(text_of, Source.PULL)
-ISSUE_TEXT = functools.partial(text_of, Source.ISSUE)
 RUN_TEXT = functools.partial(text_of, Source.RUNS)
 COMMENT_TEXT = functools.partial(text_of, Source.COMMENTS)
 COMMENT_TEXT_OR_EMPTY = functools.partial(text_or_empty, Source.COMMENTS)
@@ -188,7 +186,9 @@ def current(found: Sequence[Fields]) -> Sequence[Fields]:
     ``newest_by_id`` reads it), so a newer suite that holds a check of the same
     name is taken as a newer run of the same workflow, and every row of the older
     suite is dropped: a job the newer run has not reached yet is absent, not
-    failed.
+    failed. Its one limit: two workflows that share a plain job name read as one,
+    so the older suite's other rows read as absent; mapping each suite to its
+    ``workflow_id`` through ``actions/runs?head_sha=`` would tell them apart.
 
     Args:
         found: the check runs of a head.
