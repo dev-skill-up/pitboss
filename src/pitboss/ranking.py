@@ -32,6 +32,8 @@ PLACES: Mapping[Priority | None, int] = {
     Priority.LOW: 4,
 }
 ISSUE = kinds.Source.ISSUE
+# An open relock holds the next relock of every pin, so its step ranks at p0 (#674).
+RELOCKS = {kinds.Action.MERGE_RELOCK, kinds.Action.GATE_RELOCK}
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
@@ -145,7 +147,7 @@ def fixed(state: State) -> Sequence[Ref]:
 
 
 def position(repo: str, state: State, known: Mapping[Ref, Order]) -> Ranked:
-    """Place one item: its best priority and its own age.
+    """Place one item: its best priority and its own age; a relock's step is p0.
 
     Args:
         repo: ``owner/name``.
@@ -157,7 +159,8 @@ def position(repo: str, state: State, known: Mapping[Ref, Order]) -> Ranked:
     """
     own = known.get(ticket_ref(repo, numbered.number_of(state)), UNREAD)
     labels = [known[r].priority for r in fixed(state) if r in known]
-    best = min([own.priority, *labels], key=PLACES.__getitem__)
+    relock = [Priority.HIGHEST] if machine.next_rule(state).do in RELOCKS else []
+    best = min([own.priority, *relock, *labels], key=PLACES.__getitem__)
     return Ranked(
         repo=repo, state=state, order=Order(priority=best, created=own.created)
     )
