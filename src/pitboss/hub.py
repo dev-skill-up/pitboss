@@ -162,6 +162,9 @@ def fetch(run: Runner, repo: str, number: int) -> seen.Texts:
 
 
 Route = tuple[str, str, Sequence[str]]
+# What ``gh`` says, with no HTTP status, of a 2xx answer whose body is empty: the
+# write was made (pitboss#698). An HTTP error carries its status after the words.
+EMPTY_BODY = "unexpected end of JSON input"
 ROUTES: Mapping[Verb, Route] = {
     Verb.MERGE: ("PUT", "pulls/{n}/merge", ("merge_method=merge", "sha={head}")),
     Verb.ENQUEUE: ("PUT", "pulls/{n}/ccr/auto_merge", ("merge_method=merge",)),
@@ -198,6 +201,27 @@ ROUTES: Mapping[Verb, Route] = {
 }
 
 
+def answered(run: Runner, args: Sequence[str]) -> str:
+    """Run one REST call; an answer with an empty body is an answer of nothing.
+
+    Args:
+        run: runs ``gh``.
+        args: the arguments of ``gh``.
+
+    Returns:
+        What GitHub answered, an empty text when ``gh`` could only say it read no body.
+
+    Raises:
+        outcomes.Failure: ``gh`` failed for any other reason, an HTTP error included.
+    """
+    try:
+        return run(args)
+    except outcomes.Failure as failure:
+        if failure.message != EMPTY_BODY:
+            raise
+        return ""
+
+
 def send(run: Runner, repo: str, route: Route, w: writes.Write) -> str:
     """Write one REST call.
 
@@ -217,7 +241,7 @@ def send(run: Runner, repo: str, route: Route, w: writes.Write) -> str:
         f.format(text=w.text, branch=w.branch, body=w.body, label=w.label, head=w.head)
         for f in fields
     ]
-    return run([*base, *[x for f in filled for x in ("-f", f)]])
+    return answered(run, [*base, *[x for f in filled for x in ("-f", f)]])
 
 
 def routed(w: writes.Write) -> Route:
