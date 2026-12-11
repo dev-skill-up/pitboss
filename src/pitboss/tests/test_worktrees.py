@@ -13,7 +13,7 @@ from collections.abc import Callable, Mapping, Sequence
 from hamcrest import assert_that, contains_string, equal_to
 
 import pitboss
-from pitboss import arguments, cli, worktrees
+from pitboss import arguments, cli, worktree_kept
 
 from .cliworld import run
 from .doubles import fail
@@ -275,7 +275,7 @@ class Listing(unittest.TestCase):
         assert_that(out, contains_string(f"{root}/link: kept: a symbolic link\n"))
         asked = [
             ["branch", "--show-current"],
-            ["for-each-ref", worktrees.TRACKED, "refs/heads/done"],
+            ["for-each-ref", worktree_kept.TRACKED, "refs/heads/done"],
             ["config", "--get", "remote.origin.url"],
             ["status", "--porcelain", "--untracked-files=normal"],
             ["rev-list", "HEAD", "--not", "--remotes"],
