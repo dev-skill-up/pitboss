@@ -56,10 +56,11 @@ class TestNoSections(unittest.TestCase):
     """The state that lacks a section is answered by something a body edit ends."""
 
     def test_the_rule_is_a_bounded_wait_for_the_body_edit(self) -> None:
-        """The rule waits on an edit of the body, for a bound; no push is run."""
+        """The rule is a bounded wait for the body; no push, no pressure hold it."""
         wait = Wait(on=Awaited.BODY_EDIT, until=datetime.timedelta(hours=3))
-        found = (machine.RULES[Tag.NO_SECTIONS].do, Tag.NO_SECTIONS in dispatch.PUSHING)
-        assert_that(found, equal_to((wait, False)))
+        do = machine.RULES[Tag.NO_SECTIONS].do
+        held = (do in machine.PRESSURE_HOLDS, Tag.NO_SECTIONS in dispatch.PUSHING)
+        assert_that((do, held), equal_to((wait, (False, False))))
 
     def test_act_writes_and_pushes_nothing(self) -> None:
         """``act`` says the PR waits; ``git`` is not run, nothing is written."""
@@ -80,8 +81,3 @@ class TestNoSections(unittest.TestCase):
         _, late, _ = command(["next", "--repo", "o/r"], SLOW)
         assert_that(late, contains_string("STALLED: PR #3: add the sections Plan"))
         assert_that(late, contains_string("it waited on BODY_EDIT for 4h00m"))
-
-    def test_it_is_not_held_by_runner_pressure(self) -> None:
-        """No action of ``PRESSURE_HOLDS`` is its rule, so no pressure holds it."""
-        do = machine.RULES[Tag.NO_SECTIONS].do
-        assert_that(do in machine.PRESSURE_HOLDS, equal_to(False))
