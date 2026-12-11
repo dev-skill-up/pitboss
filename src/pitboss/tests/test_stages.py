@@ -222,6 +222,39 @@ class TestRead(unittest.TestCase):
             ),
         )
 
+    def test_step_and_stage_read_the_same(self) -> None:
+        """A body that begins "Step 1 of" is a split as "Stage 1 of" is."""
+        for word in ("Stage", "Step"):
+            with self.subTest(word):
+                found = new(f"{word} 2 of o/r#1.")
+                assert isinstance(found, ts.TicketSplit)
+                same(found.parent, ONE)
+                same(found.stage, 2)
+        same(
+            list(splitting.parents("Step 1 of o/r#1.", REPO)),
+            list(splitting.parents("Stage 1 of o/r#1.", REPO)),
+        )
+        same(
+            list(splitting.stages_of("Step 1 of o/r#1.", REPO)),
+            list(splitting.stages_of("Stage 1 of o/r#1.", REPO)),
+        )
+
+    def test_the_words_of_a_piece_and_of_a_step_are_one_set(self) -> None:
+        """What opens a piece is what opens a stage, for every word."""
+        each_opener = ("piece", "step", "part", "stage")
+        for lead in each_opener:
+            for number in ("", " 3"):
+                text = f"{lead}{number} of o/r#1"
+                with self.subTest(text):
+                    same(
+                        bool(splitting.parents(text, REPO)),
+                        bool(splitting.PIECE.search(text)),
+                    )
+                    same(
+                        [n for n, _ in splitting.stages_of(text, REPO)],
+                        [int(number)] if number else [],
+                    )
+
     def test_a_parent_with_no_label_gives_its_own_priority(self) -> None:
         """The ticket's priority stands."""
         known = Known(answers={ONE: parent(labels=())}, plans={ONE: TABLE})
