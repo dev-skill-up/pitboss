@@ -88,6 +88,7 @@ class Action(enum.Enum):
         IMPOSSIBLE: say that only the owner can act, with the owner's ruling.
         STALLED: say that a wait outlived its bound.
         READ_REFUSED: say the path ``gh`` refused to read and its words; write nothing.
+        REMOVE_WORKTREE: remove a linked worktree whose work is finished.
     """
 
     MERGE = enum.auto()
@@ -118,6 +119,7 @@ class Action(enum.Enum):
     IMPOSSIBLE = enum.auto()
     STALLED = enum.auto()
     READ_REFUSED = enum.auto()
+    REMOVE_WORKTREE = enum.auto()
 
 
 class Awaited(enum.Enum):
@@ -245,6 +247,8 @@ class Tag(enum.Enum):
         TICKET_PIECE: the ticket is a piece of an open item that does not list it.
         TICKET_PRESSED: a ticket to start now; its push and PR wait for the runners.
         BRANCH_STALE: a remote branch whose every PR is merged or closed.
+        WORKTREE_STALE: a linked worktree that holds nothing: clean, and every commit
+            of it on a remote.
         PRESSURE_QUEUE: jobs of merge queue runs wait for a runner.
         PRESSURE_BACKLOG: runs of other events wait and none is running.
         RUN_WAITING: a queued run that waits for a runner.
@@ -305,6 +309,7 @@ class Tag(enum.Enum):
     TICKET_PIECE = enum.auto()
     TICKET_PRESSED = enum.auto()
     BRANCH_STALE = enum.auto()
+    WORKTREE_STALE = enum.auto()
     PRESSURE_QUEUE = enum.auto()
     PRESSURE_BACKLOG = enum.auto()
     RUN_WAITING = enum.auto()

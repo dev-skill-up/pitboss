@@ -11,6 +11,7 @@ from pitboss import (
     pressure_states,
     unstarted,
 )
+from pitboss.worktree_states import WorktreeStale, brief as worktree_brief
 
 from .every_state import every
 
@@ -29,6 +30,8 @@ def brief_of(state: object) -> str | None:
             return briefs.brief_pressure(state)
         case branch_states.BranchStale():
             return branches.brief(state)
+        case WorktreeStale():
+            return worktree_brief(state)
         case unstarted.NeverStarted():
             return census.brief_never_started(state)
         case _ if isinstance(state, any_state.State):

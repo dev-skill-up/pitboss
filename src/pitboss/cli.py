@@ -216,12 +216,13 @@ def next_command(options: argparse.Namespace, call: hub.Runner, git: hub.Runner)
     Args:
         options: the command line.
         call: runs ``gh``.
-        git: unused.
+        git: runs ``git``, for the worktrees.
 
     Returns:
         The exit status.
     """
     found = [holding(options, call, repo) for repo in options.repo]
+    print(census.worktree_lines(worktrees.stale_across(options, call, git)), end="")
     for line in map(ranking.line, ranking.ordered(found)):
         print(line)
     return 0
@@ -343,6 +344,7 @@ COMMANDS = {
     "pressure": pressing.pressure_command,
     "stale-branches": branch_command.stale_branches_command,
     "clean-worktrees": worktrees.clean_worktrees_command,
+    "act-worktree": worktrees.act_worktree_command,
     **ready.commands(parse.pull, asked, dispatch.run),
     "next": next_command,
     "lint": pins_cli.lint_command,

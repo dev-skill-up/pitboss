@@ -20,6 +20,7 @@ LOCAL = {
     Verb.STALLED,
     Verb.FILE_BUG,
     Verb.READ_REFUSED,
+    Verb.REMOVE_WORKTREE,
 }
 
 

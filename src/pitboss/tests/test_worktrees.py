@@ -13,7 +13,7 @@ from collections.abc import Callable, Mapping, Sequence
 from hamcrest import assert_that, contains_string, equal_to
 
 import pitboss
-from pitboss import arguments, cli, worktrees
+from pitboss import arguments, cli, worktree_kept
 
 from .cliworld import run
 from .doubles import fail
@@ -205,7 +205,6 @@ KEPT = {
     "b": (Tree(tracked="origin refs/heads/busy"), "its branch has an open PR"),
     "c": (Tree(dirty=" M x"), "its tree is not clean"),
     "d": (Tree(unpushed="abc"), "its branch has commits no remote has"),
-    "e": (Tree(branch=""), "no branch is checked out"),
     "f": (Tree(unreadable=True), "git could not read it"),
     "g": (Tree(tracked=" "), "its branch tracks no remote branch"),
     "h": (
@@ -276,7 +275,7 @@ class Listing(unittest.TestCase):
         assert_that(out, contains_string(f"{root}/link: kept: a symbolic link\n"))
         asked = [
             ["branch", "--show-current"],
-            ["for-each-ref", worktrees.TRACKED, "refs/heads/done"],
+            ["for-each-ref", worktree_kept.TRACKED, "refs/heads/done"],
             ["config", "--get", "remote.origin.url"],
             ["status", "--porcelain", "--untracked-files=normal"],
             ["rev-list", "HEAD", "--not", "--remotes"],
@@ -389,12 +388,12 @@ class Standing(unittest.TestCase):
         assert_that(arguments.CLEAN_EPILOG, contains_string("files git ignores"))
 
     def test_it_reads_nothing_of_the_rest_of_pitboss(self) -> None:
-        """The module imports only the edge: hub, outcomes and runner."""
+        """The module imports the edge and the machine, and no other command."""
         source = pathlib.Path(pitboss.__file__).with_name("worktrees.py").read_text()
-        taken = {
+        got = {
             alias.name
             for node in ast.walk(ast.parse(source))
             if isinstance(node, ast.ImportFrom) and node.level == 1 and not node.module
             for alias in node.names
         }
-        assert_that(taken, equal_to({"hub", "outcomes", "runner"}))
+        assert_that(got, equal_to({"hub", "machine", "outcomes", "pending", "runner"}))

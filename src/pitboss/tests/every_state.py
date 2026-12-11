@@ -19,7 +19,7 @@ from pitboss import kinds
 MODULES = [
     importlib.import_module(f"pitboss.{name}")
     for name in """states ticket_states any_state kinds pressure_states branch_states
-    unstarted recheck_states""".split()
+    unstarted recheck_states worktree_states""".split()
 ]
 PLAIN: Mapping[object, object] = {
     str: "words",

@@ -11,14 +11,14 @@ import unittest
 
 from hamcrest import assert_that, equal_to, greater_than, is_, less_than_or_equal_to
 
-from pitboss import dispatch, machine, ready, sweeping
+from pitboss import dispatch, machine, ready, sweeping, worktrees
 from pitboss.kinds import Action as Verb, Awaited, Owner, Tag, Wait
 
 CITED = re.compile(
     r"https://github\.com/dev-skill-up/pitboss/blob/[0-9a-f]{40}/\S+#L\d+(?:-L\d+)?"
 )
 LONGEST = datetime.timedelta(days=30)
-RUN_BY = {*dispatch.ACTIONS, *sweeping.ACTIONS, *ready.ACTIONS}
+RUN_BY = {*dispatch.ACTIONS, *sweeping.ACTIONS, *ready.ACTIONS, *worktrees.ACTIONS}
 
 
 def acts(tag: Tag, do: Verb) -> None:
