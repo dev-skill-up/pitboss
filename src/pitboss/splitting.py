@@ -21,8 +21,7 @@ from .reading import joined, one
 from .ticket_states import Stage, TicketNeedsPr, TicketPiece, TicketSplit
 from .ticketed import TicketForm
 
-PIECE = blocking.after(r"(?:piece|step|part|stage\s+\d+) of")
-STAGE = blocking.after(r"(?:stage|step)\s+(?P<stage>\d+) of")
+PIECE = blocking.after(r"(?:piece|step|part|stage)(?:\s+(?P<stage>\d+))? of")
 HEADING = re.compile(r"(?im)^#{1,6}\s.*\b(?:stage|stages|staged|step|steps)\b")
 ANY_HEADING = re.compile(r"^#{1,6}\s", re.M)
 ROW = re.compile(
@@ -75,7 +74,11 @@ def stages_of(text: str, repo: str) -> Sequence[tuple[int, handles.Ref]]:
     Returns:
         Each step number with each item it is a step of.
     """
-    return [(int(each["stage"]), r) for each, r in refs_of(STAGE, text, repo)]
+    return [
+        (int(each["stage"]), r)
+        for each, r in refs_of(PIECE, text, repo)
+        if each["stage"]
+    ]
 
 
 def staged(text: str, repo: str) -> Sequence[handles.Ref]:
