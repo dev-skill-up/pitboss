@@ -8,6 +8,7 @@ from pitboss import asks, outcomes, writes
 from pitboss import states as s
 import pitboss.any_state as any_state
 from pitboss import handles
+from pitboss.runner import Runner
 
 HEAD = "a" * 40
 
@@ -309,3 +310,48 @@ class Program:
         if self.status and self.only in ("", args[0]):
             raise outcomes.Failure.of(status=self.status, message=self.message)
         return self.answer
+
+
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
+class Scripted:
+    """A program whose answer to each command line is given, and remembers them.
+
+    Attributes:
+        answers: by the arguments joined with spaces, what it prints or the failure
+            it exits with; any other command line prints nothing.
+        ran: the arguments of each call, in order.
+    """
+
+    answers: Mapping[str, str | outcomes.Failure] = dataclasses.field(
+        default_factory=dict
+    )
+    ran: MutableSequence[Sequence[str]] = dataclasses.field(default_factory=list)
+
+    def __call__(self, args: Sequence[str]) -> str:
+        """Run it once.
+
+        Args:
+            args: the arguments after the program.
+
+        Returns:
+            Its answer to them.
+
+        Raises:
+            outcomes.Failure: the answer to them is a failure.
+        """
+        self.ran.append(args)
+        answer = self.answers.get(" ".join(args), "")
+        if isinstance(answer, outcomes.Failure):
+            raise answer
+        return answer
+
+    def at(self, directory: str) -> Runner:
+        """Run it in a directory, which is remembered as the first argument.
+
+        Args:
+            directory: where it runs.
+
+        Returns:
+            The program run there.
+        """
+        return lambda args: self([directory, *args])
