@@ -10,7 +10,7 @@ from pitboss import actions, cli, hub, outcomes, writes
 from pitboss.kinds import Action as Verb
 
 from .cliworld import fake
-from .doubles import Answering, Table, Writing
+from .doubles import Answering, Program, Table, Writing
 from .patterns import has, same
 
 KINDS = list(hub.ROUTES)
@@ -66,6 +66,26 @@ class TestWritten(unittest.TestCase):
         """A create's answer, whatever it says, makes a Done with no number."""
         gh = Answering(inner=Table(answers={"issues": '{"number": 7}'}))
         same(made(Verb.FILE_TICKET, gh), outcomes.Done(do=Verb.FILE_TICKET))
+
+
+class TestEmptyAnswer(unittest.TestCase):
+    """A write GitHub accepted with an empty body is a Done (pitboss#698)."""
+
+    EMPTY = "unexpected end of JSON input"
+
+    def test_each_kind_is_done_when_gh_cannot_parse_an_empty_body(self) -> None:
+        """``gh`` exits 1 with Go's words for a body of nothing: the write was made."""
+        for do in KINDS:
+            with self.subTest(do.name):
+                gh = Program(status=1, message=self.EMPTY)
+                found = made(do, gh)
+                same(found, outcomes.Done(do=do))
+
+    def test_a_refusal_that_says_so_is_still_failed(self) -> None:
+        """An HTTP error is a failure, whatever else it says."""
+        for do in KINDS:
+            with self.subTest(do.name), self.assertRaises(outcomes.Failure):
+                made(do, Program(status=1, message=f"{self.EMPTY} (HTTP 422)"))
 
 
 class TestCommandLine(unittest.TestCase):
