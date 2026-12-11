@@ -319,13 +319,13 @@ class Scripted:
     Attributes:
         answers: by the arguments joined with spaces, what it prints or the failure
             it exits with; any other command line prints nothing.
-        ran: the arguments of each call, in order.
+        calls: the arguments of each call, in order.
     """
 
     answers: Mapping[str, str | outcomes.Failure] = dataclasses.field(
         default_factory=dict
     )
-    ran: MutableSequence[Sequence[str]] = dataclasses.field(default_factory=list)
+    calls: MutableSequence[Sequence[str]] = dataclasses.field(default_factory=list)
 
     def __call__(self, args: Sequence[str]) -> str:
         """Run it once.
@@ -334,24 +334,34 @@ class Scripted:
             args: the arguments after the program.
 
         Returns:
-            Its answer to them.
-
-        Raises:
-            outcomes.Failure: the answer to them is a failure.
+            Its answer to them; a failure is raised, as the program exits with it.
         """
-        self.ran.append(args)
-        answer = self.answers.get(" ".join(args), "")
-        if isinstance(answer, outcomes.Failure):
-            raise answer
-        return answer
+        self.calls.append(args)
+        return answered(self.answers.get(" ".join(args), ""))
 
-    def at(self, directory: str) -> Runner:
-        """Run it in a directory, which is remembered as the first argument.
 
-        Args:
-            directory: where it runs.
+def answered(answer: str | outcomes.Failure) -> str:
+    """Print an answer, or exit with it when it is a failure.
 
-        Returns:
-            The program run there.
-        """
-        return lambda args: self([directory, *args])
+    Args:
+        answer: what the program prints, or how it fails.
+
+    Returns:
+        What it prints.
+    """
+    if isinstance(answer, outcomes.Failure):
+        return fail(answer.status, answer.message)
+    return answer
+
+
+def in_directory(program: Runner, directory: str) -> Runner:
+    """Run a program in a directory, which it is given as its first argument.
+
+    Args:
+        program: the program.
+        directory: where it runs.
+
+    Returns:
+        The program run there.
+    """
+    return lambda args: program([directory, *args])

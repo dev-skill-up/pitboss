@@ -9,6 +9,7 @@ repository is looked at in a worktree of the clone at the head's
 the relock wrote from that commit's template is judged by it (pitboss#705).
 """
 
+import functools
 import unittest
 from collections.abc import Sequence
 
@@ -27,8 +28,8 @@ AT = f"{CLONE}-at-{PIN[:12]}"
 SHOW = f"show {world.HEAD}:.github/repository-version"
 THERE = f"-C {AT} rev-parse HEAD"
 ADD = ["-C", CLONE, "worktree", "add", "--detach", AT, PIN]
-BUILD = [f"{AT}/tools/pin-audit", "build", "--only", "debug", "--only", "native"]
-BUILT = [[*BUILD, "--repository", AT]]
+AUDIT_BUILD = [f"{AT}/tools/pin-audit", "build", "--only", "debug", "--only", "native"]
+BUILT = [[*AUDIT_BUILD, "--repository", AT]]
 CHECKED = ["pins-check", "origin/main", world.HEAD, "--compiler", "/w/bats"]
 
 
@@ -48,7 +49,7 @@ def relocked(
     named: Sequence[str],
     git: Runner,
     bats: Runner,
-    built: dbl.Scripted | None = None,
+    built: Runner | None = None,
 ) -> tuple[int, str, Sequence[Sequence[str]]]:
     """Act on the green relock PR with the checkouts named and the programs given.
 
@@ -65,7 +66,7 @@ def relocked(
     ambient = ambients.Ambient(
         shell=lambda line: "",
         bats=bats,
-        bats_in=(built or dbl.Scripted()).at,
+        bats_in=functools.partial(dbl.in_directory, built or dbl.Scripted()),
         now=lambda: cliworld.NOW,
     )
     code, out = cliworld.run(
@@ -78,8 +79,8 @@ def relocked(
 
 
 def pinned(
-    git: dbl.Scripted, built: dbl.Scripted | None = None
-) -> tuple[int, str, Sequence[Sequence[str]], dbl.Program]:
+    git: Runner, built: Runner | None = None
+) -> tuple[int, str, Sequence[Sequence[str]], Sequence[Sequence[str]]]:
     """Act on the relock whose head pins ``PIN``, with ``git`` answering as given.
 
     Args:
@@ -87,14 +88,15 @@ def pinned(
         built: the ``bats`` it runs in a directory, one that succeeds by default.
 
     Returns:
-        The exit status, what it printed, what it wrote to GitHub and the ``bats``.
+        The exit status, what it printed, what it wrote to GitHub and what ``bats``
+        ran.
     """
     bats = dbl.Program()
     code, out, written = relocked(CHECKOUTS, git, bats, built)
-    return code, out, written, bats
+    return code, out, written, bats.ran
 
 
-def scripted(**answers: str | outcomes.Failure) -> dbl.Scripted:
+def scripted(**answers: str | outcomes.Failure) -> dbl.Recording:
     """Make the ``git`` of a clone whose head pins ``PIN``.
 
     Args:
@@ -165,29 +167,29 @@ class TestRelockRepositoryAtPin(unittest.TestCase):
         """The check names the worktree, after its ``tools/pin-audit`` is built."""
         git = scripted(there=missing("fatal: cannot change to"))
         built = dbl.Scripted()
-        code, out, _, bats = pinned(git, built)
+        code, out, _, checked = pinned(git, built)
         same(code, 0)
         has(out, "Done(do=<Action.MERGE_RELOCK")
         fetched = ["-C", CLONE, "fetch", "origin", PIN]
-        same(git.ran[2:], [SHOW.split(), THERE.split(), fetched, ADD])
-        same(built.ran, BUILT)
-        same(bats.ran, [[*CHECKED, "--repository", AT]])
+        same(git.calls[2:], [SHOW.split(), THERE.split(), fetched, ADD])
+        same(built.calls, BUILT)
+        same(checked, [[*CHECKED, "--repository", AT]])
 
     def test_a_worktree_already_at_the_pin_is_used_again(self) -> None:
-        """Nothing is fetched or added; the audit is built, which is quick when fresh."""
+        """Nothing is fetched or added; the audit is built (quick when it is fresh)."""
         git = scripted(there=f"{PIN}\n")
         built = dbl.Scripted()
-        code, _, _, bats = pinned(git, built)
+        code, _, _, checked = pinned(git, built)
         same(code, 0)
-        same(git.ran[2:], [SHOW.split(), THERE.split()])
-        same(built.ran, BUILT)
-        same(bats.ran, [[*CHECKED, "--repository", AT]])
+        same(git.calls[2:], [SHOW.split(), THERE.split()])
+        same(built.calls, BUILT)
+        same(checked, [[*CHECKED, "--repository", AT]])
 
     def test_a_directory_at_another_commit_is_refused(self) -> None:
         """The check is not run against templates of another commit."""
         other = "b" * 40
-        code, out, written, bats = pinned(scripted(there=f"{other}\n"))
-        same((code, bats.ran, written), (1, [], []))
+        code, out, written, checked = pinned(scripted(there=f"{other}\n"))
+        same((code, checked, written), (1, [], []))
         has(out, "Refused(do=<Action.MERGE_RELOCK")
         has(out, f"{AT} is at {other}, not {PIN}: remove it")
 
@@ -196,8 +198,8 @@ class TestRelockRepositoryAtPin(unittest.TestCase):
         cannot = missing("fatal: remote error: not our ref")
         fetch = f"-C {CLONE} fetch origin {PIN}"
         git = scripted(there=missing("fatal: cannot change to"), **{fetch: cannot})
-        code, out, written, bats = pinned(git)
-        same((code, bats.ran, written), (1, [], []))
+        code, out, written, checked = pinned(git)
+        same((code, checked, written), (1, [], []))
         has(out, f"a worktree of {CLONE} at {PIN} could not be made")
         has(out, "not our ref")
 
@@ -205,8 +207,8 @@ class TestRelockRepositoryAtPin(unittest.TestCase):
         """The check is not run where the audit cannot judge a template."""
         broken = outcomes.Failure.of(status=1, message="error: patsopt failed")
         built = dbl.Scripted(answers={" ".join(BUILT[0]): broken})
-        code, out, written, bats = pinned(scripted(there=f"{PIN}\n"), built)
-        same((code, bats.ran, written), (1, [], []))
+        code, out, written, checked = pinned(scripted(there=f"{PIN}\n"), built)
+        same((code, checked, written), (1, [], []))
         has(out, f"`bats build` of tools/pin-audit in {AT} failed")
         has(out, "patsopt failed")
 
@@ -216,7 +218,7 @@ class TestRelockRepositoryAtPin(unittest.TestCase):
         """Without a pin there is no commit to judge at, and no worktree is made."""
         git = scripted(show=missing("fatal: path does not exist"))
         built = dbl.Scripted()
-        code, _, _, bats = pinned(git, built)
+        code, _, _, checked = pinned(git, built)
         same(code, 0)
-        same((git.ran[3:], built.ran), ([], []))
-        same(bats.ran, [[*CHECKED, "--repository", CLONE]])
+        same((git.calls[3:], built.calls), ([], []))
+        same(checked, [[*CHECKED, "--repository", CLONE]])

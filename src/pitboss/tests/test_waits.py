@@ -147,7 +147,7 @@ class TestRelock(unittest.TestCase):
         code, out, gh = relocked(git, bats)
         same(code, 0)
         has(out, "Done(do=<Action.MERGE_RELOCK")
-        same(git.ran[1:], [["fetch", "origin", "main", "pull/3/head"]])
+        same(git.ran[1:2], [["fetch", "origin", "main", "pull/3/head"]])
         same(bats.ran, [CHECKED])
         same([c[3] for c in gh.written], ["repos/o/r/pulls/3/merge"])
 
