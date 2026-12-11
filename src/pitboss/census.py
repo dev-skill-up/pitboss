@@ -8,6 +8,7 @@ from . import pressure_states
 from . import machine
 from . import any_state
 from . import unstarted
+from . import worktree_states
 from . import kinds, refusal
 from .numbered import number_of
 
@@ -116,7 +117,12 @@ def totals(found: Counted) -> Sequence[str]:
 
 
 def reported(
-    state: any_state.State | pressure_states.Pressure | unstarted.Run,
+    state: (
+        any_state.State
+        | pressure_states.Pressure
+        | unstarted.Run
+        | worktree_states.WorktreeStale
+    ),
     brief: str,
 ) -> str:
     """Say a state's next action and its brief on one line.
@@ -171,6 +177,18 @@ def never_started_lines(found: Sequence[unstarted.NeverStarted]) -> str:
         One line for each, each ended, nothing when there is none.
     """
     return "".join(f"{reported(x, brief_never_started(x))}\n" for x in found)
+
+
+def worktree_lines(found: Sequence[worktree_states.WorktreeStale]) -> str:
+    """Say each worktree that holds nothing as the line that reports it.
+
+    Args:
+        found: the worktrees.
+
+    Returns:
+        One line for each, each ended, nothing when there is none.
+    """
+    return "".join(f"{reported(x, worktree_states.brief(x))}\n" for x in found)
 
 
 def brief_never_started(state: unstarted.NeverStarted) -> str:
