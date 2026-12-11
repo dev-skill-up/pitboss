@@ -20,7 +20,7 @@ from .kinds import Action as Verb
 
 # The states each action is written for (``dispatch`` guards them).
 Branching = s.Plain | s.Behind
-Pushing = s.NoSections | s.CheckRed | s.Rejected
+Pushing = s.CheckRed | s.Rejected
 Reviewing = composed.Reviewable
 PlanChecking = s.Subjected | s.PlanRefused
 # Ready for review, then auto-merge (keyword: undraft-arms).
