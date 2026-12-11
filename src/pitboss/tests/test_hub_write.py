@@ -10,13 +10,14 @@ from pitboss import actions, cli, hub, outcomes, writes
 from pitboss.kinds import Action as Verb
 
 from .cliworld import fake
-from .doubles import Answering, Program, Table, Writing
+from pitboss.runner import Runner
+from .doubles import Answering, Program, Table
 from .patterns import has, same
 
 KINDS = list(hub.ROUTES)
 
 
-def made(do: Verb, gh: Writing) -> outcomes.Outcome:
+def made(do: Verb, gh: Runner) -> outcomes.Outcome:
     """Write one action, with every field the routes fill, through the edge.
 
     Args:
@@ -69,9 +70,13 @@ class TestWritten(unittest.TestCase):
 
 
 class TestEmptyAnswer(unittest.TestCase):
-    """A write GitHub accepted with an empty body is a Done (pitboss#698)."""
+    """A write GitHub accepted with an empty body is a Done (pitboss#698).
 
-    EMPTY = "unexpected end of JSON input"
+    Attributes:
+        EMPTY: what ``gh`` says of a body it could not parse.
+    """
+
+    EMPTY = hub.EMPTY_BODY
 
     def test_each_kind_is_done_when_gh_cannot_parse_an_empty_body(self) -> None:
         """``gh`` exits 1 with Go's words for a body of nothing: the write was made."""
