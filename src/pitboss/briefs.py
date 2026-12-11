@@ -125,6 +125,9 @@ def brief_check(state: s.PullState) -> str:
         One line.
     """
     match state:
+        case s.CheckRed(tag=Tag.RELOCK_RED, pr=pr, failed=failed):
+            why = f"a relock PR whose checks failed: {', '.join(failed)}"
+            return pr_line(pr, f"{why}; its next relock replaces its head")
         case s.CheckRed(pr=pr, failed=failed):
             return f"PR #{pr.number}: fix the failed checks {', '.join(failed)}"
         case s.Subjected(tag=Tag.PLAN_UNCHECKED, pr=pr):

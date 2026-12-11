@@ -133,6 +133,15 @@ RULES: Mapping[Tag, Rule] = {
     ),
     Tag.RELOCK: then_do(Verb.MERGE_RELOCK),
     Tag.RELOCK_UNGATED: then_do(Verb.GATE_RELOCK),
+    # pitboss#702: only the relock's next run, not a merge or a push, moves its head.
+    Tag.RELOCK_RED: waits(
+        Awaited.NEW_HEAD,
+        NEW_HEAD_HOURS,
+        Tag.RELOCK_RED,
+        Tag.CHECKS_PENDING,
+        Tag.RELOCK,
+        Tag.RELOCK_UNGATED,
+    ),
     Tag.CONFLICT: then_do(Verb.UPDATE_BRANCH, *WORKED),
     Tag.BEHIND: then_do(Verb.UPDATE_BRANCH, *WORKED),
     Tag.CROSS_REPO: waits(
@@ -277,6 +286,7 @@ MERGE_READY: Mapping[Tag, bool] = {
     Tag.HELD: False,
     Tag.RELOCK: True,
     Tag.RELOCK_UNGATED: False,
+    Tag.RELOCK_RED: False,
     Tag.CHECKS_PENDING: True,
     Tag.RECHECK_MISSING: True,
     Tag.RECHECK_READY: True,

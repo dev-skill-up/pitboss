@@ -26,9 +26,7 @@ from .outdated import refused_body, stale
 from .bad import Bad
 from .plan_waits import draft_running
 from .refusal import unparseable
-from .seen import Gates as Gates
-from .seen import Texts as Texts
-from .seen import look
+from .seen import Gates as Gates, Texts as Texts, look
 from .thread import grounds, ruling_words
 
 Stage = Callable[[rd.Dossier], s.PullState]
@@ -124,11 +122,13 @@ def failed(c: rd.Dossier) -> s.PullState:
         c: the case.
 
     Returns:
-        ``CheckRed`` with the names of the checks.
+        ``CheckRed`` with the names of the checks, ``RELOCK_RED`` of a relock (#702).
     """
     skip = handles.explained(c.seen.flags.reds)
     names = [n for n, x in rd.checked(c.seen) if x is Light.RED and n not in skip]
-    return s.CheckRed(pr=c.seen.pr, failed=names)
+    red = s.CheckRed(pr=c.seen.pr, failed=names)
+    relock = dataclasses.replace(red, tag=kinds.Tag.RELOCK_RED)
+    return relock if c.facets.standing.sections is fc.Sections.RELOCK else red
 
 
 def lacking(c: rd.Dossier) -> s.PullState:

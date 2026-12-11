@@ -117,12 +117,12 @@ class CheckRed:
     Attributes:
         pr: the PR.
         failed: the names of the failed checks.
-        tag: its tag.
+        tag: ``RELOCK_RED`` of the daily relock's PR: no push fixes it (#702).
     """
 
     pr: Handle
     failed: Sequence[str]
-    tag: ClassVar[Tag] = Tag.CHECK_RED
+    tag: Literal[Tag.CHECK_RED, Tag.RELOCK_RED] = Tag.CHECK_RED
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)

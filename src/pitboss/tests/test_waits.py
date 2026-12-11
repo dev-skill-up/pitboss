@@ -175,10 +175,10 @@ class TestRelock(unittest.TestCase):
             has(out, "GATE_RELOCK: PR #3: a relock PR whose gate is pending")
 
     def test_a_failed_gate_is_not_named_among_the_failed_checks(self) -> None:
-        """A relock with a red ``ci`` and a failed gate is told to fix ``ci`` only."""
+        """A relock with a red ``ci`` and a failed gate names ``ci`` only (#702)."""
         red = world.checks(("ci", "completed", "failure"))
         table = {**gated("failure"), "check-runs": red}
-        has(command(["next", "--repo", "o/r"], table)[1], "failed checks ci\n")
+        has(command(["next", "--repo", "o/r"], table)[1], "checks failed: ci;")
 
     def test_the_action_posts_the_gate_review_of_the_head_after_the_check(
         self,
