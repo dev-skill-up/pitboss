@@ -235,7 +235,7 @@ def sweep_numbers(case: unittest.TestCase, rows: Sequence[tuple[str, str]]) -> N
     """
     for field, text in rows:
         with case.subTest(field=field):
-            refused(pull_numbers.pull_numbers(text), kinds.Source.LIST, field)
+            refused(pull_numbers.pull_numbers(text, "o/r"), kinds.Source.LIST, field)
 
 
 def sweep_tickets(
