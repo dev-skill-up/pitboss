@@ -126,7 +126,8 @@ RULES: Mapping[Tag, Rule] = {
     ),
     Tag.RULING_STEPS: then_do(Verb.STEPS_DONE, *WORKED),
     Tag.RULING_OWNER: owned(ESCALATED, Tag.RULING_OWNER),
-    # pitboss#694: a push cannot add a section to a body; the agent edits it.
+    # pitboss#694: a push cannot add a section to a body; the agent edits it. The event
+    # is read from the body itself (the next parse); past the bound it is OVERDUE.
     Tag.NO_SECTIONS: waits(
         Awaited.BODY_EDIT, BODY_EDIT_HOURS, Tag.NO_SECTIONS, *WORKED
     ),

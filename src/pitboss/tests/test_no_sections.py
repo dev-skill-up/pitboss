@@ -48,6 +48,10 @@ def command(argv: Sequence[str], table: Mapping[str, str]) -> tuple[int, str, Wr
     return code, out.getvalue(), gh
 
 
+SECTIONED = cliworld.queued(world.pull(), 4)
+SLOW = cliworld.queued(world.pull(body=BODY), 4)
+
+
 class TestNoSections(unittest.TestCase):
     """The state that lacks a section is answered by something a body edit ends."""
 
@@ -68,3 +72,16 @@ class TestNoSections(unittest.TestCase):
         _, out, _ = command(["next", "--repo", "o/r"], NO_SECTIONS)
         assert_that("PUSH:" in out, equal_to(False))
         assert_that(out, contains_string("WAIT: PR #3: add the sections Plan, Exec"))
+
+    def test_the_event_is_the_body_and_the_bound_ends_in_the_stall(self) -> None:
+        """A body with its sections is no wait; one still without them, 4 h, stalls."""
+        _, said, _ = command(["next", "--repo", "o/r"], SECTIONED)
+        assert_that("add the sections" in said, equal_to(False))
+        _, late, _ = command(["next", "--repo", "o/r"], SLOW)
+        assert_that(late, contains_string("STALLED: PR #3: add the sections Plan"))
+        assert_that(late, contains_string("it waited on BODY_EDIT for 4h00m"))
+
+    def test_it_is_not_held_by_runner_pressure(self) -> None:
+        """No action of ``PRESSURE_HOLDS`` is its rule, so no pressure holds it."""
+        do = machine.RULES[Tag.NO_SECTIONS].do
+        assert_that(do in machine.PRESSURE_HOLDS, equal_to(False))
