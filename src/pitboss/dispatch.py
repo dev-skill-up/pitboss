@@ -20,7 +20,7 @@ Hub = actions.Hub
 Outcome = actions.Outcome
 Act = Callable[[Verb, any_state.State, Ask, Hub], Outcome]
 BRANCHING = frozenset({Tag.CONFLICT, Tag.BEHIND})
-PUSHING = frozenset({Tag.NO_SECTIONS, Tag.CHECK_RED, Tag.REJECTED})
+PUSHING = frozenset({Tag.CHECK_RED, Tag.REJECTED})
 REVIEWING = frozenset(
     {Tag.UNREVIEWED, Tag.PLAN_EDITED, Tag.REVIEW_REFUSED, Tag.UNGATED}
 )

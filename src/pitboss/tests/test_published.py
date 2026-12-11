@@ -9,8 +9,8 @@ token of the user ``moshez``, so its author is no bot), auto-merge enabled at 01
 its three checks green, no required check on main. The test puts back what the merge
 changed, with the PR open and unmerged, ``mergeable`` true and ``mergeable_state``
 clean, and auto-merge as it was (enabled until 02:47:34Z, disabled after). ``pitboss
-check-ready`` read it at 02:46Z as NO_SECTIONS -> PUSH, which no worker takes, so
-nothing merged it.
+check-ready`` read it at 02:46Z as NO_SECTIONS -> PUSH (a wait since pitboss#694),
+which no worker takes, so nothing merged it.
 """
 
 import unittest
@@ -160,9 +160,9 @@ class TestPublished(unittest.TestCase):
             "armed, as at 02:46Z": (ARMED, PR, ("MERGEABLE -> MERGE",) * 2),
             "disarmed, as at 02:47:34Z": (OPEN, PR, ("MERGEABLE -> MERGE",) * 2),
             "a stale lint": (OPEN, stale, ("OUTDATED -> RERUN", "MERGEABLE -> MERGE")),
-            "another branch": (LOOKALIKE, PR, ("NO_SECTIONS -> PUSH",) * 2),
-            "the same from a fork": (FORK, PR, ("NO_SECTIONS -> PUSH",) * 2),
-            "from a deleted fork": (DELETED_FORK, PR, ("NO_SECTIONS -> PUSH",) * 2),
+            "another branch": (LOOKALIKE, PR, ("NO_SECTIONS -> WAIT",) * 2),
+            "the same from a fork": (FORK, PR, ("NO_SECTIONS -> WAIT",) * 2),
+            "from a deleted fork": (DELETED_FORK, PR, ("NO_SECTIONS -> WAIT",) * 2),
         }
         for name, (pull, pr, said) in cases.items():
             with self.subTest(name):

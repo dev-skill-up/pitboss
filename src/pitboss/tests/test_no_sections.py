@@ -1,4 +1,4 @@
-"""A PR whose body lacks a section waits for the body's edit, never a push (pitboss#694).
+"""A body that lacks a section waits for its edit, never a push (pitboss#694).
 
 ``pitboss next --repo bats-lang/repository-prototype`` on 2026-12-10 said ``PUSH: PR
 #1082: add the sections Plan, Execution to the body``. The parse was right (the body
@@ -10,48 +10,61 @@ body (pitboss#681 says it of ``BODY_REFUSED``), so the state waits for the agent
 edit, bounded, and an edit that never comes is read as overdue.
 """
 
+import contextlib
 import datetime
+import io
 import unittest
+from collections.abc import Mapping, Sequence
 
-from hamcrest import assert_that, equal_to, is_, not_
+from hamcrest import assert_that, contains_string, equal_to
 
-from pitboss import dispatch, machine
-from pitboss.kinds import Action as Verb, Tag, Wait
+from pitboss import ambients, cli, dispatch, machine
+from pitboss.kinds import Awaited, Tag, Wait
 
 from . import cliworld, world
-from .test_waits import command
+from .doubles import Program, Writing
 
 BODY = "## Head\n\nHead: abc\n\n## Evidence\n\nnone\n"
 NO_SECTIONS = cliworld.answers(world.pull(body=BODY))
 
 
+def command(argv: Sequence[str], table: Mapping[str, str]) -> tuple[int, str, Writing]:
+    """Run a command against a faked repository, at the clock of ``cliworld``.
+
+    Args:
+        argv: the command line.
+        table: what the repository answers.
+
+    Returns:
+        The exit status, what it printed and the ``gh`` it ran.
+    """
+    gh = cliworld.fake(runs=table)
+    ambient = ambients.Ambient(
+        shell=lambda line: "", bats=Program(), now=lambda: cliworld.NOW
+    )
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        code = cli.main(list(argv), gh, Program(), ambient)
+    return code, out.getvalue(), gh
+
+
 class TestNoSections(unittest.TestCase):
     """The state that lacks a section is answered by something a body edit ends."""
 
-    def test_the_rule_is_not_a_push(self) -> None:
-        """The machine does not answer ``PUSH`` for a body without its sections."""
-        assert_that(machine.RULES[Tag.NO_SECTIONS].do, not_(equal_to(Verb.PUSH)))
-
     def test_the_rule_is_a_bounded_wait_for_the_body_edit(self) -> None:
-        """The rule waits on an edit of the body, for a bound."""
-        do = machine.RULES[Tag.NO_SECTIONS].do
-        assert_that(isinstance(do, Wait), is_(True))
-        assert isinstance(do, Wait)
-        assert_that(do.on.name, equal_to("BODY_EDIT"))
-        assert_that(do.until, equal_to(datetime.timedelta(hours=3)))
-
-    def test_the_push_is_not_run_for_it(self) -> None:
-        """``dispatch`` has no push for the tag, so no checkout's HEAD is read."""
-        assert_that(Tag.NO_SECTIONS in dispatch.PUSHING, is_(False))
+        """The rule waits on an edit of the body, for a bound; no push is run."""
+        wait = Wait(on=Awaited.BODY_EDIT, until=datetime.timedelta(hours=3))
+        found = (machine.RULES[Tag.NO_SECTIONS].do, Tag.NO_SECTIONS in dispatch.PUSHING)
+        assert_that(found, equal_to((wait, False)))
 
     def test_act_writes_and_pushes_nothing(self) -> None:
-        """``act`` on the PR says it waits; ``git`` is not run and nothing is written."""
+        """``act`` says the PR waits; ``git`` is not run, nothing is written."""
         code, out, gh = command(["act", "o/r", "3"], NO_SECTIONS)
         assert_that((code, gh.written), equal_to((0, [])))
-        assert_that("Waiting(on=<Awaited.BODY_EDIT" in out, is_(True), out)
+        assert_that(out, contains_string("Waiting(on=<Awaited.BODY_EDIT"))
 
     def test_next_says_the_wait_with_the_missing_sections(self) -> None:
         """``next`` names the sections to add and does not call it a ``PUSH``."""
         _, out, _ = command(["next", "--repo", "o/r"], NO_SECTIONS)
-        assert_that("PUSH:" in out, is_(False), out)
-        assert_that("WAIT: PR #3: add the sections Plan, Execution" in out, is_(True), out)
+        assert_that("PUSH:" in out, equal_to(False))
+        assert_that(out, contains_string("WAIT: PR #3: add the sections Plan, Exec"))

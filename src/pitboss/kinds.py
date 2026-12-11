@@ -135,6 +135,7 @@ class Awaited(enum.Enum):
         WORKFLOW_RUN: the run of a job of the head.
         NEW_HEAD: a push to the PR's branch.
         OTHER_REPOSITORY: a change of a file of another repository.
+        BODY_EDIT: an edit of the PR's body (pitboss#694).
     """
 
     CHECK_RUN = enum.auto()
@@ -146,6 +147,7 @@ class Awaited(enum.Enum):
     WORKFLOW_RUN = enum.auto()
     NEW_HEAD = enum.auto()
     OTHER_REPOSITORY = enum.auto()
+    BODY_EDIT = enum.auto()
 
 
 class Grade(enum.IntEnum):

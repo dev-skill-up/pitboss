@@ -101,6 +101,7 @@ QUEUE_HOURS = 3
 RUNNER_HOURS = 2
 WORKFLOW_RUN_HOURS = 3
 NEW_HEAD_HOURS = 24
+BODY_EDIT_HOURS = 3
 OTHER_REPOSITORY_HOURS = 72
 PULL_HOURS = 24 * 7
 HOLD_HOURS = 24 * 7
@@ -125,7 +126,10 @@ RULES: Mapping[Tag, Rule] = {
     ),
     Tag.RULING_STEPS: then_do(Verb.STEPS_DONE, *WORKED),
     Tag.RULING_OWNER: owned(ESCALATED, Tag.RULING_OWNER),
-    Tag.NO_SECTIONS: then_do(Verb.PUSH, Tag.NO_SECTIONS, *WORKED),
+    # pitboss#694: a push cannot add a section to a body; the agent edits it.
+    Tag.NO_SECTIONS: waits(
+        Awaited.BODY_EDIT, BODY_EDIT_HOURS, Tag.NO_SECTIONS, *WORKED
+    ),
     Tag.RELOCK: then_do(Verb.MERGE_RELOCK),
     Tag.RELOCK_UNGATED: then_do(Verb.GATE_RELOCK),
     Tag.CONFLICT: then_do(Verb.UPDATE_BRANCH, *WORKED),
