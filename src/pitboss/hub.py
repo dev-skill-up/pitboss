@@ -12,12 +12,13 @@ from . import handles
 from .kinds import Action as Verb
 
 
-def call_program(program: str, args: Sequence[str]) -> str:
+def call_program(program: str, args: Sequence[str], directory: str = ".") -> str:
     """Run a program and return what it printed.
 
     Args:
         program: ``gh`` or ``git``.
         args: the arguments after the program.
+        directory: where it runs, the process's own directory by default.
 
     Returns:
         Standard output.
@@ -25,7 +26,9 @@ def call_program(program: str, args: Sequence[str]) -> str:
     Raises:
         outcomes.Failure: the program exited non-zero; it carries what it said.
     """
-    done = subprocess.run([program, *args], check=False, capture_output=True, text=True)
+    done = subprocess.run(
+        [program, *args], check=False, capture_output=True, text=True, cwd=directory
+    )
     if done.returncode:
         raise outcomes.Failure.of(status=done.returncode, message=done.stderr.strip())
     return done.stdout
@@ -53,6 +56,22 @@ def call_shell(command: str) -> str:
 call_gh: Runner = functools.partial(call_program, "gh")
 call_git: Runner = functools.partial(call_program, "git")
 call_bats: Runner = functools.partial(call_program, "bats")
+
+
+def program_in(program: str, directory: str) -> Runner:
+    """Run a program in a directory, as ``bats build`` of the package there needs.
+
+    Args:
+        program: the program.
+        directory: where it runs.
+
+    Returns:
+        The runner.
+    """
+    return functools.partial(call_program, program, directory=directory)
+
+
+bats_in = functools.partial(program_in, "bats")
 
 
 def at(run: Runner, root: str, name: str, tail: str) -> str:

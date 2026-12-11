@@ -263,12 +263,7 @@ def edge_of(
         repository for the ticket of an input that could not be read.
     """
     github = blocks.github_of(options, call)
-    checkouts = pinning.Checkouts(
-        repo=options.repo, compiler=options.compiler, repository=options.repository
-    )
-    relocking = pinning.Pinning(
-        _github=github, _git=git, _bats=options.bats, _checkouts=checkouts
-    )
+    relocking = pinning.relocking(options, github, git)
     return {
         kinds.Action.PUSH: hub.Git(_run=git),
         kinds.Action.MERGE_RELOCK: relocking,
@@ -379,5 +374,6 @@ def main(
     options = arguments.command_line(REPO_COMMANDS.keys()).parse_args(argv)
     options.shell = ambient.shell
     options.bats = ambient.bats
+    options.bats_in = ambient.bats_in
     options.now = ambient.now
     return COMMANDS[options.command](options, call, git)

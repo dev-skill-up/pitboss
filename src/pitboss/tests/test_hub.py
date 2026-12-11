@@ -174,6 +174,10 @@ class TestHub(unittest.TestCase):
         same(hub.call_gh(["--version"]).startswith("gh"), True)
         same("git version" in hub.call_git(["--version"]), True)
 
+    def test_a_program_runs_in_the_directory_named(self) -> None:
+        """A build of a package runs where its ``bats.toml`` is (pitboss#705)."""
+        same(hub.program_in("pwd", "/")([]), "/\n")
+
     def test_fetch_reads_the_rules_of_the_base(self) -> None:
         """The edge asks for the rules of the PR's base branch."""
         fake = Table(answers={"pulls/3": world.pull()})

@@ -8,6 +8,7 @@ from pitboss import asks, outcomes, writes
 from pitboss import states as s
 import pitboss.any_state as any_state
 from pitboss import handles
+from pitboss.runner import Runner
 
 HEAD = "a" * 40
 
@@ -309,3 +310,58 @@ class Program:
         if self.status and self.only in ("", args[0]):
             raise outcomes.Failure.of(status=self.status, message=self.message)
         return self.answer
+
+
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
+class Scripted:
+    """A program whose answer to each command line is given, and remembers them.
+
+    Attributes:
+        answers: by the arguments joined with spaces, what it prints or the failure
+            it exits with; any other command line prints nothing.
+        calls: the arguments of each call, in order.
+    """
+
+    answers: Mapping[str, str | outcomes.Failure] = dataclasses.field(
+        default_factory=dict
+    )
+    calls: MutableSequence[Sequence[str]] = dataclasses.field(default_factory=list)
+
+    def __call__(self, args: Sequence[str]) -> str:
+        """Run it once.
+
+        Args:
+            args: the arguments after the program.
+
+        Returns:
+            Its answer to them; a failure is raised, as the program exits with it.
+        """
+        self.calls.append(args)
+        return answered(self.answers.get(" ".join(args), ""))
+
+
+def answered(answer: str | outcomes.Failure) -> str:
+    """Print an answer, or exit with it when it is a failure.
+
+    Args:
+        answer: what the program prints, or how it fails.
+
+    Returns:
+        What it prints.
+    """
+    if isinstance(answer, outcomes.Failure):
+        return fail(answer.status, answer.message)
+    return answer
+
+
+def in_directory(program: Runner, directory: str) -> Runner:
+    """Run a program in a directory, which it is given as its first argument.
+
+    Args:
+        program: the program.
+        directory: where it runs.
+
+    Returns:
+        The program run there.
+    """
+    return lambda args: program([directory, *args])
