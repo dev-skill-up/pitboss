@@ -74,7 +74,9 @@ def watched_pull(
     return overdue.gate_all([found], overdue.time_of_answer(texts.pull), gates.now)[0]
 
 
-def read_open(run: hub.Runner, repo: str, gates: parse.Gates) -> tickets.Pulls:
+def read_open(
+    run: hub.Runner, repo: str, gates: parse.Gates
+) -> tuple[tickets.Pulls, handles.Listed]:
     """Read every open PR into its state.
 
     Args:
@@ -83,14 +85,14 @@ def read_open(run: hub.Runner, repo: str, gates: parse.Gates) -> tickets.Pulls:
         gates: holds and pressure.
 
     Returns:
-        Their states.
+        Their states, and the tickets each says it fixes in the list.
     """
-    found = pull_numbers.pull_numbers(hub.at(run, "repos", repo, "pulls?state=open"))
-    return (
-        [found]
-        if isinstance(found, kinds.Unparseable)
-        else [read_pull(run, repo, n, gates) for n in found]
+    found = pull_numbers.pull_numbers(
+        hub.at(run, "repos", repo, "pulls?state=open"), repo
     )
+    if isinstance(found, kinds.Unparseable):
+        return [found], handles.unlisted()
+    return [read_pull(run, repo, n, gates) for n in found], found
 
 
 def answers_of(run: hub.Runner, text: str, repo: str) -> Mapping[handles.Ref, str]:
@@ -107,13 +109,16 @@ def answers_of(run: hub.Runner, text: str, repo: str) -> Mapping[handles.Ref, st
     return dict(hub.items(run, tickets.wanted_by(text, repo)))
 
 
-def known_of(run: hub.Runner, text: str, repo: str) -> handles.Known:
+def known_of(
+    run: hub.Runner, text: str, repo: str, listed: handles.Listed
+) -> handles.Known:
     """Read what the tickets of an answer name, and the timelines of reopened ones.
 
     Args:
         run: runs ``gh``.
         text: the issues answer.
         repo: ``owner/name`` of the tickets.
+        listed: the tickets each open PR says it fixes in the list.
 
     Returns:
         What was read.
@@ -122,6 +127,7 @@ def known_of(run: hub.Runner, text: str, repo: str) -> handles.Known:
         answers=answers_of(run, text, repo),
         plans=filing.read_plans(run, tickets.staged_by(text, repo)),
         timelines=dict(hub.under(run, reopening.reopened_in(text, repo), "timeline")),
+        listed=listed,
     )
 
 
@@ -141,8 +147,8 @@ def listing(
     Returns:
         Their states.
     """
-    pulls = read_open(run, repo, gates)
-    known = known_of(run, text, repo)
+    pulls, listed = read_open(run, repo, gates)
+    known = known_of(run, text, repo, listed)
     pressed = pressure.GATE[gates.pressure]
     found = [*pulls, *map(pressed, tickets.ticket_states(text, repo, pulls, known))]
     return overdue.gate_all(found, overdue.updates(text), gates.now)
@@ -163,9 +169,10 @@ def read_ticket(
         Its state, none for a closed ticket: it is no work item.
     """
     text = hub.at(run, "repos", repo, f"issues/{number}")
-    known = known_of(run, text, repo)
+    pulls, listed = read_open(run, repo, gates)
+    known = known_of(run, text, repo, listed)
     ref = handles.ticket_ref(repo, number)
-    found = tickets.issue(text, ref, read_open(run, repo, gates), known)
+    found = tickets.issue(text, ref, pulls, known)
     if found is None:
         return None
     return overdue.gate_all(

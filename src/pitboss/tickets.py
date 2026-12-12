@@ -326,8 +326,8 @@ def ticket_states(
     Args:
         text: the answer.
         repo: ``owner/name``.
-        pulls: the open PRs as read; a ticket's state is not known while one is
-            unparseable.
+        pulls: the open PRs as read; a ticket's state is not known while the
+            list of them is unparseable.
         known: what was read of the items the tickets name.
 
     Returns:
@@ -347,7 +347,7 @@ def one_ticket(
     pulls: Pulls,
     known: handles.Known = handles.Known(),
 ) -> TicketState | kinds.Unparseable | None:
-    """Read one ticket of a list.
+    """Read one ticket of a list; an unparseable PR holds only those it names.
 
     Args:
         data: the issue.
@@ -359,16 +359,15 @@ def one_ticket(
         Its state, or ``Unparseable``; none for a closed ticket.
 
     Raises:
-        Bad: when the open PRs cannot all be read.
+        Bad: when the list of open PRs cannot be read.
     """
-    bad_pulls = [p for p in pulls if isinstance(p, kinds.Unparseable)]
+    unread = [p.number for p in pulls if isinstance(p, kinds.Unparseable)]
     good = [p for p in pulls if not isinstance(p, kinds.Unparseable)]
+    named = {ref: n for n in unread for ref in known.listed.get(n, ())}
     try:
-        if bad_pulls:
-            raise Bad(
-                kinds.Source.PULL, "fixes", f"PR #{bad_pulls[0].number} is unparseable"
-            )
-        return ticket(data, repo, fixes(good), known)
+        if 0 in unread:
+            raise Bad(kinds.Source.PULL, "fixes", "the open PRs are unparseable")
+        return ticket(data, repo, {**named, **fixes(good)}, known)
     except Bad as bad:
         found = data.get("number")
         n = found if isinstance(found, int) else 0

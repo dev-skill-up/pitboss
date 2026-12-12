@@ -114,8 +114,10 @@ class TestLists(unittest.TestCase):
 
     def test_numbers(self) -> None:
         """Numbers."""
-        text = json.dumps([[{"number": 1}, {"number": 2}]])
-        assert_that(pull_numbers.pull_numbers(text), equal_to([1, 2]))
+        text = json.dumps([[{"number": 1}, {"number": 2, "body": "Fixes #7"}]])
+        seven = handles.Ref(repo="o/r", number=7)
+        found = pull_numbers.pull_numbers(text, "o/r")
+        assert_that(found, equal_to({1: [], 2: [seven]}))
 
     def test_tickets(self) -> None:
         """Tickets."""
@@ -134,12 +136,10 @@ class TestLists(unittest.TestCase):
 
     def test_ticket_refusals(self) -> None:
         """A ticket that cannot be read is named."""
-        held = json.dumps([[{"number": 9, "state": "open", "labels": HIGH_LABEL}]])
         weird = json.dumps([[{"number": 9, "state": "weird"}]])
         shapes.sweep_tickets(
             self,
             [
-                (shapes.PULL, "fixes", held, [{"draft": 1}]),
                 (shapes.ISSUE, "state", weird, []),
                 (shapes.ISSUE, "json", "x", []),
             ],

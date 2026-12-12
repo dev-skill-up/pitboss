@@ -202,6 +202,18 @@ def unread() -> Mapping[Ref, str]:
     return types.MappingProxyType({})
 
 
+Listed = Mapping[int, Sequence[Ref]]
+
+
+def unlisted() -> Listed:
+    """Say what a list of no PR says each fixes.
+
+    Returns:
+        Nothing.
+    """
+    return types.MappingProxyType({})
+
+
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
 class Known:
     """What was read of the items a ticket names.
@@ -210,11 +222,14 @@ class Known:
         answers: the issue answer of each item it says it waits for or is a piece of.
         plans: the comments of each item it says it is a numbered step of.
         timelines: the timeline answer of each reopened ticket (pitboss#634).
+        listed: the tickets each open PR's body says it fixes, read from the list
+            of open PRs, so an unparseable PR holds only those (pitboss#704).
     """
 
     answers: Mapping[Ref, str] = dataclasses.field(default_factory=unread)
     plans: Mapping[Ref, str] = dataclasses.field(default_factory=unread)
     timelines: Mapping[Ref, str] = dataclasses.field(default_factory=unread)
+    listed: Listed = dataclasses.field(default_factory=unlisted)
 
 
 def waits_of(on: Sequence[Ref]) -> str:
