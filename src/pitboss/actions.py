@@ -23,6 +23,8 @@ Branching = s.Plain | s.Behind
 Pushing = s.CheckRed | s.Rejected
 Reviewing = composed.Reviewable
 PlanChecking = s.Subjected | s.PlanRefused
+# The write that lands a relock, by how its base takes a PR (pitboss#709).
+LANDS = {kinds.Tag.RELOCK: Verb.MERGE, kinds.Tag.RELOCK_QUEUEABLE: Verb.ENQUEUE}
 # Ready for review, then auto-merge (keyword: undraft-arms).
 UNDRAFT_WRITES = (Verb.UNDRAFT, Verb.ENQUEUE)
 
@@ -352,11 +354,12 @@ def pr_create(state: ticket_states.TicketNeedsPr, ask: Ask, hub: Hub) -> Outcome
 
 
 def merge_relock(state: s.Plain, ask: Ask, hub: Hub) -> Outcome:
-    """Run ``bats pins-check`` on the relock's PR, then merge it.
+    """Run ``bats pins-check`` on the relock's PR, then land it as its base takes it.
 
-    A pins-check that exits non-zero stops it (``Unpinning``), so the merge is never
-    written. The merge names the head the check read: GitHub refuses it (409) when
-    the branch moved since.
+    A pins-check that exits non-zero stops it (``Unpinning``), so nothing is ever
+    written. The write is ``ENQUEUE`` where the base keeps a merge queue, which
+    refuses a merge (pitboss#709), else a merge that names the head the check read:
+    GitHub refuses it (409) when the branch moved since.
 
     Args:
         state: the PR.
@@ -366,8 +369,9 @@ def merge_relock(state: s.Plain, ask: Ask, hub: Hub) -> Outcome:
     Returns:
         ``Done``.
     """
-    pins_checked(state.pr, hub)
-    merge_at_head(state.pr, hub)
+    pr = state.pr
+    pins_checked(pr, hub)
+    written(hub, Write(do=LANDS[state.tag], number=pr.number, head=pr.head))
     return Done(do=Verb.MERGE_RELOCK)
 
 

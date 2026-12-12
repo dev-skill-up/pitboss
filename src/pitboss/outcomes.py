@@ -86,21 +86,22 @@ class Failure(Exception):
     """A program the edge called exited non-zero.
 
     An exception cannot be a frozen dataclass (raising one sets its traceback), so
-    the data is its two arguments, made by ``of`` and read by the properties.
+    the data is its three arguments, made by ``of`` and read by the properties.
     """
 
     @classmethod
-    def of(cls, *, status: int, message: str) -> "Failure":
+    def of(cls, *, status: int, message: str, printed: str = "") -> "Failure":
         """Make the failure of a program.
 
         Args:
             status: its exit status.
             message: what it said on standard error.
+            printed: what it printed on standard output (pitboss#709).
 
         Returns:
             The failure.
         """
-        return cls(status, message)
+        return cls(status, message, printed)
 
     @property
     def status(self) -> int:
@@ -119,6 +120,15 @@ class Failure(Exception):
             The message.
         """
         return str(self.args[1])
+
+    @property
+    def printed(self) -> str:
+        """What it printed on standard output.
+
+        Returns:
+            The text.
+        """
+        return str(self.args[2])
 
 
 Outcome = Done | Waiting | Refused | Unpinned | Failed

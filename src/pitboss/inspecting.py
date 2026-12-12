@@ -3,14 +3,14 @@
 import argparse
 import dataclasses
 import functools
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 
 from . import census, kinds
 from .readers import StatesReader
 from .runner import Command, Runner
 from .seen import Gates
 
-LiveNames = Callable[[Runner, str], kinds.Names]
+LiveNames = Callable[[Runner, str], kinds.Unparseable | Sequence[str]]
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)

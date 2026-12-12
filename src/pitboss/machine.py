@@ -132,6 +132,7 @@ RULES: Mapping[Tag, Rule] = {
         Awaited.BODY_EDIT, BODY_EDIT_HOURS, Tag.NO_SECTIONS, *WORKED
     ),
     Tag.RELOCK: then_do(Verb.MERGE_RELOCK),
+    Tag.RELOCK_QUEUEABLE: then_do(Verb.MERGE_RELOCK, Tag.QUEUED),
     Tag.RELOCK_UNGATED: then_do(Verb.GATE_RELOCK),
     # pitboss#702: only the relock's next run, not a merge or a push, moves its head.
     Tag.RELOCK_RED: waits(
@@ -140,6 +141,7 @@ RULES: Mapping[Tag, Rule] = {
         Tag.RELOCK_RED,
         Tag.CHECKS_PENDING,
         Tag.RELOCK,
+        Tag.RELOCK_QUEUEABLE,
         Tag.RELOCK_UNGATED,
     ),
     Tag.CONFLICT: then_do(Verb.UPDATE_BRANCH, *WORKED),
@@ -285,6 +287,7 @@ MERGE_READY: Mapping[Tag, bool] = {
     Tag.UNGATED: False,
     Tag.HELD: False,
     Tag.RELOCK: True,
+    Tag.RELOCK_QUEUEABLE: True,
     Tag.RELOCK_UNGATED: False,
     Tag.RELOCK_RED: False,
     Tag.CHECKS_PENDING: True,

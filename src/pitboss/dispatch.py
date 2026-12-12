@@ -244,7 +244,7 @@ def relocked(state: any_state.State) -> TypeGuard[s.Plain]:
     Returns:
         Whether it is.
     """
-    return state.tag is Tag.RELOCK
+    return state.tag in actions.LANDS
 
 
 def relock_ungated(state: any_state.State) -> TypeGuard[s.Plain]:

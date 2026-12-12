@@ -1,12 +1,14 @@
 """The repositories of an owner that are not archived, as the parser reads them."""
 
+from collections.abc import Sequence
+
 from . import hub, kinds
 from .bad import Bad
 from .fields import text_of, truth
 from .reading import joined
 from .refusal import unparseable
 
-Names = kinds.Names
+Names = Sequence[str] | kinds.Unparseable
 
 
 def live(text: str) -> Names:
