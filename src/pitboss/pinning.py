@@ -230,7 +230,8 @@ def pins_checked(programs: Programs, checkouts: Checkouts, w: writes.Write) -> N
 
     The check reads the base as ``origin/<base>`` and the head as its sha, and the
     package repository in the checkout ``judging`` gives; only the exit status of
-    each program is read.
+    each program is read, and of a check that fails, what it printed: its NOT OK
+    lines are on standard output (pitboss#709).
 
     Args:
         programs: what the check runs.
@@ -248,7 +249,8 @@ def pins_checked(programs: Programs, checkouts: Checkouts, w: writes.Write) -> N
     try:
         programs.bats(["pins-check", f"origin/{w.branch}", w.head, *flags])
     except outcomes.Failure as failure:
-        raise outcomes.Unpinning(failure.message) from failure
+        said = (failure.printed.strip(), failure.message)
+        raise outcomes.Unpinning("\n".join(x for x in said if x)) from failure
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)

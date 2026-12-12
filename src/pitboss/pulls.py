@@ -170,6 +170,28 @@ def ready_of(pr: handles.Handle, repo: str, base: Base, pull: Fields) -> s.Ready
     return READY[(queued_by(base.rules), bound)](pr, repo)
 
 
+# A gated relock by how its base takes an approved, green PR (``ready_of``): the
+# queue's own wait once it has it, else the state of the write that lands it
+# (pitboss#709).
+LANDING: Mapping[kinds.Tag, Callable[[s.Ready], s.PullState]] = {
+    kinds.Tag.QUEUED: lambda ready: ready,
+    kinds.Tag.QUEUEABLE: lambda r: s.Plain(tag=kinds.Tag.RELOCK_QUEUEABLE, pr=r.pr),
+    kinds.Tag.MERGEABLE: lambda r: s.Relock(pr=r.pr),
+}
+
+
+def landing(ready: s.Ready) -> s.PullState:
+    """Name the state of a gated, green relock by how its base takes it.
+
+    Args:
+        ready: the state ``ready_of`` names for it.
+
+    Returns:
+        Its row of ``LANDING``.
+    """
+    return LANDING[ready.tag](ready)
+
+
 def base_of(text: str) -> str:
     """Read the base branch of a PR answer, for the caller to ask for its rules.
 

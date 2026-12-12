@@ -18,13 +18,12 @@ from typing import Final
 from . import facet_types as fc
 from . import facets as rd
 from . import states as s
-from . import handles
-from . import kinds
-from . import sights
+from . import handles, kinds, sights
 from .lights import Light
 from .outdated import refused_body, stale
 from .bad import Bad
 from .plan_waits import draft_running
+from .pulls import landing
 from .refusal import unparseable
 from .seen import Gates as Gates, Texts as Texts, look
 from .thread import grounds, ruling_words
@@ -275,10 +274,10 @@ def relocking(c: rd.Dossier) -> s.PullState:
         c: the case.
 
     Returns:
-        ``Relock``, held while a hold or runner pressure is on.
+        ``RelockUngated``, else ``landing``'s, held while a hold or pressure is on.
     """
     ungated = c.facets.readiness.gate is fc.Gate.MISSING
-    state = (s.RelockUngated if ungated else s.Relock)(pr=pr_of(c))
+    state = s.RelockUngated(pr=pr_of(c)) if ungated else landing(c.seen.ready)
     return held_or(c, "merge", c.facets.readiness.hold, state)
 
 

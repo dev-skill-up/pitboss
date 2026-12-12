@@ -3,7 +3,6 @@
 import dataclasses
 import datetime
 import enum
-from collections.abc import Sequence
 from typing import ClassVar, Literal, Protocol
 
 EPOCH = datetime.datetime.min.replace(tzinfo=datetime.UTC)
@@ -211,6 +210,7 @@ class Tag(enum.Enum):
         RULING_OWNER: a ruling that goes to the owner.
         NO_SECTIONS: the body lacks a section.
         RELOCK: the daily relock's PR, whose review is ``bats pins-check``.
+        RELOCK_QUEUEABLE: a relock whose base keeps a merge queue (pitboss#709).
         RELOCK_UNGATED: a relock whose gate has not approved the head.
         RELOCK_RED: a relock whose check failed: its next run replaces its head (#702).
         CONFLICT: the PR conflicts with its base.
@@ -276,6 +276,7 @@ class Tag(enum.Enum):
     RULING_OWNER = enum.auto()
     NO_SECTIONS = enum.auto()
     RELOCK = enum.auto()
+    RELOCK_QUEUEABLE = enum.auto()
     RELOCK_UNGATED = enum.auto()
     RELOCK_RED = enum.auto()
     CONFLICT = enum.auto()
@@ -383,9 +384,6 @@ class Unparseable:
     value: str
     said: str = ""
     tag: Literal[Tag.UNPARSEABLE, Tag.UNREAD] = Tag.UNPARSEABLE
-
-
-Names = Sequence[str] | Unparseable
 
 
 class Tagged(Protocol):

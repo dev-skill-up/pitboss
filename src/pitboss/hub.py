@@ -30,7 +30,9 @@ def call_program(program: str, args: Sequence[str], directory: str = ".") -> str
         [program, *args], check=False, capture_output=True, text=True, cwd=directory
     )
     if done.returncode:
-        raise outcomes.Failure.of(status=done.returncode, message=done.stderr.strip())
+        raise outcomes.Failure.of(
+            status=done.returncode, message=done.stderr.strip(), printed=done.stdout
+        )
     return done.stdout
 
 

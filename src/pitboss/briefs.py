@@ -84,6 +84,10 @@ def brief_stale(state: s.PullState) -> str:
 
 RELOCKS = {
     Tag.RELOCK: "a relock PR: run `bats pins-check` on it and merge it when it exits 0",
+    Tag.RELOCK_QUEUEABLE: (
+        "a relock PR whose base keeps a merge queue: run `bats pins-check` on it and "
+        "enable its auto-merge when it exits 0"
+    ),
     Tag.RELOCK_UNGATED: (
         "a relock PR whose gate is pending: run `bats pins-check` on it and, "
         "when it exits 0, post the gate review"
