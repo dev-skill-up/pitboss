@@ -179,9 +179,10 @@ def as_waiting(run: Fields, now: datetime.datetime) -> Run:
         now: the time.
 
     Returns:
-        ``Waiting``, with the time since it was created.
+        ``Waiting``, with the time since its latest attempt began: a re-run keeps
+        the run's ``created_at`` (pitboss#714).
     """
-    return Waiting(age=now - moment(SOURCE, run, "created_at"))
+    return Waiting(age=began(run, now))
 
 
 def as_never_started(run: Fields, now: datetime.datetime) -> Run:
