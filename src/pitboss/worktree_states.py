@@ -1,4 +1,4 @@
-"""The state of a linked worktree that holds nothing (clean-worktrees)."""
+"""The state of a directory of worktrees that nothing keeps (clean-worktrees)."""
 
 import dataclasses
 from typing import ClassVar
@@ -8,16 +8,18 @@ from .kinds import Tag
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
 class WorktreeStale:
-    """A linked worktree whose tree is clean and whose every commit is on a remote.
+    """A directory of the one ``clean-worktrees`` scans that nothing keeps.
 
     Attributes:
-        repo: ``owner/name``, the repository it was judged under.
-        path: the worktree's directory.
+        repo: ``owner/name``, as named on the command line.
+        path: the directory.
+        keep_env_file: the ``--keep-env-file`` of the command line, or empty.
         tag: its tag.
     """
 
     repo: str
     path: str
+    keep_env_file: str = ""
     tag: ClassVar[Tag] = Tag.WORKTREE_STALE
 
 
@@ -30,7 +32,8 @@ def brief(state: WorktreeStale) -> str:
     Returns:
         One line.
     """
+    keep = f" --keep-env-file {state.keep_env_file}" if state.keep_env_file else ""
     return (
-        f"{state.path}: worktree_stale, it holds nothing; "
-        f"pitboss act-worktree {state.repo} {state.path} removes it"
+        f"{state.path}: worktree_stale, no process runs in it and no file names it; "
+        f"pitboss act-worktree {state.repo} {state.path}{keep} removes it"
     )

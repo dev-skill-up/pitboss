@@ -24,18 +24,18 @@ Delete:   {UVX} stale-branches OWNER/NAME --no-dry-run
 """
 
 
-CLEAN_EPILOG = f"""A worktree is removed only when its branch tracks a branch of
-OWNER/NAME, neither its branch nor that branch has an open PR, its tree is clean and
-every commit of its branch is on a remote. A branch that tracks the default branch
-and was never pushed under its own name is kept. A clone, a directory that is not a
-worktree, a symbolic link, a detached worktree, a branch that tracks no remote
-branch or one whose remote is not OWNER/NAME on github.com are kept and said so.
-The removal is git worktree remove: the files git ignores in a removed worktree go
-with it.
+CLEAN_EPILOG = f"""Everything in DIRECTORY is removed, with the files it holds: a
+clone, a linked worktree, an orphan and a plain directory, whatever its
+branch, its changes or its PRs. Three things keep an entry and are said: it
+is a symbolic link; a process has its working directory in it (read from
+/proc); or the file given as --keep-env-file names a path that is it or is
+in it (every absolute path in the values of its KEY=VALUE lines, each entry
+of a PATH included). No value of that file is printed.
+OWNER/NAME is not read; it stays for the callers that pass it.
 Without --no-dry-run nothing is removed.
 
-Dry run:  {UVX} clean-worktrees OWNER/NAME DIRECTORY
-Remove:   {UVX} clean-worktrees OWNER/NAME DIRECTORY --no-dry-run
+Dry run:  {UVX} clean-worktrees OWNER/NAME DIRECTORY --keep-env-file FILE
+Remove:   {UVX} clean-worktrees OWNER/NAME DIRECTORY --keep-env-file FILE --no-dry-run
 """
 
 
@@ -119,13 +119,14 @@ def add_clean_worktrees(
     """
     one = sub.add_parser(
         "clean-worktrees",
-        help="list or remove the worktrees of a directory whose work is finished",
+        help="list or remove everything in a directory but what is in use or named",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=CLEAN_EPILOG,
     )
     one.add_argument("repo")
     one.add_argument("directory")
     one.add_argument("--no-dry-run", action="store_true")
+    add_keep_env_file(one)
     add_act_worktree(sub)
 
 
@@ -140,6 +141,7 @@ def add_following(
     following = sub.add_parser("next")
     following.add_argument("--repo", action="append", required=True)
     following.add_argument("--worktrees")
+    add_keep_env_file(following)
     add_hold(following)
 
 
@@ -152,10 +154,22 @@ def add_act_worktree(
         sub: the commands.
     """
     one = sub.add_parser(
-        "act-worktree", help="remove a worktree that holds nothing, as ``next`` says"
+        "act-worktree", help="remove a directory that nothing keeps, as ``next`` says"
     )
     one.add_argument("repo")
     one.add_argument("path")
+    add_keep_env_file(one)
+
+
+def add_keep_env_file(
+    command: argparse.ArgumentParser,
+) -> None:
+    """Add ``--keep-env-file``: the file whose paths keep a directory.
+
+    Args:
+        command: the command that takes it.
+    """
+    command.add_argument("--keep-env-file", default="", metavar="FILE")
 
 
 # A merge queue's branch names the PR it tests (keyword: check-ready).
