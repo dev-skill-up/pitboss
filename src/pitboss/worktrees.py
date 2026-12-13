@@ -1,42 +1,81 @@
 """The command ``clean-worktrees`` (keyword: clean-worktrees).
 
-It stands alone: it reads the pull requests of one repository and the worktrees of one
-directory, and shares no state with the rest of pitboss.
+It stands alone: it reads one directory and the processes and the environment file
+that keep a directory in it, and shares no state with the rest of pitboss. It reads
+no PR and judges no branch (pitboss#695).
 """
 
 import argparse
 import collections.abc
-import json
+import dataclasses
 import pathlib
+import shutil
 
 from . import hub, machine, outcomes, pending, runner
 from .kinds import Action as Verb
-from .worktree_kept import Pulls, open_branches, why_kept
+from .worktree_kept import named_paths, why_kept, working_directories
 from .worktree_states import WorktreeStale, brief
 
+PROC = pathlib.Path("/proc")
 
-def remove(git: runner.Runner, state: WorktreeStale) -> outcomes.Outcome:
-    """Remove a worktree through the repository it belongs to.
 
-    ``git worktree remove`` refuses a tree that is not clean, so a change made since
-    it was read is kept; the files git ignores in it go with it.
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
+class Hands:
+    """What an action changes the disk with: ``git``, and the deletion of a tree.
+
+    Attributes:
+        git: runs ``git``.
+        delete: removes a directory and what is in it.
+    """
+
+    git: runner.Runner
+    delete: collections.abc.Callable[[pathlib.Path], None]
+
+
+def remove(hands: Hands, state: WorktreeStale) -> outcomes.Outcome:
+    """Remove a directory; tell its repository when it was a linked worktree.
+
+    The directory goes whatever it holds, the files git ignores and uncommitted
+    ones included. A linked worktree's record in its repository is then pruned; an
+    orphan, whose repository is gone, has none to prune.
 
     Args:
-        git: runs ``git``.
-        state: the worktree.
+        hands: ``git`` and the deletion.
+        state: the directory.
 
     Returns:
         ``Done``; a failed ``git`` raises, and ``outcomes.settled`` says it.
     """
-    path = state.path
-    common = git(
-        ["-C", path, "rev-parse", "--path-format=absolute", "--git-common-dir"]
-    ).strip()
-    git([f"--git-dir={common}", "worktree", "remove", path])
+    path = pathlib.Path(state.path)
+    common = linked_common_dir(hands.git, path)
+    hands.delete(path)
+    if common:
+        hands.git([f"--git-dir={common}", "worktree", "prune"])
     return outcomes.Done(do=Verb.REMOVE_WORKTREE)
 
 
-Act = collections.abc.Callable[[runner.Runner, WorktreeStale], outcomes.Outcome]
+def linked_common_dir(git: runner.Runner, path: pathlib.Path) -> str:
+    """Find the repository a linked worktree belongs to.
+
+    Args:
+        git: runs ``git``.
+        path: the directory.
+
+    Returns:
+        The repository's git directory, or nothing when the directory is no linked
+        worktree or its repository is gone.
+    """
+    if not (path / ".git").is_file():
+        return ""
+    try:
+        return git(
+            ["-C", str(path), "rev-parse", "--path-format=absolute", "--git-common-dir"]
+        ).strip()
+    except outcomes.Failure:
+        return ""
+
+
+Act = collections.abc.Callable[[Hands, WorktreeStale], outcomes.Outcome]
 ACTIONS: collections.abc.Mapping[Verb, Act] = {Verb.REMOVE_WORKTREE: remove}
 PAST = {True: "removed", False: "would remove"}
 
@@ -53,25 +92,48 @@ def dry(args: collections.abc.Sequence[str]) -> str:
     return ""
 
 
-def run(git: runner.Runner, state: WorktreeStale) -> outcomes.Outcome:
-    """Run the action the machine named for the worktree.
+def delete_tree(path: pathlib.Path) -> None:
+    """Remove a directory and what is in it, saying a refusal as a failure.
 
     Args:
-        git: runs ``git`` for the action: the real one, or ``dry``.
-        state: the worktree.
+        path: the directory.
+
+    Raises:
+        outcomes.Failure: the system refused part of it; what was removed stays so.
+    """
+    try:
+        shutil.rmtree(path)
+    except OSError as refused:
+        raise outcomes.Failure.of(status=1, message=str(refused)) from refused
+
+
+def untouched(path: pathlib.Path) -> None:
+    """Stand for the deletion in a dry run.
+
+    Args:
+        path: the directory; not used.
+    """
+
+
+def run(hands: Hands, state: WorktreeStale) -> outcomes.Outcome:
+    """Run the action the machine named for the directory.
+
+    Args:
+        hands: what the action changes the disk with: the real ones, or the dry ones.
+        state: the directory.
 
     Returns:
         What happened.
     """
     return pending.run(
         machine.next_rule(state).do,
-        lambda v: outcomes.settled(v, lambda: ACTIONS[v](git, state)),
+        lambda v: outcomes.settled(v, lambda: ACTIONS[v](hands, state)),
         lambda: brief(state),
     )
 
 
 def said(outcome: outcomes.Outcome, past: str) -> str:
-    """Say what happened to a worktree.
+    """Say what happened to a directory.
 
     Args:
         outcome: what its action gave.
@@ -85,121 +147,146 @@ def said(outcome: outcomes.Outcome, past: str) -> str:
     return past
 
 
-def clean_worktrees_command(
-    options: argparse.Namespace, call: hub.Runner, git: hub.Runner
-) -> int:
-    """List the worktrees of a directory that are finished, or remove them.
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
+class Keeping:
+    """What keeps a directory: read once, before anything is removed.
 
-    A worktree is finished when its tree is clean and every commit of it is on a
-    remote, and either no branch is checked out in it or its branch tracks a branch
-    of the repository named, neither its branch nor that branch has an open PR and it
-    is not a branch just started from the default branch and never pushed under its
-    name. Anything else is kept and
-    said so.
+    Attributes:
+        cwds: the working directory of each process.
+        named: the paths the environment file names.
+    """
+
+    cwds: collections.abc.Sequence[str]
+    named: collections.abc.Set[str]
+
+
+def keeping(env_file: str) -> Keeping:
+    """Read what keeps a directory.
 
     Args:
-        options: the command line; ``repo`` names the PRs, ``directory`` holds the
-            worktrees, and they are removed only with ``--no-dry-run``.
-        call: runs ``gh``.
-        git: runs ``git``.
+        env_file: the ``--keep-env-file`` path, or empty for none.
 
     Returns:
-        1 when the PRs cannot be read or a removal failed, else 0.
+        The processes' directories and the paths of the file. Nothing else of the
+        file is kept, so no value of it can be printed.
+
+    Raises:
+        OSError: the file cannot be read.
     """
-    acting = git if options.no_dry_run else dry
-    finish = (acting, PAST[options.no_dry_run])
-    directory = pathlib.Path(options.directory)
-    return judging(options, call, lambda pulls: report(git, directory, pulls, finish))
+    text = pathlib.Path(env_file).read_text() if env_file else ""
+    return Keeping(cwds=working_directories(PROC), named=named_paths(text))
 
 
-def judging(
+def reading(
     options: argparse.Namespace,
-    call: hub.Runner,
-    then: collections.abc.Callable[[Pulls], int],
+    then: collections.abc.Callable[[Keeping], int],
 ) -> int:
-    """Read the open PRs and the default branch, and go on, or say they cannot be read.
+    """Read what keeps a directory and go on, or say the file cannot be read.
 
     Args:
-        options: the command line; ``repo`` names the repository.
-        call: runs ``gh``.
+        options: the command line; ``keep_env_file`` is the file or empty.
         then: what is done with what was read.
 
     Returns:
-        What ``then`` gave, or 1 when ``gh`` answered something else.
+        What ``then`` gave, or 1 when the environment file cannot be read.
     """
     try:
-        pulls = read_pulls(call, options.repo)
-    except (ValueError, KeyError, TypeError) as bad:
+        kept = keeping(options.keep_env_file)
+    except OSError as bad:
         print(
-            f"{options.repo}: cannot read the open PRs or the default branch ({bad!r})"
+            f"{options.keep_env_file}: cannot read the environment file ({bad.strerror})"
         )
         return 1
-    return then(pulls)
+    return then(kept)
 
 
-def read_pulls(call: hub.Runner, repo: str) -> Pulls:
-    """Read the open PRs and the default branch of a repository.
+def clean_worktrees_command(
+    options: argparse.Namespace, call: hub.Runner, git: hub.Runner
+) -> int:
+    """List the entries of a directory, or remove all but what something keeps.
+
+    Everything in the directory goes (a clone, a linked worktree, an orphan, a plain
+    directory), with the files it holds, except a symbolic link, a directory a process
+    runs in, and a directory whose path the ``--keep-env-file`` file names. Those are
+    kept and said so. No PR, branch or change is judged.
 
     Args:
-        call: runs ``gh``.
-        repo: ``owner/name``.
+        options: the command line; ``repo`` is kept for the old call, ``directory``
+            holds the entries, and they are removed only with ``--no-dry-run``.
+        call: runs ``gh``; not used.
+        git: runs ``git``.
 
     Returns:
-        What the command judges by.
+        1 when a removal failed or the environment file cannot be read, else 0.
     """
-    pulls = runner.get(call, f"repos/{repo}/pulls?state=open")
-    about = json.loads(runner.get(call, f"repos/{repo}"))
-    return Pulls(
-        repo=repo,
-        branches=open_branches(pulls, repo),
-        default=about[0]["default_branch"],
-    )
+    hands = Hands(git=git, delete=delete_tree) if options.no_dry_run else DRY
+    finish = (hands, PAST[options.no_dry_run])
+    directory = pathlib.Path(options.directory)
+    return reading(options, lambda kept: report(options, directory, kept, finish))
 
 
-Finish = tuple[runner.Runner, str]
+DRY = Hands(git=dry, delete=untouched)
+Finish = tuple[Hands, str]
 
 
 def report(
-    git: runner.Runner, directory: pathlib.Path, pulls: Pulls, finish: Finish
+    options: argparse.Namespace,
+    directory: pathlib.Path,
+    kept: Keeping,
+    finish: Finish,
 ) -> int:
-    """Deal with each directory of a directory, printing each outcome as it is known.
+    """Deal with each entry of a directory, printing each outcome as it is known.
 
     Args:
-        git: runs ``git``.
-        directory: what holds the worktrees.
-        pulls: the open PRs.
-        finish: the ``git`` the action runs, and the word for it.
+        options: the command line.
+        directory: what holds the entries.
+        kept: what keeps an entry.
+        finish: what the action changes the disk with, and the word for it.
 
     Returns:
         1 when a removal failed, else 0.
     """
     failed = False
     for path in entries(directory):
-        text, bad = dispose(git, path, pulls, finish)
+        text, bad = dispose(options, path, kept, finish)
         print(f"{path}: {text}", flush=True)
         failed = failed or bad
     return int(failed)
 
 
+def stale(repo: str, options: argparse.Namespace, path: str) -> WorktreeStale:
+    """Make the state of a directory that nothing keeps.
+
+    Args:
+        repo: the repository named on the command line.
+        options: the command line.
+        path: the directory.
+
+    Returns:
+        Its state, which carries the repository and the file named on the line.
+    """
+    return WorktreeStale(repo=repo, path=path, keep_env_file=options.keep_env_file)
+
+
 def dispose(
-    git: runner.Runner, path: pathlib.Path, pulls: Pulls, finish: Finish
+    options: argparse.Namespace, path: pathlib.Path, kept: Keeping, finish: Finish
 ) -> tuple[str, bool]:
     """Keep a directory that something keeps; run the machine's action on the rest.
 
     Args:
-        git: runs ``git``.
+        options: the command line.
         path: the directory.
-        pulls: the open PRs.
-        finish: the ``git`` the action runs, and the word for it.
+        kept: what keeps an entry.
+        finish: what the action changes the disk with, and the word for it.
 
     Returns:
         What was done, and whether it failed.
     """
-    kept = why_kept(git, path, pulls)
-    if kept:
-        return f"kept: {kept.value}", False
-    acting, past = finish
-    outcome = run(acting, WorktreeStale(repo=pulls.repo, path=str(path)))
+    why = why_kept(path, kept.cwds, kept.named)
+    if why:
+        return f"kept: {why.value}", False
+    hands, past = finish
+    outcome = run(hands, stale(options.repo, options, str(path)))
     return said(outcome, past), isinstance(outcome, outcomes.Failed)
 
 
@@ -207,87 +294,77 @@ def entries(directory: pathlib.Path) -> collections.abc.Sequence[pathlib.Path]:
     """List the directories of a directory, by name.
 
     Args:
-        directory: what holds the worktrees.
+        directory: what holds the entries.
 
     Returns:
-        Each directory in it.
+        Each directory in it, a symbolic link to one included.
     """
     return sorted(entry for entry in directory.iterdir() if entry.is_dir())
-
-
-def stale_in(
-    git: runner.Runner, directory: pathlib.Path, pulls: Pulls
-) -> collections.abc.Sequence[WorktreeStale]:
-    """Find the worktrees of a directory that hold nothing: the sweep's lines.
-
-    Args:
-        git: runs ``git``.
-        directory: what holds the worktrees.
-        pulls: the open PRs.
-
-    Returns:
-        The state of each, in the order of the names.
-    """
-    return [
-        WorktreeStale(repo=pulls.repo, path=str(path))
-        for path in entries(directory)
-        if why_kept(git, path, pulls) is None
-    ]
 
 
 def stale_across(
     options: argparse.Namespace, call: hub.Runner, git: hub.Runner
 ) -> collections.abc.Sequence[WorktreeStale]:
-    """Find the worktrees of ``--worktrees`` that hold nothing, each once.
+    """Find the entries of ``--worktrees`` that nothing keeps: the sweep's lines.
 
     Args:
         options: the command line.
-        call: runs ``gh``.
-        git: runs ``git``.
+        call: runs ``gh``; not used.
+        git: runs ``git``; not used.
 
     Returns:
-        Each finished worktree, under the first repository that judged it.
+        The state of each, in the order of the names; none without ``--worktrees``.
+        An environment file that cannot be read keeps every entry.
     """
     if not options.worktrees:
         return []
-    first: dict[str, WorktreeStale] = {}
-    for repo in options.repo:
-        found = stale_in(git, pathlib.Path(options.worktrees), read_pulls(call, repo))
-        for state in found:
-            first.setdefault(state.path, state)
-    return list(first.values())
+    try:
+        kept = keeping(options.keep_env_file)
+    except OSError:
+        return []
+    return [
+        stale(options.repo[0], options, str(path))
+        for path in entries(pathlib.Path(options.worktrees))
+        if why_kept(path, kept.cwds, kept.named) is None
+    ]
 
 
 def act_worktree_command(
     options: argparse.Namespace, call: hub.Runner, git: hub.Runner
 ) -> int:
-    """Run the machine's action on one worktree, if it still holds nothing.
+    """Run the machine's action on one directory, if nothing keeps it.
 
     Args:
-        options: the command line; ``repo`` names the PRs, ``path`` the worktree.
-        call: runs ``gh``.
+        options: the command line; ``path`` is the directory.
+        call: runs ``gh``; not used.
         git: runs ``git``.
 
     Returns:
-        1 when the worktree is kept or the removal failed, else 0.
+        1 when the directory is kept, the file cannot be read or the removal failed,
+        else 0.
     """
-    return judging(options, call, lambda pulls: acted(options, git, pulls))
+    return reading(options, lambda kept: acted(options, git, kept))
 
 
-def acted(options: argparse.Namespace, git: hub.Runner, pulls: Pulls) -> int:
-    """Remove one worktree through the machine, unless something keeps it.
+def acted(options: argparse.Namespace, git: hub.Runner, kept: Keeping) -> int:
+    """Remove one directory through the machine, unless something keeps it.
 
     Args:
-        options: the command line; ``path`` is the worktree.
+        options: the command line; ``path`` is the directory.
         git: runs ``git``.
-        pulls: the open PRs.
+        kept: what keeps an entry.
 
     Returns:
-        1 when the worktree is kept or the removal failed, else 0.
+        1 when the directory is kept or the removal failed, else 0.
     """
-    kept = why_kept(git, pathlib.Path(options.path), pulls)
+    why = why_kept(pathlib.Path(options.path), kept.cwds, kept.named)
     outcome = (
-        None if kept else run(git, WorktreeStale(repo=pulls.repo, path=options.path))
+        None
+        if why
+        else run(
+            Hands(git=git, delete=delete_tree),
+            stale(options.repo, options, options.path),
+        )
     )
-    print(f"{options.path}: kept: {kept.value}" if kept else outcome)
-    return int(kept is not None or isinstance(outcome, outcomes.Failed))
+    print(f"{options.path}: kept: {why.value}" if why else outcome)
+    return int(why is not None or isinstance(outcome, outcomes.Failed))
