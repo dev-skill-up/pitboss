@@ -160,7 +160,7 @@ class Keeping:
     named: collections.abc.Set[str]
 
 
-def keeping(env_file: str) -> Keeping:
+def read_keepers(env_file: str) -> Keeping:
     """Read what keeps a directory.
 
     Args:
@@ -168,10 +168,8 @@ def keeping(env_file: str) -> Keeping:
 
     Returns:
         The processes' directories and the paths of the file. Nothing else of the
-        file is kept, so no value of it can be printed.
-
-    Raises:
-        OSError: the file cannot be read.
+        file is kept, so no value of it can be printed. A file that cannot be read
+        raises ``OSError``, which the callers say.
     """
     text = pathlib.Path(env_file).read_text() if env_file else ""
     return Keeping(cwds=working_directories(PROC), named=named_paths(text))
@@ -191,11 +189,10 @@ def reading(
         What ``then`` gave, or 1 when the environment file cannot be read.
     """
     try:
-        kept = keeping(options.keep_env_file)
+        kept = read_keepers(options.keep_env_file)
     except OSError as bad:
-        print(
-            f"{options.keep_env_file}: cannot read the environment file ({bad.strerror})"
-        )
+        name = options.keep_env_file
+        print(f"{name}: cannot read the environment file ({bad.strerror})")
         return 1
     return then(kept)
 
@@ -319,7 +316,7 @@ def stale_across(
     if not options.worktrees:
         return []
     try:
-        kept = keeping(options.keep_env_file)
+        kept = read_keepers(options.keep_env_file)
     except OSError:
         return []
     return [
