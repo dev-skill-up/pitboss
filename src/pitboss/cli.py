@@ -32,6 +32,7 @@ from . import (
     ready,
     reopening,
     repos,
+    slots,
     tickets,
 )
 from . import states as s
@@ -192,7 +193,7 @@ OWNERS = frozenset({"impossible", "impossible-ticket"})
 
 def holding(
     options: argparse.Namespace, call: hub.Runner, repo: str
-) -> ranking.Holding:
+) -> tuple[ranking.Holding, str]:
     """Read one repository for ``next``: its runners, then its PRs and tickets.
 
     The runners are said when they hold, and they make the gates the items are
@@ -204,21 +205,22 @@ def holding(
         repo: ``owner/name``.
 
     Returns:
-        What the repository holds.
+        What the repository holds, and the lines of its runners, each ended.
     """
     pressed = pressing.read(options, call, repo)
+    said = census.never_started_lines(pressed.never_started)
     if pressed.state is not None:
-        print(census.runners_line(repo, pressed.state))
-    print(census.never_started_lines(pressed.never_started), end="")
-    return ranking.read_repository(call, repo, listing, pressed.gates)
+        said = f"{census.runners_line(repo, pressed.state)}\n{said}"
+    return ranking.read_repository(call, repo, listing, pressed.gates), said
 
 
 def next_command(options: argparse.Namespace, call: hub.Runner, git: hub.Runner) -> int:
     """Print the next action and brief of each open PR and ticket, as one list.
 
     The items of every repository named by ``--repo`` are in the one order of work,
-    ``ranking.ordered`` (pitboss#654); the state of the runners of each repository
-    comes first, when it holds.
+    ``ranking.ordered`` (pitboss#654); each idle slot of ``--slots`` comes first
+    (keyword: idle-slot), then the state of the runners of each repository, when it
+    holds.
 
     Args:
         options: the command line.
@@ -228,9 +230,12 @@ def next_command(options: argparse.Namespace, call: hub.Runner, git: hub.Runner)
     Returns:
         The exit status.
     """
-    found = [holding(options, call, repo) for repo in options.repo]
+    read = [holding(options, call, repo) for repo in options.repo]
+    items = ranking.ordered([found for found, _ in read])
+    print(slots.lines(options, ranking.ready(items)), end="")
+    print("".join(said for _, said in read), end="")
     print(census.worktree_lines(worktrees.stale_across(options, call, git)), end="")
-    for line in map(ranking.line, ranking.ordered(found)):
+    for line in map(ranking.line, items):
         print(line)
     return 0
 
@@ -349,6 +354,7 @@ COMMANDS = {
     "act-worktree": worktrees.act_worktree_command,
     **ready.commands(parse.pull, asked, dispatch.run),
     "next": next_command,
+    "act-slot": slots.act_slot_command,
     "lint": pins_cli.lint_command,
     **inspecting.commands(
         inspecting.Reading(

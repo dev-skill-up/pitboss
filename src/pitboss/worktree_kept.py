@@ -27,6 +27,8 @@ class Kept(enum.Enum):
     NAMED = "its path is named by the environment file"
 
 
+PROC = pathlib.Path("/proc")
+
 # What separates the parts of a value that may each be a path: a PATH, a list, quotes.
 SEPARATORS = re.compile(r"""[\s:,;"'=]+""")
 

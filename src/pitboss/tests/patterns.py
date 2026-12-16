@@ -121,7 +121,7 @@ def done_with(done: object, seen: Sequence[object], wanted: Sequence[object]) ->
     same(seen, wanted)
 
 
-def moves(found: kinds.Tagged, tag: Tag, do: Verb) -> None:
+def moves(found: machine.Tagged, tag: Tag, do: Verb) -> None:
     """Assert that a state has a tag and that the machine's next action is ``do``.
 
     Args:
@@ -133,7 +133,7 @@ def moves(found: kinds.Tagged, tag: Tag, do: Verb) -> None:
     next_is(found, do)
 
 
-def next_is(found: kinds.Tagged, do: kinds.Do) -> None:
+def next_is(found: machine.Tagged, do: kinds.Do) -> None:
     """Assert that the machine's rule for a state is an action.
 
     Args:

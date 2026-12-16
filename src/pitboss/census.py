@@ -6,6 +6,7 @@ from collections.abc import Callable, Sequence
 from . import briefs
 from . import pressure_states
 from . import machine
+from . import slot_states
 from . import any_state
 from . import unstarted
 from . import worktree_states
@@ -122,6 +123,7 @@ def reported(
         | pressure_states.Pressure
         | unstarted.Run
         | worktree_states.WorktreeStale
+        | slot_states.SlotIdle
     ),
     brief: str,
 ) -> str:
@@ -189,6 +191,21 @@ def worktree_lines(found: Sequence[worktree_states.WorktreeStale]) -> str:
         One line for each, each ended, nothing when there is none.
     """
     return "".join(f"{reported(x, worktree_states.brief(x))}\n" for x in found)
+
+
+def idle_line(state: slot_states.SlotIdle) -> str:
+    """Say a worker slot that holds nothing live while work is ready (idle-slot).
+
+    Args:
+        state: the slot.
+
+    Returns:
+        ``IDLE SLOT: free for N minutes, head is <item>``, then its action.
+    """
+    return (
+        f"IDLE SLOT: free for {slot_states.minutes(state)} minutes, head is "
+        f"{state.head} -> {reported(state, slot_states.brief(state))}"
+    )
 
 
 def brief_never_started(state: unstarted.NeverStarted) -> str:

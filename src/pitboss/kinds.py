@@ -3,7 +3,7 @@
 import dataclasses
 import datetime
 import enum
-from typing import ClassVar, Literal, Protocol
+from typing import ClassVar, Literal
 
 EPOCH = datetime.datetime.min.replace(tzinfo=datetime.UTC)
 
@@ -31,6 +31,7 @@ class Source(enum.Enum):
         PERMISSIONS: a commenter's permission on a repository (keyword: trust).
         QUEUE: the merge queue branches of a PR (keyword: merge-queue-entry).
         LOGS: the log of a job of Actions.
+        SLOTS: a row of the ledger of the worker slots (keyword: idle-slot).
     """
 
     LIST = enum.auto()
@@ -52,6 +53,7 @@ class Source(enum.Enum):
     PERMISSIONS = enum.auto()
     QUEUE = enum.auto()
     LOGS = enum.auto()
+    SLOTS = enum.auto()
 
 
 class Action(enum.Enum):
@@ -87,6 +89,7 @@ class Action(enum.Enum):
         STALLED: say that a wait outlived its bound.
         READ_REFUSED: say the path ``gh`` refused to read and its words; write nothing.
         REMOVE_WORKTREE: remove a directory of worktrees that nothing keeps.
+        ASSIGN: give an idle worker slot the head of ``next`` (keyword: idle-slot).
     """
 
     MERGE = enum.auto()
@@ -118,6 +121,7 @@ class Action(enum.Enum):
     STALLED = enum.auto()
     READ_REFUSED = enum.auto()
     REMOVE_WORKTREE = enum.auto()
+    ASSIGN = enum.auto()
 
 
 class Awaited(enum.Enum):
@@ -252,6 +256,7 @@ class Tag(enum.Enum):
         BRANCH_STALE: a remote branch whose every PR is merged or closed.
         WORKTREE_STALE: a directory of the worktrees' directory that is no link, has
             no process in it and is named by no file given to --keep-env-file.
+        SLOT_IDLE: a worker slot holds nothing live while work is ready (idle-slot).
         PRESSURE_QUEUE: jobs of merge queue runs wait for a runner.
         PRESSURE_BACKLOG: runs of other events wait and none is running.
         RUN_WAITING: a queued run that waits for a runner.
@@ -315,6 +320,7 @@ class Tag(enum.Enum):
     TICKET_PRESSED = enum.auto()
     BRANCH_STALE = enum.auto()
     WORKTREE_STALE = enum.auto()
+    SLOT_IDLE = enum.auto()
     PRESSURE_QUEUE = enum.auto()
     PRESSURE_BACKLOG = enum.auto()
     RUN_WAITING = enum.auto()
@@ -384,15 +390,3 @@ class Unparseable:
     value: str
     said: str = ""
     tag: Literal[Tag.UNPARSEABLE, Tag.UNREAD] = Tag.UNPARSEABLE
-
-
-class Tagged(Protocol):
-    """What the machine reads of a state: its tag."""
-
-    @property
-    def tag(self) -> Tag:
-        """Say which state it is.
-
-        Returns:
-            Its tag.
-        """

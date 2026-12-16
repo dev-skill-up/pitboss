@@ -6,15 +6,28 @@ Pure. It reads only the tag of the state it is given, never a field.
 import dataclasses
 import datetime
 from collections.abc import Mapping, Sequence
+from typing import Protocol
 
 from . import kinds
-from .kinds import Action as Verb, Awaited, Do, Tag, Tagged
+from .kinds import Action as Verb, Awaited, Do, Tag
 
 RULES_OF_THE_SWEEP = (
     "https://github.com/dev-skill-up/pitboss/blob/"
     "e4776ccc79111a71351d8b58e90011a3c015e20c/"
     "plugins/pitboss/skills/sweep/references/rules.md"
 )
+
+
+class Tagged(Protocol):
+    """What the machine reads of a state: its tag."""
+
+    @property
+    def tag(self) -> Tag:
+        """Say which state it is.
+
+        Returns:
+            Its tag.
+        """
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
@@ -218,6 +231,8 @@ RULES: Mapping[Tag, Rule] = {
     ),
     Tag.BRANCH_STALE: then_do(Verb.DELETE_BRANCH),
     Tag.WORKTREE_STALE: then_do(Verb.REMOVE_WORKTREE),
+    # pitboss#712, keyword: idle-slot: a free slot takes the head of next at once.
+    Tag.SLOT_IDLE: then_do(Verb.ASSIGN),
     Tag.PRESSURE_QUEUE: waits(Awaited.RUNNERS, RUNNER_HOURS, Tag.PRESSURE_QUEUE),
     Tag.PRESSURE_BACKLOG: waits(Awaited.RUNNERS, RUNNER_HOURS, Tag.PRESSURE_BACKLOG),
     # A run GitHub never started (keyword: never-started) leaves by a new head or a

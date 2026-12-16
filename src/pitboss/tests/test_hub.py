@@ -21,6 +21,7 @@ LOCAL = {
     Verb.FILE_BUG,
     Verb.READ_REFUSED,
     Verb.REMOVE_WORKTREE,
+    Verb.ASSIGN,
 }
 
 

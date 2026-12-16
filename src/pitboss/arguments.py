@@ -141,8 +141,34 @@ def add_following(
     following = sub.add_parser("next")
     following.add_argument("--repo", action="append", required=True)
     following.add_argument("--worktrees")
+    following.add_argument("--slots", default="", metavar="LEDGER", help=SLOTS_HELP)
     add_keep_env_file(following)
     add_hold(following)
+
+
+# keyword: idle-slot (pitboss#712): the ledger ``next --slots`` and ``act-slot`` read.
+SLOTS_HELP = (
+    "the ledger of the worker slots, a row each: SLOT AGENT TASK SINCE WORKTREE, "
+    "tab-separated; AGENT is - once the worker handed back, SINCE is when the row "
+    "was set (ISO 8601 with a zone). A slot with no agent and no process in its "
+    "worktree, free for more than 10 minutes while work is ready, is said first"
+)
+
+
+def add_act_slot(sub: "argparse._SubParsersAction[argparse.ArgumentParser]") -> None:
+    """Add ``act-slot``: an idle slot takes an item, and the ledger says so.
+
+    Args:
+        sub: the commands.
+    """
+    one = sub.add_parser(
+        "act-slot", help="give an idle worker slot an item, as ``next`` says"
+    )
+    one.add_argument("ledger", help=SLOTS_HELP)
+    one.add_argument("slot")
+    one.add_argument("agent")
+    one.add_argument("task", metavar="OWNER/NAME#NUMBER")
+    one.add_argument("--worktree", default="-", metavar="DIRECTORY")
 
 
 def add_act_worktree(
@@ -262,6 +288,7 @@ def command_line(repo_words: Iterable[str]) -> argparse.ArgumentParser:
     add_clean_worktrees(sub)
     add_ready(sub)
     add_following(sub)
+    add_act_slot(sub)
     add_pressure(sub)
     add_lint(sub)
     for every in (sub.add_parser("census"), sub.add_parser("owner-count")):

@@ -134,6 +134,21 @@ class Failure(Exception):
 Outcome = Done | Waiting | Refused | Unpinned | Failed
 
 
+def by_system(change: Callable[[], object]) -> None:
+    """Change the disk, saying a refusal of the system as a failure.
+
+    Args:
+        change: the change, run with no arguments.
+
+    Raises:
+        Failure: the system refused it; what was changed before stays so.
+    """
+    try:
+        change()
+    except OSError as refused:
+        raise Failure.of(status=1, message=str(refused)) from refused
+
+
 def settled(do: Do, act: Callable[[], Outcome]) -> Outcome:
     """Run an action, and say a refusal or a failure of its write as its outcome.
 

@@ -11,6 +11,7 @@ from pitboss import (
     pressure_states,
     unstarted,
 )
+from pitboss.slot_states import SlotIdle
 from pitboss.worktree_states import WorktreeStale, brief as worktree_brief
 
 from .every_state import every
@@ -32,6 +33,8 @@ def brief_of(state: object) -> str | None:
             return branches.brief(state)
         case WorktreeStale():
             return worktree_brief(state)
+        case SlotIdle():
+            return census.idle_line(state)
         case unstarted.NeverStarted():
             return census.brief_never_started(state)
         case _ if isinstance(state, any_state.State):

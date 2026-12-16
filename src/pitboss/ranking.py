@@ -201,6 +201,21 @@ def ordered(found: Sequence[Holding]) -> Sequence[Ranked]:
     return sorted([x for x in placed if x.order.priority is not Priority.LOW], key=key)
 
 
+def ready(items: Sequence[Ranked]) -> Sequence[str]:
+    """Say the items whose rule is an action, as a ledger of slots names them.
+
+    Args:
+        items: the order of work.
+
+    Returns:
+        Each ``owner/name#number``, in the same order (keyword: idle-slot).
+    """
+    acting = [
+        x for x in items if isinstance(machine.next_rule(x.state).do, kinds.Action)
+    ]
+    return [f"{x.repo}#{numbered.number_of(x.state)}" for x in acting]
+
+
 def word(priority: Priority | None) -> str:
     """Say a priority as its label.
 
