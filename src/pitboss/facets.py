@@ -270,7 +270,7 @@ def standing_of(r: Seen) -> ft.Standing:
         ruling=ruling_of(r),
         sections=sections_kind(r.flags.sections),
         tree=ft.Tree.CONFLICT if r.flags.conflict else ft.Tree.CLEAN,
-        base=ft.Base.BEHIND if r.flags.behind else ft.Base.CURRENT,
+        base=r.flags.base,
         failure=failure_of(r),
     )
 

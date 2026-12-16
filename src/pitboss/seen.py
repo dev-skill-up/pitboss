@@ -4,6 +4,7 @@ import dataclasses
 import datetime
 from collections.abc import Sequence, Set
 
+from . import facet_types as fc
 from . import states as s
 from . import handles, kinds
 from .handles import Input, Job, Note, Reds
@@ -12,8 +13,8 @@ from .digests import plan_digests, text_digest
 from .bad import Fields
 from . import causes, pulls, ready_runs
 from .changes import added_of, files_of
-from .fields import PULL_TEXT, moment, text_or_empty, truth, whole
-from .reading import items, joined, one
+from .fields import PULL_TEXT, moment, text_or_empty, whole
+from .reading import joined, one
 from .blocking import still_open
 from .gates import Gates as Gates, holder
 from .lights import (
@@ -95,8 +96,8 @@ class Flags:
             head succeeded.
         sections: the sections the body has, and whether it is the relock's.
         digests: the Plan digests a review may record.
-        behind: whether its rules require it to be up to date with a base it is
-            behind.
+        base: whether its rules require it to be up to date with a base it is
+            behind, and whether the merge queue leaves it so (pitboss#716).
         gate: what the gate statuses of the head say, empty with none.
         reds: why the failed checks failed, by what their workflows read.
     """
@@ -108,7 +109,7 @@ class Flags:
     e2e: bool
     sections: Sectioned
     digests: Sequence[str]
-    behind: bool
+    base: fc.Base
     gate: str
     reds: Reds
 
@@ -165,21 +166,6 @@ def handle_of(pull: Fields, body: str, repo: str) -> handles.Handle:
     )
 
 
-def labels_of(pull: Fields) -> Set[str]:
-    """Read the labels of a PR.
-
-    Args:
-        pull: the PR.
-
-    Returns:
-        Their names.
-    """
-    return {
-        PULL_TEXT(x, "name")
-        for x in items(kinds.Source.PULL, "labels", pull.get("labels"))
-    }
-
-
 def needs_e2e(files: Sequence[str], labels: Set[str], checks: str) -> bool:
     """Say whether a PR changes e2e files with no e2e label and no e2e run to show.
 
@@ -193,18 +179,6 @@ def needs_e2e(files: Sequence[str], labels: Set[str], checks: str) -> bool:
     """
     changes = any(f.startswith("e2e/") for f in files)
     return changes and "e2e" not in labels and not e2e_succeeded(checks)
-
-
-def is_draft(pull: Fields) -> bool:
-    """Say whether a PR is a draft.
-
-    Args:
-        pull: the PR.
-
-    Returns:
-        Whether it is.
-    """
-    return truth(kinds.Source.PULL, pull, "draft")
 
 
 def reds_of(texts: Texts, pull: Fields) -> Reds:
@@ -280,6 +254,20 @@ def formed_at(commented: Commented) -> datetime.datetime:
     )
 
 
+def required_red(texts: Texts) -> bool:
+    """Say whether a check the base requires, but ``check-ready``, failed at the head.
+
+    Args:
+        texts: what was read.
+
+    Returns:
+        Whether one did.
+    """
+    required = required_of(texts.base.rules) - {ready_runs.OWN}
+    lights = lights_of(texts.checks, texts.statuses)
+    return any(x is Light.RED and n in required for n, x in lights)
+
+
 def flags_of(texts: Texts, pull: Fields, repo: str, gates: Gates) -> Flags:
     """Read what a PR says about itself.
 
@@ -292,19 +280,19 @@ def flags_of(texts: Texts, pull: Fields, repo: str, gates: Gates) -> Flags:
     Returns:
         Its flags.
     """
-    labels = labels_of(pull)
-    conflict, behind = standing(pull, texts.base.rules)
+    labels = pulls.labels_of(pull)
+    conflict, base = standing(pull, texts.base, required_red(texts))
     body = text_or_empty(kinds.Source.PULL, pull, "body")
     digests = plan_digests(body)
     return Flags(
-        draft=is_draft(pull),
+        draft=pulls.is_draft(pull),
         conflict=conflict,
         held=holder(labels, gates),
         pressed=gates.pressure,
         e2e=needs_e2e(files_of(texts.files), labels, texts.checks),
         sections=sections_of(body, digests, pulls.own_branch(pull, repo)),
         digests=digests,
-        behind=behind,
+        base=base,
         gate=gates_of(texts.statuses),
         reds=reds_of(texts, pull),
     )
@@ -347,7 +335,7 @@ def written_forms(texts: Texts, pull: Fields) -> Sequence[kinds.Form]:
         The forms, in the order they are written.
     """
     forms = forms_of(texts.statuses, required_of(texts.base.rules))
-    return forms[:1] if is_draft(pull) else forms
+    return forms[:1] if pulls.is_draft(pull) else forms
 
 
 def threaded(

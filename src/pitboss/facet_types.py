@@ -108,12 +108,15 @@ class Base(enum.Enum):
     """Whether the branch is up to date where its rules require it.
 
     Attributes:
-        CURRENT: up to date, or under a merge queue.
+        CURRENT: up to date, or under a merge queue that takes it.
         BEHIND: behind a base its rules require it be up to date with.
+        STALLED: behind a base whose merge queue does not take it: a required check
+            failed at its head and the queue has no branch of it (pitboss#716).
     """
 
     CURRENT = enum.auto()
     BEHIND = enum.auto()
+    STALLED = enum.auto()
 
 
 class Failure(enum.Enum):
