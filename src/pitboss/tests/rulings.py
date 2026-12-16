@@ -4,7 +4,7 @@ from hamcrest import assert_that, equal_to, instance_of
 
 from pitboss import machine
 import pitboss.kinds as kinds
-from pitboss.kinds import Tagged
+from pitboss.machine import Tagged
 
 
 def waits_on(found: Tagged, on: kinds.Awaited) -> None:

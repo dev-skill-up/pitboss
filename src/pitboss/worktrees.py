@@ -13,10 +13,8 @@ import shutil
 
 from . import hub, machine, outcomes, pending, runner
 from .kinds import Action as Verb
-from .worktree_kept import named_paths, why_kept, working_directories
+from .worktree_kept import PROC, named_paths, why_kept, working_directories
 from .worktree_states import WorktreeStale, brief
-
-PROC = pathlib.Path("/proc")
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
@@ -95,16 +93,12 @@ def dry(args: collections.abc.Sequence[str]) -> str:
 def delete_tree(path: pathlib.Path) -> None:
     """Remove a directory and what is in it, saying a refusal as a failure.
 
+    A refusal of the system raises ``outcomes.Failure``; what was removed stays so.
+
     Args:
         path: the directory.
-
-    Raises:
-        outcomes.Failure: the system refused part of it; what was removed stays so.
     """
-    try:
-        shutil.rmtree(path)
-    except OSError as refused:
-        raise outcomes.Failure.of(status=1, message=str(refused)) from refused
+    outcomes.by_system(lambda: shutil.rmtree(path))
 
 
 def untouched(path: pathlib.Path) -> None:
