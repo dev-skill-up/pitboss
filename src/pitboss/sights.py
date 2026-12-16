@@ -14,7 +14,10 @@ was read before its facets are made, so a PR still has one state.
   reached and the state is the one the comments, the body and the review give. A
   conflict with the base is read, as the sweep and ``act`` read it: a PR that
   conflicts cannot merge, and its action is UPDATE_BRANCH, not a review of a head
-  that must change (pitboss#662). A failed run of ``check-ready`` is not read, except
+  that must change (pitboss#662). So is a base the PR is behind whose merge queue
+  does not take it, a required check having failed at its head: nothing brings it
+  up to date but UPDATE_BRANCH, which both commands name (pitboss#716). A failed
+  run of ``check-ready`` is not read, except
   one of a PR bound for the merge queue (auto-merge on, no queue entry), which the
   sweep reads the same way: its job is to run again (pitboss#660). Which
   checks are green, running or missing is read, so the state it names past the
@@ -42,6 +45,8 @@ UNFAILED: Final = frozenset(
     {Light.GREEN, Light.PENDING, Light.MISSING, Light.BODY_REFUSED}
 )
 KEPT: Final[Mapping[Opener, Set[Light]]] = {Opener.RELOCK: UNFAILED | {Light.RED}}
+# What ``without_ci`` keeps of the base: where the merge queue leaves it (pitboss#716).
+STILL_BEHIND: Final[Mapping[fc.Base, fc.Base]] = {fc.Base.STALLED: fc.Base.STALLED}
 
 
 def kept(r: Seen, lights: Set[Light]) -> Sequence[tuple[str, Light]]:
@@ -87,10 +92,12 @@ def without_ci(r: Seen) -> Seen:
     Returns:
         The same, with only its green, running and missing checks (and a relock's
         failed ones), no failure explained, not behind and no failed run of
-        ``check-ready`` but a bound PR's; a conflict is kept (pitboss#662).
+        ``check-ready`` but a bound PR's; a conflict is kept (pitboss#662), and so is
+        a base the merge queue leaves it behind (pitboss#716).
     """
     reds = Reds(jobs=(), causes=(), secrets=(), recheck=r.flags.reds.queued)
-    flags = dataclasses.replace(r.flags, behind=False, reds=reds)
+    base = STILL_BEHIND.get(r.flags.base, fc.Base.CURRENT)
+    flags = dataclasses.replace(r.flags, base=base, reds=reds)
     unfailed = kept(r, KEPT.get(r.flags.sections.opener, UNFAILED))
     return dataclasses.replace(r, lights=unfailed, flags=flags)
 

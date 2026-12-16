@@ -2,15 +2,16 @@
 
 import dataclasses
 import re
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence, Set
 
+from . import facet_types as fc
 from . import states as s
 from . import handles
 from . import kinds
 from . import prose
 from .bad import Bad, Fields
-from .fields import PULL_TEXT, one_of, text_of, text_or_empty
-from .reading import joined, object_at, one, refs_at
+from .fields import PULL_TEXT, one_of, text_of, text_or_empty, truth
+from .reading import items, joined, object_at, one, refs_at
 
 MERGEABLE = {
     "clean",
@@ -276,6 +277,33 @@ def branch_of(pull: Fields) -> str:
     return PULL_TEXT(head_side(pull), "ref")
 
 
+def labels_of(pull: Fields) -> Set[str]:
+    """Read the labels of a PR.
+
+    Args:
+        pull: the PR.
+
+    Returns:
+        Their names.
+    """
+    return {
+        PULL_TEXT(x, "name")
+        for x in items(kinds.Source.PULL, "labels", pull.get("labels"))
+    }
+
+
+def is_draft(pull: Fields) -> bool:
+    """Say whether a PR is a draft.
+
+    Args:
+        pull: the PR.
+
+    Returns:
+        Whether it is.
+    """
+    return truth(kinds.Source.PULL, pull, "draft")
+
+
 def own_branch(pull: Fields, repo: str) -> str:
     """Read the branch of a PR that is in the repository the PR is for.
 
@@ -294,20 +322,35 @@ def own_branch(pull: Fields, repo: str) -> str:
     return branch_of(pull) if ours else ""
 
 
-def standing(pull: Fields, rules: str) -> tuple[bool, bool]:
+# A branch behind its base by whether the base keeps a merge queue and whether the
+# queue does not take the PR (pitboss#716).
+BEHIND_UNDER: Mapping[tuple[bool, bool], fc.Base] = {
+    (False, False): fc.Base.BEHIND,
+    (False, True): fc.Base.BEHIND,
+    (True, False): fc.Base.CURRENT,
+    (True, True): fc.Base.STALLED,
+}
+
+
+def standing(pull: Fields, base: Base, failed: bool) -> tuple[bool, fc.Base]:
     """Say whether a PR conflicts with its base, or is behind it where that matters.
 
     A merge queue brings a branch up to date itself, so a PR under one is not
-    behind.
+    behind, unless the queue does not take it: a required check failed at its head
+    and the queue has no branch of it (pitboss#660, #716).
 
     Args:
         pull: the PR.
-        rules: the rules of its base branch.
+        base: the rules of its base branch and the PR's merge queue branches.
+        failed: whether a check the base requires, but ``check-ready``, failed at
+            its head (``check-ready``'s own failure is run again, pitboss#660).
 
     Returns:
         Whether it conflicts, and whether it is behind.
     """
     state = PULL_TEXT(pull, "mergeable_state")
     how = one_of(kinds.Source.PULL, "mergeable_state", state, MERGEABLE)
-    answers = {"dirty": (True, False), "behind": (False, not queued_by(rules))}
-    return answers.get(how, (False, False))
+    stalled = failed and not in_queue(base.queue)
+    behind = BEHIND_UNDER[(queued_by(base.rules), stalled)]
+    answers = {"dirty": (True, fc.Base.CURRENT), "behind": (False, behind)}
+    return answers.get(how, (False, fc.Base.CURRENT))

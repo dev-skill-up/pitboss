@@ -4,10 +4,9 @@ It returns one state, or Unparseable: anything it cannot map to a known value
 names the input and the field. No I/O. The state of a PR is a total function of its
 facets.
 
-Each stage is a table with a row for each value of one closed facet type, and
-``TOTAL`` lists the tables with their types: a test fails for a value with no row,
-so no PR falls through. Strings are never read here: they are fields the states
-carry.
+Each stage is a table with a row for each value of one closed facet type, and ``TOTAL``
+lists the tables with their types: a test fails for a value with no row, so no PR falls
+through. Strings are never read here: they are fields the states carry.
 """
 
 import dataclasses
@@ -319,8 +318,10 @@ FAILED: Final[Mapping[fc.Failure, Stage]] = {
     fc.Failure.OUTDATED: cleared(dict.fromkeys(OWN_BODIES, rerun), stale_planned),
     fc.Failure.REFUSED: table(REFUSAL, lambda f: f.grading.draft),
 }
+behind: Stage = lambda c: s.Behind(pr=pr_of(c), gate=c.seen.flags.gate)
 BASED: Final[Mapping[fc.Base, Stage]] = {
-    fc.Base.BEHIND: lambda c: s.Behind(pr=pr_of(c), gate=c.seen.flags.gate),
+    fc.Base.BEHIND: behind,
+    fc.Base.STALLED: behind,
     fc.Base.CURRENT: table(FAILED, lambda f: f.standing.failure),
 }
 TREED: Final[Mapping[fc.Tree, Stage]] = {
