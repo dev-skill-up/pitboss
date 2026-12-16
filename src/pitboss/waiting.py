@@ -54,12 +54,17 @@ def wanted(
         repo: ``owner/name`` of the PR.
 
     Returns:
-        The items, none when an answer cannot be read (``pull`` then says why).
+        The items, none when an answer cannot be read (``pull`` then says why);
+        never a ticket the PR fixes, which it does not wait on (pitboss#719).
     """
     try:
         found = texts_of(pull, commented, tickets)
     except Bad:
         return []
+    fixed = {t for t, _ in tickets}
     return blocking.ordered(
-        r for where, x in found for r in blocking.stated(x, where or repo)
+        r
+        for where, x in found
+        for r in blocking.stated(x, where or repo)
+        if r not in fixed
     )

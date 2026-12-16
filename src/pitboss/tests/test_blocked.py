@@ -100,6 +100,16 @@ class TestStated(unittest.TestCase):
             ],
         )
 
+    def test_wanted_never_names_a_ticket_the_pull_fixes(self) -> None:
+        """A PR that quotes its ticket's "blocked on this one" does not wait on it."""
+        pull = world.pull(
+            body='Fixes #599\n\n* Line 3, "... filed with this change as p2 and'
+            ' blocked on this one": met.\n"Blocked on this one" is the ticket\'s'
+            " relation to #599 on GitHub."
+        )
+        tickets = [(handles.Ref(repo="o/r", number=599), issue("open"))]
+        pat.same(waiting.wanted(pull, Commented(comments="[]"), tickets, "o/r"), [])
+
     def test_wanted_of_unreadable_pull_is_none(self) -> None:
         """An unreadable answer names no items."""
         pat.same(waiting.wanted("x", Commented(comments="[]"), [], "o/r"), [])
