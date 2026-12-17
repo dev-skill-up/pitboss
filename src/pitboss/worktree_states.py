@@ -34,6 +34,7 @@ def brief(state: WorktreeStale) -> str:
     """
     keep = f" --keep-env-file {state.keep_env_file}" if state.keep_env_file else ""
     return (
-        f"{state.path}: worktree_stale, no process runs in it and no file names it; "
+        f"{state.path}: worktree_stale, no process runs in it, no file names it and "
+        "no kept worktree depends on it; "
         f"pitboss act-worktree {state.repo} {state.path}{keep} removes it"
     )

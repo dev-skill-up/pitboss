@@ -89,6 +89,21 @@ class Depended(unittest.TestCase):
         assert_that(act(root / "linked")[:2], equal_to((0, False)))
         assert_that(act(root / "clone", *keep)[:2], equal_to((0, False)))
 
+    def test_the_sweep_names_no_line_for_the_clone(self) -> None:
+        """``next --worktrees`` reads the same keeping, so the clone has no line."""
+        root, _ = world(self)
+        env = linked_named(self, root)
+        flags = ("--worktrees", str(root), "--keep-env-file", str(env))
+        out = run(cli.main, "next", "--repo", "o/r", *flags, git=GIT)[1]
+        assert_that(f"{root / 'clone'}:" in out, equal_to(False))
+        assert_that(
+            out,
+            contains_string(
+                f"{root / 'plain'}: worktree_stale, no process runs in it, no file "
+                "names it and no kept worktree depends on it; "
+            ),
+        )
+
     def test_a_worktree_deleted_by_hand_or_an_unreadable_record_keeps_nothing(
         self,
     ) -> None:
