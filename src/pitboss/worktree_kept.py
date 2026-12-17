@@ -126,8 +126,10 @@ def linked_worktrees(clone: str) -> collections.abc.Iterator[pathlib.Path]:
     """Find the linked worktrees that a clone's ``.git/worktrees/`` records.
 
     Each record's ``gitdir`` names the ``.git`` file of its worktree, absolute or
-    relative to the record. A record whose worktree is gone (deleted, not yet pruned)
-    or that cannot be read names none: nothing depends on it.
+    relative to the record. A record whose worktree is gone (deleted, not yet pruned),
+    that cannot be read, or that names anything but a file called ``.git`` names none:
+    nothing depends on it. A linked worktree's ``.git`` is a file, so it holds no
+    records of its own and ``why_kept`` goes one level down at most.
 
     Args:
         clone: the directory, a normalized absolute path.
@@ -141,5 +143,5 @@ def linked_worktrees(clone: str) -> collections.abc.Iterator[pathlib.Path]:
         except OSError:
             continue
         gitfile = pathlib.Path(os.path.normpath(os.path.join(record.parent, text)))
-        if gitfile.is_file():
+        if gitfile.name == ".git" and gitfile.is_file():
             yield gitfile.parent

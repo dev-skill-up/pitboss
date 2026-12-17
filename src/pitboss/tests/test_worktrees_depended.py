@@ -39,8 +39,17 @@ def linked_named(case: unittest.TestCase, root: pathlib.Path) -> pathlib.Path:
     Returns:
         The environment file that names the linked worktree.
     """
-    git_in(root / "clone", "worktree", "add", "-q", str(root / "linked"))
+    add_linked(root)
     return naming(case, root / "linked")
+
+
+def add_linked(root: pathlib.Path) -> None:
+    """Add ``linked``, a real linked worktree of the directory's clone.
+
+    Args:
+        root: the directory of worktrees.
+    """
+    git_in(root / "clone", "worktree", "add", "-q", str(root / "linked"))
 
 
 def act(path: pathlib.Path, *flags: str) -> tuple[int, bool, str]:
@@ -118,3 +127,60 @@ class Depended(unittest.TestCase):
         )
         assert_that(code, equal_to(0))
         assert_that(out, contains_string(f"{root / 'clone'}: would remove\n"))
+
+
+def record(clone: pathlib.Path, name: str, gitdir: str) -> None:
+    """Write a record of a linked worktree into a clone by hand.
+
+    Args:
+        clone: the directory whose ``.git/worktrees/`` gets the record.
+        name: the record's name.
+        gitdir: what its ``gitdir`` file says.
+    """
+    put(clone / ".git" / "worktrees" / name / "gitdir", f"{gitdir}\n")
+
+
+def put(path: pathlib.Path, text: str) -> None:
+    """Write a file, making the directories it is in.
+
+    Args:
+        path: the file.
+        text: what it holds.
+    """
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+
+
+class Records(unittest.TestCase):
+    """Only a record naming the ``.git`` file of a kept worktree keeps a clone."""
+
+    def test_a_linked_worktree_nothing_keeps_keeps_nothing(self) -> None:
+        """Present but unnamed: the clone and the worktree both go."""
+        root, _ = world(self)
+        add_linked(root)
+        keep = ("--keep-env-file", str(naming(self, root / "plain")))
+        dry = pitboss("clean-worktrees", "o/r", str(root), *keep)
+        assert_that(dry[1], contains_string(f"{root / 'clone'}: would remove\n"))
+        code = pitboss("clean-worktrees", "o/r", str(root), "--no-dry-run", *keep)[0]
+        assert_that((code, left(root)), equal_to((0, ["plain"])))
+
+    def test_a_relative_record_names_its_worktree_from_the_record(self) -> None:
+        """``../../../../relwt/.git`` from the record is the worktree beside it."""
+        root, _ = world(self)
+        put(root / "relwt" / ".git", "gitdir: elsewhere\n")
+        record(root / "clone", "rel", "../../../../relwt/.git")
+        keep = ("--keep-env-file", str(naming(self, root / "relwt")))
+        out = pitboss("clean-worktrees", "o/r", str(root), *keep)[1]
+        assert_that(out, contains_string(f"{root / 'clone'}: {DEPENDED}\n"))
+
+    def test_a_record_naming_no_dot_git_file_names_no_worktree(self) -> None:
+        """Records naming each other's plain files make no loop."""
+        root, _ = world(self)
+        pairs = [("clone", "plain", "cyc"), ("plain", "clone", "cyc")]
+        for holder, target, label in [*pairs, ("plain", "plain", "self")]:
+            put(root / target / "README", "r")
+            record(root / holder, label, str(root / target / "README"))
+        code, out = pitboss("clean-worktrees", "o/r", str(root))
+        assert_that(code, equal_to(0))
+        for name in ("clone", "plain"):
+            assert_that(out, contains_string(f"{root / name}: would remove\n"))
