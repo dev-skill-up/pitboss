@@ -25,10 +25,23 @@ The others stay ``Waiting``. That can only overstate pressure, never hide it: if
 any run looked at waits, the backlog is real; it is wrong only when more than
 ``LOOKED_PER_READ`` runs are dead and none waits, and each new head or cancel
 shrinks that set for the next read.
+
+A queued run with a job in progress is a run in progress (keyword: taken,
+pitboss#724): GitHub can list a run as ``queued`` while jobs of it run, when its
+matrix waits on its own ``max-parallel`` (bats-lang/quire run 50014593427, a
+schedule, had 5 jobs completed, 4 in progress and 16 queued). A candidate whose jobs
+read include one ``in_progress`` is ``Running``, counted with the runs in progress: a
+runner is busy with it. A ``completed`` job says nothing: a job skipped by its
+``if:``, or cancelled, is ``completed`` with no runner, and a staged workflow's later
+jobs wait for a runner after its first ones completed, so a run whose jobs are only
+completed and queued still waits (``Waiting``). A run whose jobs are not read
+(younger than the bound, past ``LOOKED_PER_READ``, or of a head with no completed
+run) stays ``Waiting``: for these runs that can overstate pressure, never hide it.
 """
 
 import dataclasses
 import datetime
+import enum
 from collections.abc import Callable, Collection, Mapping, Sequence
 from typing import ClassVar
 
@@ -75,6 +88,35 @@ class NeverStarted:
 
 
 Run = Waiting | NeverStarted
+
+
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
+class Running:
+    """A queued run with a job in progress: a runner is busy with it (keyword: taken).
+
+    Attributes:
+        run: the run's id.
+    """
+
+    run: int
+
+
+class Standing(enum.Enum):
+    """How a queued run stands, by its jobs.
+
+    Attributes:
+        NEVER: it has no job: GitHub never started it.
+        RUNNING: a job of it is in progress: a runner is busy with it.
+        WAITING: it waits for a runner.
+    """
+
+    NEVER = enum.auto()
+    RUNNING = enum.auto()
+    WAITING = enum.auto()
+
+
+# The job status that says a runner is busy with a run (keyword: taken).
+IN_PROGRESS = "in_progress"
 
 
 def head_of(run: Fields) -> str:
@@ -154,7 +196,7 @@ def run_state(
     asked: Collection[int],
     started: Mapping[int, str],
     now: datetime.datetime,
-) -> Run:
+) -> Run | Running:
     """Name the state of a queued run that is not of a merge queue.
 
     Args:
@@ -164,11 +206,35 @@ def run_state(
         now: the time.
 
     Returns:
-        ``NeverStarted`` for a candidate with no job, else ``Waiting``.
+        ``NeverStarted`` for a candidate with no job; ``Running`` for a candidate
+        with a job in progress (keyword: taken); else ``Waiting``.
     """
     number = whole(SOURCE, run, "id")
-    never = number in asked and not joined(SOURCE, started[number])
-    return STATED[never](run, now)
+    stands = stance_of(joined(SOURCE, started[number])) if number in asked else None
+    return STATED[stands or Standing.WAITING](run, now)
+
+
+def stance_of(jobs: Sequence[Fields]) -> Standing:
+    """Say what the jobs of a queued run say of it.
+
+    A run of no job was never started. A run with a job in progress is running,
+    though GitHub may still list it as ``queued``: a matrix waits on its own
+    ``max-parallel``, not on a runner (bats-lang/quire run 50014593427, pitboss#724).
+    Any other run waits for a runner, even with completed jobs beside the queued
+    ones, since a completed job may have been skipped with no runner, or be a stage
+    whose next jobs wait for one.
+
+    Args:
+        jobs: its jobs.
+
+    Returns:
+        How it stands.
+    """
+    if not jobs:
+        return Standing.NEVER
+    if any(text_of(SOURCE, j, "status") == IN_PROGRESS for j in jobs):
+        return Standing.RUNNING
+    return Standing.WAITING
 
 
 def as_waiting(run: Fields, now: datetime.datetime) -> Run:
@@ -203,7 +269,21 @@ def as_never_started(run: Fields, now: datetime.datetime) -> Run:
     )
 
 
-STATED: Mapping[bool, Callable[[Fields, datetime.datetime], Run]] = {
-    True: as_never_started,
-    False: as_waiting,
+def as_running(run: Fields, now: datetime.datetime) -> Running:
+    """Name the state of a queued run with a job in progress (keyword: taken).
+
+    Args:
+        run: the run.
+        now: the time.
+
+    Returns:
+        ``Running``.
+    """
+    return Running(run=whole(SOURCE, run, "id"))
+
+
+STATED: Mapping[Standing, Callable[[Fields, datetime.datetime], Run | Running]] = {
+    Standing.NEVER: as_never_started,
+    Standing.RUNNING: as_running,
+    Standing.WAITING: as_waiting,
 }

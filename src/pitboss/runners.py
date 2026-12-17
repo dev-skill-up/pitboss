@@ -52,7 +52,7 @@ class Counts:
     Attributes:
         jobs: the queued jobs of merge queue runs.
         runs: the queued runs of other events that wait for a runner.
-        running: the runs in progress.
+        running: the runs in progress, and the queued runs with a job in progress.
         oldest_age: how long the oldest of those has waited.
     """
 
@@ -118,11 +118,12 @@ def others_of(text: str) -> Sequence[Fields]:
     ]
 
 
-def counted(waiting: Sequence[unstarted.Waiting], texts: Texts) -> Counts:
+def counted(waiting: Sequence[unstarted.Waiting], busy: int, texts: Texts) -> Counts:
     """Add the runs up.
 
     Args:
         waiting: the queued runs of other events that wait for a runner.
+        busy: the queued runs with a job in progress (keyword: taken).
         texts: what was read.
 
     Returns:
@@ -131,7 +132,7 @@ def counted(waiting: Sequence[unstarted.Waiting], texts: Texts) -> Counts:
     return Counts(
         jobs=sum(waiting_jobs(t) for t in texts.jobs),
         runs=len(waiting),
-        running=len(joined(SOURCE, texts.running)),
+        running=len(joined(SOURCE, texts.running)) + busy,
         oldest_age=max((w.age for w in waiting), default=datetime.timedelta(0)),
     )
 
@@ -185,7 +186,8 @@ def named(texts: Texts, now: datetime.datetime) -> Reading:
 
     A merge queue with a queued job is ``Queue`` whatever else waits; queued runs of
     other events that wait for a runner, with none in progress, are ``Backlog``;
-    anything else is none. A run GitHub never started is none of them.
+    anything else is none. A run GitHub never started is none of them; a queued run
+    with a job in progress counts as a run in progress (keyword: taken).
 
     Args:
         texts: what was read.
@@ -200,7 +202,8 @@ def named(texts: Texts, now: datetime.datetime) -> Reading:
         asked = frozenset(unstarted.candidates(others, texts.finished, now))
         states = [unstarted.run_state(r, asked, texts.started, now) for r in others]
         waiting = [x for x in states if isinstance(x, unstarted.Waiting)]
-        c = counted(waiting, texts)
+        busy = sum(isinstance(x, unstarted.Running) for x in states)
+        c = counted(waiting, busy, texts)
     except Bad as bad:
         return Reading(pressure=unparseable(bad, 0))
     pressure = NAMED[(c.jobs > 0, c.runs > 0 and c.running == 0)](c)

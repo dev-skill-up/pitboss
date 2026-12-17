@@ -2,6 +2,7 @@
 
 import datetime
 import json
+import pathlib
 from collections.abc import Mapping, Sequence
 
 from . import real
@@ -86,7 +87,19 @@ def runs_asked(call: Recording) -> Sequence[Sequence[str]]:
     return [c for c in call.calls if "actions/runs" in c[-1]]
 
 
-ANSWERS = real.DATA / "bats-lang" / "quire" / "runs-46930144052"
+def saved_run(number: int) -> pathlib.Path:
+    """Name the directory of the answers saved for a run of quire.
+
+    Args:
+        number: the run's id.
+
+    Returns:
+        The directory.
+    """
+    return real.DATA / "bats-lang" / "quire" / f"runs-{number}"
+
+
+ANSWERS = saved_run(46930144052)
 DEAD_AT = datetime.datetime.fromisoformat("2026-12-02T20:07:00+00:00")
 FINISHED = f"head_sha={HEAD}&status=completed"
 
@@ -108,4 +121,30 @@ REAL_DEAD = {
     "status=in_progress": answer_of("running"),
     FINISHED: answer_of("finished"),
     "runs/46930144052/jobs": answer_of("jobs"),
+}
+
+
+TAKEN_ANSWERS = saved_run(50014593427)
+TAKEN_AT = datetime.datetime.fromisoformat("2026-12-17T09:47:00+00:00")
+TAKEN_HEAD = "2f4cbb9e1a4baf9cc5a9e4031b5d03f1760d480f"
+
+
+def taken_answer(name: str) -> str:
+    """Read an answer GitHub gave for a queued run whose jobs ran (pitboss#724).
+
+    Args:
+        name: the answer: ``queued``, ``running``, ``finished`` or ``jobs``.
+
+    Returns:
+        Its text, as ``gh api --paginate --slurp`` gave it on 2026-12-17 at 09:48Z;
+        of ``finished`` (14 completed runs of the head), the first run is kept.
+    """
+    return (TAKEN_ANSWERS / f"{name}.json").read_text()
+
+
+REAL_TAKEN = {
+    "status=queued": taken_answer("queued"),
+    "status=in_progress": taken_answer("running"),
+    f"head_sha={TAKEN_HEAD}&status=completed": taken_answer("finished"),
+    "runs/50014593427/jobs": taken_answer("jobs"),
 }
