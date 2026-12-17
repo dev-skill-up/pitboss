@@ -171,7 +171,8 @@ class Records(unittest.TestCase):
         record(root / "clone", "rel", "../../../../relwt/.git")
         keep = ("--keep-env-file", str(naming(self, root / "relwt")))
         out = pitboss("clean-worktrees", "o/r", str(root), *keep)[1]
-        assert_that(out, contains_string(f"{root / 'clone'}: {DEPENDED}\n"))
+        said = f"{root / 'clone'}: {DEPENDED}\n" in out
+        assert_that(said, equal_to(True))
 
     def test_a_record_naming_no_dot_git_file_names_no_worktree(self) -> None:
         """Records naming each other's plain files make no loop."""
