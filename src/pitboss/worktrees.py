@@ -198,8 +198,9 @@ def clean_worktrees_command(
 
     Everything in the directory goes (a clone, a linked worktree, an orphan, a plain
     directory), with the files it holds, except a symbolic link, a directory a process
-    runs in, and a directory whose path the ``--keep-env-file`` file names. Those are
-    kept and said so. No PR, branch or change is judged.
+    runs in, a directory whose path the ``--keep-env-file`` file names, and a clone a
+    kept linked worktree belongs to. Those are kept and said so. No PR, branch or
+    change is judged.
 
     Args:
         options: the command line; ``repo`` is kept for the old call, ``directory``

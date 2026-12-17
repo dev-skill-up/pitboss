@@ -1,9 +1,11 @@
 """What keeps a directory of the one ``clean-worktrees`` scans.
 
-(keyword: clean-worktrees) Only three things keep one: it is a symbolic link, a process
-runs in it, or the environment file named by ``--keep-env-file`` names its path. No
-branch, PR or change is judged (pitboss#695): the active worker's tree is the one that
-matters, and it is found by what runs in it.
+(keyword: clean-worktrees) Only four things keep one: it is a symbolic link, a process
+runs in it, the environment file named by ``--keep-env-file`` names its path, or a
+linked worktree that is kept belongs to it (its ``.git/worktrees/`` records one), so
+removing it would leave that worktree with a dead gitdir (pitboss#721). No branch, PR
+or change is judged (pitboss#695): the active worker's tree is the one that matters,
+and it is found by what runs in it.
 """
 
 import collections.abc
@@ -20,11 +22,14 @@ class Kept(enum.Enum):
         LINK: it is a symbolic link; what it points to is not in the directory.
         IN_USE: a process has its working directory in it.
         NAMED: the environment file names a path that is it or is in it.
+        DEPENDED: a linked worktree of it that is kept, so it holds that worktree's
+            gitdir.
     """
 
     LINK = "a symbolic link"
     IN_USE = "a process runs in it"
     NAMED = "its path is named by the environment file"
+    DEPENDED = "a kept worktree depends on it"
 
 
 PROC = pathlib.Path("/proc")
@@ -112,4 +117,31 @@ def why_kept(
         return Kept.IN_USE
     if any(holds(here, name) for name in named):
         return Kept.NAMED
+    if any(why_kept(linked, cwds, named) for linked in linked_worktrees(here)):
+        return Kept.DEPENDED
     return None
+
+
+def linked_worktrees(clone: str) -> collections.abc.Iterator[pathlib.Path]:
+    """Find the linked worktrees that a clone's ``.git/worktrees/`` records.
+
+    Each record's ``gitdir`` names the ``.git`` file of its worktree, absolute or
+    relative to the record. A record whose worktree is gone (deleted, not yet pruned),
+    that cannot be read, or that names anything but a file called ``.git`` names none:
+    nothing depends on it. A linked worktree's ``.git`` is a file, so it holds no
+    records of its own and ``why_kept`` goes one level down at most.
+
+    Args:
+        clone: the directory, a normalized absolute path.
+
+    Yields:
+        The directory of each recorded worktree that is there.
+    """
+    for record in sorted(pathlib.Path(clone, ".git", "worktrees").glob("*/gitdir")):
+        try:
+            text = record.read_text().strip()
+        except OSError:
+            continue
+        gitfile = pathlib.Path(os.path.normpath(os.path.join(record.parent, text)))
+        if gitfile.name == ".git" and gitfile.is_file():
+            yield gitfile.parent
