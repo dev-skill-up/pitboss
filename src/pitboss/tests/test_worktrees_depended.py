@@ -11,7 +11,22 @@ import unittest
 
 from hamcrest import assert_that, contains_string, equal_to
 
-from .worktreeworld import git_in, left, naming, pitboss, world
+from pitboss import cli
+
+from .cliworld import run
+from .worktreeworld import GIT, git_in, left, naming, no_gh, world
+
+
+def pitboss(*argv: str) -> tuple[int, str]:
+    """Run a command of pitboss with real ``git`` and no ``gh``.
+
+    Args:
+        *argv: the command line.
+
+    Returns:
+        The status and what it printed.
+    """
+    return run(cli.main, *argv, call=no_gh, git=GIT)
 
 
 def linked_named(case: unittest.TestCase, root: pathlib.Path) -> pathlib.Path:
@@ -38,7 +53,7 @@ def act(path: pathlib.Path, *flags: str) -> tuple[int, bool, str]:
     Returns:
         The status, whether the directory is still there, and what it printed.
     """
-    code, out = pitboss("act-worktree", path, *flags)
+    code, out = pitboss("act-worktree", "o/r", str(path), *flags)
     return code, path.exists(), out
 
 
@@ -53,7 +68,12 @@ class Depended(unittest.TestCase):
         root, _ = world(self)
         env = linked_named(self, root)
         code, out = pitboss(
-            "clean-worktrees", root, "--no-dry-run", "--keep-env-file", str(env)
+            "clean-worktrees",
+            "o/r",
+            str(root),
+            "--no-dry-run",
+            "--keep-env-file",
+            str(env),
         )
         assert_that((code, left(root)), equal_to((0, ["clone", "linked"])))
         assert_that(out, contains_string(f"{root / 'clone'}: {DEPENDED}\n"))
@@ -78,6 +98,8 @@ class Depended(unittest.TestCase):
         records = root / "clone" / ".git" / "worktrees"
         (records / "broken" / "gitdir").mkdir(parents=True)
         shutil.rmtree(root / "linked")
-        code, out = pitboss("clean-worktrees", root, "--keep-env-file", str(env))
+        code, out = pitboss(
+            "clean-worktrees", "o/r", str(root), "--keep-env-file", str(env)
+        )
         assert_that(code, equal_to(0))
         assert_that(out, contains_string(f"{root / 'clone'}: would remove\n"))

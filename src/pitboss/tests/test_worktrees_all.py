@@ -9,11 +9,12 @@ from hamcrest import assert_that, contains_string, equal_to, instance_of
 
 from pitboss import arguments, cli, outcomes, worktree_states, worktrees
 
-from .worktreeworld import GIT, SECRET, git_in, left, pitboss, scratch, world
+from .cliworld import run
+from .worktreeworld import GIT, SECRET, git_in, left, no_gh, scratch, world
 
 
 def clean(root: pathlib.Path, *flags: str) -> tuple[int, str]:
-    """Run ``clean-worktrees``.
+    """Run ``clean-worktrees`` with real ``git`` and no ``gh``.
 
     Args:
         root: the directory of worktrees.
@@ -22,7 +23,9 @@ def clean(root: pathlib.Path, *flags: str) -> tuple[int, str]:
     Returns:
         The status and what it printed.
     """
-    return pitboss("clean-worktrees", root, *flags)
+    return run(
+        cli.main, "clean-worktrees", "o/r", str(root), *flags, call=no_gh, git=GIT
+    )
 
 
 class Everything(unittest.TestCase):
