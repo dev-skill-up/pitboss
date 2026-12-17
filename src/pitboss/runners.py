@@ -185,7 +185,8 @@ def named(texts: Texts, now: datetime.datetime) -> Reading:
 
     A merge queue with a queued job is ``Queue`` whatever else waits; queued runs of
     other events that wait for a runner, with none in progress, are ``Backlog``;
-    anything else is none. A run GitHub never started is none of them.
+    anything else is none. A run GitHub never started is none of them, nor is a
+    queued run a runner took jobs of (keyword: taken).
 
     Args:
         texts: what was read.

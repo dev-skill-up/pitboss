@@ -109,3 +109,29 @@ REAL_DEAD = {
     FINISHED: answer_of("finished"),
     "runs/46930144052/jobs": answer_of("jobs"),
 }
+
+
+TAKEN_ANSWERS = real.DATA / "bats-lang" / "quire" / "runs-50014593427"
+TAKEN_AT = datetime.datetime.fromisoformat("2026-12-17T09:47:00+00:00")
+TAKEN_HEAD = "2f4cbb9e1a4baf9cc5a9e4031b5d03f1760d480f"
+
+
+def taken_answer(name: str) -> str:
+    """Read an answer GitHub gave for a queued run whose jobs ran (pitboss#724).
+
+    Args:
+        name: the answer: ``queued``, ``running``, ``finished`` or ``jobs``.
+
+    Returns:
+        Its text, as ``gh api --paginate --slurp`` gave it on 2026-12-17 at 09:48Z;
+        of ``finished`` (14 completed runs of the head), the first run is kept.
+    """
+    return (TAKEN_ANSWERS / f"{name}.json").read_text()
+
+
+REAL_TAKEN = {
+    "status=queued": taken_answer("queued"),
+    "status=in_progress": taken_answer("running"),
+    f"head_sha={TAKEN_HEAD}&status=completed": taken_answer("finished"),
+    "runs/50014593427/jobs": taken_answer("jobs"),
+}
