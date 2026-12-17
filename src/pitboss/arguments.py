@@ -26,11 +26,13 @@ Delete:   {UVX} stale-branches OWNER/NAME --no-dry-run
 
 CLEAN_EPILOG = f"""Everything in DIRECTORY is removed, with the files it holds: a
 clone, a linked worktree, an orphan and a plain directory, whatever its
-branch, its changes or its PRs. Three things keep an entry and are said: it
+branch, its changes or its PRs. Four things keep an entry and are said: it
 is a symbolic link; a process has its working directory in it (read from
-/proc); or the file given as --keep-env-file names a path that is it or is
+/proc); the file given as --keep-env-file names a path that is it or is
 in it (every absolute path in the values of its KEY=VALUE lines, each entry
-of a PATH included). No value of that file is printed.
+of a PATH included); or its .git/worktrees/ records a linked worktree that
+is kept, which would be left with a dead gitdir. No value of that file is
+printed.
 OWNER/NAME is not read; it stays for the callers that pass it.
 Without --no-dry-run nothing is removed.
 

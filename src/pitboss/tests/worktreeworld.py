@@ -8,7 +8,9 @@ import tempfile
 import unittest
 from collections.abc import Sequence
 
-from pitboss import hub
+from pitboss import cli, hub
+
+from .cliworld import run
 
 GIT = functools.partial(hub.call_program, "git")
 SECRET = "hunter2-token-value"
@@ -147,3 +149,17 @@ def naming(case: unittest.TestCase, path: pathlib.Path) -> pathlib.Path:
     env = scratch(case) / "e.env"
     env.write_text(f"K={path}\n")
     return env
+
+
+def pitboss(command: str, path: pathlib.Path, *flags: str) -> tuple[int, str]:
+    """Run a command on a directory with real ``git`` and no ``gh``.
+
+    Args:
+        command: ``clean-worktrees`` or ``act-worktree``.
+        path: the directory.
+        *flags: more of the command line.
+
+    Returns:
+        The status and what it printed.
+    """
+    return run(cli.main, command, "o/r", str(path), *flags, call=no_gh, git=GIT)
