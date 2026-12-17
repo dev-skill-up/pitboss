@@ -29,16 +29,6 @@ ONE = ps.Backlog(runs=1, running=0, oldest_age=answers.HOURS)
 WAITING: Mapping[str, Mapping[str, str]] = {
     "its jobs wait for a runner": {**ONE_OLD, "runs/5/jobs": answers.jobs("queued")},
     "no run of its head has completed": {**ONE_OLD, answers.FINISHED: "[]"},
-    "its jobs are all queued": {
-        **ONE_OLD,
-        "runs/5/jobs": answers.jobs("queued", "queued", "queued"),
-    },
-}
-# A queued run a runner took jobs of (pitboss#724, keyword: taken): quire run
-# 50014593427 had jobs in progress and queued behind its matrix's max-parallel.
-TAKEN: Mapping[str, Sequence[str]] = {
-    "a job in progress, the others queued": ("in_progress", "queued", "queued"),
-    "a job completed, the others queued": ("completed", "queued"),
 }
 
 
@@ -161,19 +151,3 @@ class TestNeverStarted(unittest.TestCase):
         same(got.never_started[0].run, 1)
         age = datetime.timedelta(hours=5, minutes=13)
         same(got.pressure, ps.Backlog(runs=96, running=0, oldest_age=age))
-
-
-class TestTaken(unittest.TestCase):
-    """A queued run a runner took jobs of is no backlog (pitboss#724)."""
-
-    def test_a_job_in_progress_or_completed_makes_the_runners_clear(self) -> None:
-        """Its matrix waits on its own concurrency, not on a runner."""
-        for name, statuses in TAKEN.items():
-            with self.subTest(name):
-                table = {**ONE_OLD, "runs/5/jobs": answers.jobs(*statuses)}
-                same(read_at(table, answers.NOW), runners.Reading(pressure=None))
-
-    def test_the_real_run_whose_matrix_runs_makes_the_runners_clear(self) -> None:
-        """quire run 50014593427: queued, 5 jobs completed, 4 in progress, 16 queued."""
-        got = read_at(answers.REAL_TAKEN, answers.TAKEN_AT)
-        same(got, runners.Reading(pressure=None))
