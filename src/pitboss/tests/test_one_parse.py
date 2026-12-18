@@ -17,6 +17,7 @@ from collections.abc import Mapping, Sequence
 from hamcrest import assert_that, equal_to
 
 from pitboss import briefs, census, cli, machine, parse, pressing, ready
+from pitboss.any_state import State
 from pitboss.kinds import Tag
 from pitboss.seen import Texts
 
@@ -46,8 +47,12 @@ def texts_of(case: opw.Case) -> Texts:
     return case.changed(world.pull_texts(**fields))
 
 
-def act_state(case: opw.Case) -> parse.Found:
+def act_state(case: opw.Case) -> State:
     """Read a case as ``act`` reads it, with the gates its runners make.
+
+    ``act`` reads a PR with ``cli.watched_pull``: what it fetched, read by
+    ``parse.watched``, an ``Overdue`` when its wait is past its bound
+    (``test_act_read`` holds that ``act``'s command reads so).
 
     Args:
         case: the case.
@@ -56,7 +61,7 @@ def act_state(case: opw.Case) -> parse.Found:
         The state.
     """
     gates = pressing.of_repo(opw.gh_of(case), opw.REPO, NOW, False).gates
-    return parse.pull(texts_of(case), opw.REPO, 3, gates)
+    return parse.watched(texts_of(case), opw.REPO, 3, gates).state
 
 
 def act_line(case: opw.Case) -> str:
@@ -277,7 +282,35 @@ CASES: Sequence[tuple[Tag, opw.Case]] = [
         opw.Case(over={"rules": QUEUE, "auto_merge": {"merge_method": "MERGE"}}),
     ),
     (Tag.UNPARSEABLE, opw.Case(over={"mergeable_state": "weird"})),
+    (Tag.OVERDUE, opw.Case(over=opw.LONG_RUNNING)),
 ]
+# The tags no PR is read as: tickets, slots, worktrees and branches, the runners'
+# pressure, the rechecks and the runs of a repository are read by other commands.
+NOT_PULLS = frozenset(
+    {
+        Tag.BRANCH_STALE,
+        Tag.PRESSURE_BACKLOG,
+        Tag.PRESSURE_QUEUE,
+        Tag.RECHECK_FINISHED,
+        Tag.RECHECK_PASSED,
+        Tag.RECHECK_RUNNING,
+        Tag.RECHECK_SKIPPED,
+        Tag.RUN_NEVER_STARTED,
+        Tag.RUN_WAITING,
+        Tag.SLOT_IDLE,
+        Tag.TICKET_BLOCKED,
+        Tag.TICKET_CONDITIONAL,
+        Tag.TICKET_HAS_PR,
+        Tag.TICKET_LOW_PRIORITY,
+        Tag.TICKET_NEEDS_PR,
+        Tag.TICKET_PIECE,
+        Tag.TICKET_PRESSED,
+        Tag.TICKET_REOPENED,
+        Tag.TICKET_SPLIT,
+        Tag.UNPRIORITIZED,
+        Tag.WORKTREE_STALE,
+    }
+)
 
 
 # What check-ready's exit is keyed on: the PR's own facets, never its CI, the
@@ -306,10 +339,17 @@ class TestEveryTag(unittest.TestCase):
     """Each tag the parser gives is read by both commands as one state."""
 
     def test_every_tag_has_a_case(self) -> None:
-        """The cases name every tag the machine has a merge rule for."""
+        """The cases name every tag a PR is read as, ``OVERDUE`` included."""
         assert_that(
-            sorted(tag.name for tag in machine.MERGE_READY),
+            sorted(tag.name for tag in {*machine.MERGE_READY, Tag.OVERDUE}),
             equal_to(sorted({tag.name for tag, _ in CASES})),
+        )
+
+    def test_every_other_tag_is_not_a_pull_s(self) -> None:
+        """Each tag with no case is one no PR is read as."""
+        uncased = set(Tag) - {tag for tag, _ in CASES}
+        assert_that(
+            sorted(t.name for t in uncased), equal_to(sorted(t.name for t in NOT_PULLS))
         )
 
     def test_each_case_is_its_tag(self) -> None:

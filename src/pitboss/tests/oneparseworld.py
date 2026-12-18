@@ -138,5 +138,6 @@ RUNNING = [("ci", "in_progress", None)]
 DRAFT = {"draft": True}
 E2E = {"draft": True, "changed": ["e2e/a.spec"]}
 EDITED = world.review(digest="ab12")  # a review of another Plan
-E2E = {"draft": True, "changed": ["e2e/a.spec"]}
 UNREVIEWED = {"thread": [world.PLAN_OK]}
+# Checks running at a PR last changed a day before ``NOW``: past their 3h bound.
+LONG_RUNNING = {"run": RUNNING, "updated_at": world.WRITTEN}
