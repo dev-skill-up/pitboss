@@ -183,7 +183,8 @@ def unread(note: Note, job: int) -> tuple[kinds.Source, str]:
         What the Unparseable names.
     """
     texts = world.pull_texts(checks=head_of(job))
-    return world.why(parse.pull(dataclasses.replace(texts, notes=[note]), "o/r", 3))
+    failed = dataclasses.replace(texts.failed, notes=[note])
+    return world.why(parse.pull(dataclasses.replace(texts, failed=failed), "o/r", 3))
 
 
 def on_pr_3(verb: str, call: hub.Runner) -> tuple[int, str]:

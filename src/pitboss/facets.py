@@ -100,9 +100,10 @@ def failure_of(r: Seen) -> ft.Failure:
         run is not given, a failure for good, a stale one, or a refusal of the lint.
     """
     lights = checked(r)
-    failed = [
-        n for n, x in lights if x is Light.RED and n not in explained(r.flags.reds)
-    ]
+    # dispatch-again: a draft wanting its e2e run is dispatched again (pitboss#728).
+    again = r.flags.reds.again if r.flags.draft and r.flags.e2e else ()
+    excused = {*explained(r.flags.reds), *again}
+    failed = [n for n, x in lights if x is Light.RED and n not in excused]
     stale = named(lights, Light.OUTDATED)
     refused = [n for n, x in lights if x is Light.REFUSED]
     body = [n for n, x in lights if x is Light.BODY_REFUSED]

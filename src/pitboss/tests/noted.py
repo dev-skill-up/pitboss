@@ -21,7 +21,9 @@ def with_notes(texts: Texts) -> Texts:
         attempt (``FIRST``) and ``FAILED_LOG`` as its job's log.
     """
     notes = learn.notes(answer, lambda path: FAILED_LOG, "o/r", texts.checks)
-    return dataclasses.replace(texts, notes=notes)
+    return dataclasses.replace(
+        texts, failed=dataclasses.replace(texts.failed, notes=notes)
+    )
 
 
 def answer(path: str) -> str:
