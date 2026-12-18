@@ -224,12 +224,15 @@ class Known:
         timelines: the timeline answer of each reopened ticket (pitboss#634).
         listed: the tickets each open PR's body says it fixes, read from the list
             of open PRs, so an unparseable PR holds only those (pitboss#704).
+        labels: the labels of the repository, which say whether it keeps one PR
+            in flight (keyword: in-flight, pitboss#722).
     """
 
     answers: Mapping[Ref, str] = dataclasses.field(default_factory=unread)
     plans: Mapping[Ref, str] = dataclasses.field(default_factory=unread)
     timelines: Mapping[Ref, str] = dataclasses.field(default_factory=unread)
     listed: Listed = dataclasses.field(default_factory=unlisted)
+    labels: str = "[]"
 
 
 def waits_of(on: Sequence[Ref]) -> str:

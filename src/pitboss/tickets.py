@@ -16,7 +16,7 @@ from . import handles
 from . import kinds
 from . import blocking
 from . import splitting
-from . import priorities, reopening, ticketed
+from . import in_flight, priorities, reopening, ticketed
 from .refusal import unparseable
 from .bad import Bad, Fields
 from .fields import one_of, text_of, text_or_empty, whole
@@ -367,7 +367,8 @@ def one_ticket(
     try:
         if 0 in unread:
             raise Bad(kinds.Source.PULL, "fixes", "the open PRs are unparseable")
-        return ticket(data, repo, {**named, **fixes(good)}, known)
+        state = ticket(data, repo, {**named, **fixes(good)}, known)
+        return in_flight.held(state, in_flight.flights(known.labels, repo, pulls))
     except Bad as bad:
         found = data.get("number")
         n = found if isinstance(found, int) else 0
