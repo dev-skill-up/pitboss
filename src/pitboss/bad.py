@@ -1,5 +1,6 @@
 """The exception of an input the parser cannot classify, and the shape of an object."""
 
+import enum
 import re
 from collections.abc import Mapping
 
@@ -25,5 +26,25 @@ def failed(path: str, message: str) -> str:
     return f"gh: {path}: {message.removeprefix('gh: ')}"
 
 
+def word(held: object) -> str:
+    """Say one argument of a ``Bad``: an enum by its name, anything else as Python does.
+
+    Args:
+        held: the argument.
+
+    Returns:
+        Its text, with no ``<...>`` of an enum's repr (GitHub rewrites it in a body).
+    """
+    return held.name if isinstance(held, enum.Enum) else repr(held)
+
+
 class Bad(Exception):
     """An input the parser cannot classify: its source, field and what it held."""
+
+    def __str__(self) -> str:
+        """Say the source by name, then the field and what it held.
+
+        Returns:
+            The arguments, each as ``word`` says it.
+        """
+        return ", ".join(word(held) for held in self.args)
