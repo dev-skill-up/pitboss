@@ -13,6 +13,15 @@ or its job's log has the runner's shutdown line, quire#1357), ended with no verd
 on the PR (pitboss#595): on its first attempt its job is run again by itself. A later
 attempt that ends the same way is a failure. A job or a log GitHub withholds (403,
 410) says nothing of a lost runner, so its run is a failure, as before the log was read.
+
+An approved draft that wants its e2e run is dispatched (``DRAFT_NEEDS_E2E``). A failed
+check of the one ``workflow_dispatch`` run of its head (keyword: dispatch-again;
+bats-lang/quire#1492, whose runners could not reach github.com) is not yet one the PR
+must fix. The draft reads as it did before the run, so ``act`` names DISPATCH, as
+``check-ready`` does, which does not look at the checks (pitboss#728). A second
+dispatched run of the head that fails is a failure for good (``CHECK_RED``), so a
+failure of the PR's own is not dispatched without end: again once, as for a lost
+runner, and a failure after.
 """
 
 import datetime
@@ -74,6 +83,19 @@ def changed_at(answer: str) -> datetime.datetime:
     return max(dates, default=EPOCH)
 
 
+def numbers_of(row: Fields) -> tuple[int, int]:
+    """Read the workflow run and the job a check run is of.
+
+    Args:
+        row: a check run.
+
+    Returns:
+        The run's number and the job's, 0 and 0 when it is not a job of Actions.
+    """
+    found = JOB.search(CHECK_TEXT_OR_EMPTY(row, "details_url"))
+    return (int(found.group(1)), int(found.group(2))) if found else (0, 0)
+
+
 def job_of(row: Fields) -> int:
     """Read the job a check run is of.
 
@@ -83,8 +105,25 @@ def job_of(row: Fields) -> int:
     Returns:
         The job's number, 0 when the run is not a job of Actions.
     """
-    found = JOB.search(CHECK_TEXT_OR_EMPTY(row, "details_url"))
-    return int(found.group(2)) if found else 0
+    return numbers_of(row)[1]
+
+
+def again(reds: Sequence[Fields], dispatched: str) -> Sequence[str]:
+    """Name the failed checks of the head's one dispatched run (dispatch-again).
+
+    Args:
+        reds: the newest run of each failed check.
+        dispatched: the ``workflow_dispatch`` runs of the head.
+
+    Returns:
+        The names of the failed checks that are jobs of that run; none when the
+        head has no dispatched run, or more than one.
+    """
+    runs = {
+        whole(kinds.Source.RUNS, r, "id") for r in joined(kinds.Source.RUNS, dispatched)
+    }
+    only = runs if len(runs) == 1 else set()
+    return [CHECK_TEXT(c, "name") for c in reds if numbers_of(c)[0] in only]
 
 
 def moved_jobs(

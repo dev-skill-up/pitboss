@@ -167,11 +167,10 @@ def fetch(run: Runner, repo: str, number: int) -> seen.Texts:
     pull = get(run, f"repos/{repo}/pulls/{number}")
     commented = asked(run, repo, number)
     tickets = items(run, pulls.refs_of(pull, repo))
-    checks, statuses, learned, notes = learn.checked(run, repo, pulls.head_of(pull))
+    checks, statuses, found = learn.checked(run, repo, pulls.head_of(pull))
     return seen.Texts(
         tickets=tickets,
-        learned=learned,
-        notes=notes,
+        failed=found,
         blockers=items(run, waiting.wanted(pull, commented, tickets, repo)),
         pull=pull,
         commented=commented,

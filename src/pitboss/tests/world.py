@@ -3,7 +3,7 @@
 import json
 from collections.abc import Sequence
 
-from pitboss import digests, kinds, ticketed, tickets
+from pitboss import digests, handles, kinds, ticketed, tickets
 from pitboss.pulls import Base
 from pitboss.seen import Texts
 from pitboss.trust import Commented
@@ -190,7 +190,7 @@ def pull_texts(**over: object) -> Texts:
     run = runs(over.pop("run", None))
     changed = strings(over.pop("changed", None), ("src/a.py",))
     texts = Texts(
-        learned=inputs(over.pop("learned", ())),
+        failed=handles.Failed(learned=inputs(over.pop("learned", ()))),
         pull=pull(**over),
         commented=Commented(comments=comments(*thread)),
         checks=extra.get("checks", checks(*run)),

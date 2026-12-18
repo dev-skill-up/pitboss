@@ -126,7 +126,7 @@ def base() -> parse.Texts:
     return dataclasses.replace(
         texts,
         base=OnBase(rules=RULES, queue=ENTRY),
-        learned=[LEARNED],
+        failed=dataclasses.replace(texts.failed, learned=[LEARNED]),
         tickets=[(item(7), TICKET)],
         blockers=[(item(9), TICKET)],
     )
@@ -215,7 +215,7 @@ def damaged_inputs() -> Iterator[tuple[str, parse.Texts]]:
         for field in ("commits", "tree", "own", "notes"):
             learned = dataclasses.replace(LEARNED, **{field: raw})
             yield f"learned {field} {raw!r}", dataclasses.replace(
-                start, learned=[learned]
+                start, failed=dataclasses.replace(start.failed, learned=[learned])
             )
         held = [(item(7), raw)]
         both = {

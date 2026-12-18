@@ -7,7 +7,7 @@ from collections.abc import Sequence, Set
 from . import facet_types as fc
 from . import states as s
 from . import handles, kinds
-from .handles import Input, Job, Note, Reds
+from .handles import Failed, Job, Reds
 from .bodies import Sectioned, sections_of
 from .digests import plan_digests, text_digest
 from .bad import Fields
@@ -53,8 +53,7 @@ class Texts:
         base: the rules of its base branch and its merge queue branches.
         blockers: each item it waits for, with that item's answer.
         tickets: the text of each ticket its body fixes.
-        learned: each branch a failed check's workflow checks out, as read.
-        notes: what each failed check run says of its failed lines, as read.
+        failed: what was read of why its head's checks failed.
     """
 
     pull: str
@@ -65,8 +64,7 @@ class Texts:
     base: pulls.Base = pulls.Base()
     blockers: Sequence[tuple[handles.Ref, str]] = ()
     tickets: Sequence[tuple[handles.Ref, str]] = ()
-    learned: Sequence[Input] = ()
-    notes: Sequence[Note] = ()
+    failed: Failed = Failed()
 
 
 def ticket_digest(text: str) -> str:
@@ -197,8 +195,9 @@ def reds_of(texts: Texts, pull: Fields) -> Reds:
     """
     runs = red_runs(texts.checks)
     every = joined(kinds.Source.CHECKS, texts.checks)
-    ended, lasting = causes.unfinished(runs, texts.notes)
-    found = causes.reds_of(lasting, texts.learned, texts.notes, author_of(pull))
+    read = texts.failed
+    ended, lasting = causes.unfinished(runs, read.notes)
+    found = causes.reds_of(lasting, read.learned, read.notes, author_of(pull))
     own = ready_runs.failures(every, lasting)
     early, late, queued = ready_split(texts, pull, own)
     return dataclasses.replace(
@@ -207,6 +206,7 @@ def reds_of(texts: Texts, pull: Fields) -> Reds:
         failed_ready=late,
         queued=queued,
         unfinished=ready_runs.jobs_of(ended),
+        again=causes.again(runs, read.dispatched),
     )
 
 

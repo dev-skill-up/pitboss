@@ -57,7 +57,8 @@ def of(
     """
     note = Note(check="canonical-files", text=said, job=FIRST, log=FAILED_LOG)
     texts = world.pull_texts(checks=world.failed(), **who)
-    return parse.pull(dataclasses.replace(texts, notes=[note]), "o/r", 3, gates)
+    failed = dataclasses.replace(texts.failed, notes=[note])
+    return parse.pull(dataclasses.replace(texts, failed=failed), "o/r", 3, gates)
 
 
 class TestNoSecrets(unittest.TestCase):

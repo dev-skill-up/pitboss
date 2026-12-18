@@ -133,6 +133,21 @@ class Note:
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
+class Failed:
+    """What was read of why the checks of a PR's head failed, as the edge read it.
+
+    Attributes:
+        learned: each branch a failed check's workflow checks out, as read.
+        notes: what each failed check run says of its failed lines, as read.
+        dispatched: the ``workflow_dispatch`` runs of the head (dispatch-again).
+    """
+
+    learned: Sequence[Input] = ()
+    notes: Sequence[Note] = ()
+    dispatched: str = "[]"
+
+
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
 class Unsecreted:
     """A failure for a secret that a Dependabot PR's run is not given.
 
@@ -165,6 +180,8 @@ class Reds:
             ``check-ready`` reads of its own PR too (pitboss#660).
         unfinished: the jobs whose newest run ended with no verdict on the PR, on
             their first attempt: cancelled, or their runner lost (pitboss#595).
+        again: the failed checks of the head's one dispatched run, which a draft
+            that wants its e2e run is dispatched again for (keyword: dispatch-again).
     """
 
     jobs: Sequence[Job]
@@ -174,6 +191,7 @@ class Reds:
     failed_ready: Sequence[Job] = ()
     queued: Sequence[Job] = ()
     unfinished: Sequence[Job] = ()
+    again: Sequence[str] = ()
 
 
 def explained(reds: Reds) -> Set[str]:

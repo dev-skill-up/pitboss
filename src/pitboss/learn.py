@@ -11,7 +11,7 @@ import functools
 from collections.abc import Callable, Sequence
 
 from . import kinds
-from .handles import Input, Note
+from .handles import Failed, Input, Note
 from . import workflows
 from .fields import CHECK_TEXT, CHECK_TEXT_OR_EMPTY, RUN_TEXT, text_of, whole
 from .bad import Bad, Fields
@@ -22,6 +22,8 @@ from .runner import Runner, get as runner_get, text as runner_text
 
 Get = Callable[[str], str]
 DEPTH = 3
+# The workflow_dispatch runs of a head (keyword: dispatch-again).
+DISPATCHED = "actions/runs?head_sha={}&event=workflow_dispatch&per_page=100"
 
 
 def file_at(get: Get, repo: str, path: str, ref: str) -> str:
@@ -230,10 +232,8 @@ def notes(get: Get, logs: Get, repo: str, checks: str) -> Sequence[Note]:
         return []
 
 
-def checked(
-    run: Runner, repo: str, head: str
-) -> tuple[str, str, Sequence[Input], Sequence[Note]]:
-    """Read the checks and statuses of a head, what the checks read and what they say.
+def checked(run: Runner, repo: str, head: str) -> tuple[str, str, Failed]:
+    """Read the checks and statuses of a head, and why its checks failed.
 
     Args:
         run: runs ``gh``.
@@ -241,17 +241,36 @@ def checked(
         head: the PR's head sha, empty when the PR could not be read.
 
     Returns:
-        The check runs and the commit statuses (empty lists without a head), the
-        branches the failed checks read, and each failed check's annotations.
+        The check runs and the commit statuses (empty lists without a head), and
+        the branches the failed checks read, each failed check's annotations and
+        the head's ``workflow_dispatch`` runs (keyword: dispatch-again).
     """
     asked = functools.partial(runner_get, run)
     root = f"repos/{repo}/commits/{head}"
     checks, statuses = [
         asked(f"{root}/{x}") if head else "[]" for x in ("check-runs", "status")
     ]
-    return (
-        checks,
-        statuses,
-        inputs(asked, repo, head, checks),
-        notes(asked, functools.partial(runner_text, run), repo, checks),
+    return checks, statuses, failed_of(run, repo, head, checks)
+
+
+def failed_of(run: Runner, repo: str, head: str, checks: str) -> Failed:
+    """Read why the checks of a head failed.
+
+    Args:
+        run: runs ``gh``.
+        repo: ``owner/name`` of the PR.
+        head: the PR's head sha, empty when the PR could not be read.
+        checks: the check runs of the head.
+
+    Returns:
+        The branches the failed checks read, each failed check's annotations and
+        the head's ``workflow_dispatch`` runs (keyword: dispatch-again), an empty
+        list of them without a head.
+    """
+    asked = functools.partial(runner_get, run)
+    dispatched = asked(f"repos/{repo}/" + DISPATCHED.format(head)) if head else "[]"
+    return Failed(
+        learned=inputs(asked, repo, head, checks),
+        notes=notes(asked, functools.partial(runner_text, run), repo, checks),
+        dispatched=dispatched,
     )
