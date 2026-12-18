@@ -28,6 +28,7 @@ JOBS = DATA / "bats-lang" / "quire" / "jobs"
 CANCELLED = 145957480544  # quire#1349's recheck, cancelled, attempt 1
 LOST = 146327730467  # quire#1357's e2e (reading-tools), runner lost, attempt 1
 AGAIN = 146360848641  # its attempt 2, which died the same way
+FIX_E2E = "PR #3: fix the failed checks e2e (reading-tools)"
 
 
 def saved(name: str, kind: str = "json") -> str:
@@ -241,13 +242,12 @@ class TestRunnerLost(unittest.TestCase):
     def test_check_ready_reads_the_log_and_is_mergeable(self) -> None:
         """check-ready reads the job and its log, and the run lost only there.
 
-        On a public repository both reads need no ``actions: read`` (GitHub's
-        docs), so check-ready reads them; the run with no verdict is dropped as
-        any failure is, and the state is the one the review gives.
+        Neither read needs ``actions: read``; it prints ``act``'s line (one-parse).
         """
         own = own_of(LOST, AGAIN, saved(str(LOST)), logged(LOST))
         code, out = on_pr_3("check-ready", own)
-        same((code, out), (0, "o/r#3: MERGEABLE -> MERGE: PR #3: merge it\n"))
+        same(code, 0)
+        has(out, f"RERUN_JOB: PR #3: recheck e2e (reading-tools): run its job {LOST}")
         has(" ".join(own.paths), f"actions/jobs/{LOST}/logs")
 
     def test_a_first_attempt_with_no_shutdown_line_is_a_failure(self) -> None:
@@ -328,9 +328,9 @@ class TestLogWithheld(unittest.TestCase):
         )
 
     def test_check_ready_reads_past_a_refused_job(self) -> None:
-        """check-ready's token has no ``actions: read``: it drops the failure."""
+        """check-ready's token has no ``actions: read``: its verdict reads past it."""
         code, out = on_pr_3("check-ready", own_of(LOST, LOST, REFUSED, REFUSED))
-        same((code, out), (0, "o/r#3: MERGEABLE -> MERGE: PR #3: merge it\n"))
+        same((code, out), (0, f"o/r#3: CHECK_RED -> PUSH: {FIX_E2E}\n"))
 
 
 class TestLogUnread(unittest.TestCase):

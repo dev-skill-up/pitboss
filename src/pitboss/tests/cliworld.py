@@ -4,9 +4,10 @@ import contextlib
 import datetime
 import io
 import json
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
+from typing import Protocol
 
-from pitboss import hub
+from pitboss import ambients, hub
 
 from . import world
 from .doubles import Answering, Table, Writing
@@ -68,7 +69,44 @@ def fake(
     return Answering(inner=Table(answers=answers, broken=broken))
 
 
-Main = Callable[[list[str], hub.Runner, hub.Runner], int]
+class Main(Protocol):
+    """The entry point of the command line, as ``cli.main`` is."""
+
+    def __call__(
+        self,
+        argv: Sequence[str],
+        call: hub.Runner,
+        git: hub.Runner,
+        ambient: ambients.Ambient,
+    ) -> int:
+        """Run a command.
+
+        Args:
+            argv: the arguments.
+            call: runs ``gh``.
+            git: runs ``git``.
+            ambient: what the process knows besides GitHub and git.
+
+        Returns:
+            The exit status.
+        """
+
+
+# The time every command run here reads, never the wall clock's: after every
+# fixture, so what waits is read as it is today (keyword: one-parse).
+READ_AT = datetime.datetime.fromisoformat("2026-12-18T12:00:00+00:00")
+
+
+def clocked(now: datetime.datetime = READ_AT) -> ambients.Ambient:
+    """What a command run by a test knows besides GitHub and git: a fixed time.
+
+    Args:
+        now: the time it reads.
+
+    Returns:
+        The ambient, its shell printing nothing.
+    """
+    return ambients.Ambient(shell=lambda text: "", now=lambda: now)
 
 
 def run(
@@ -76,6 +114,7 @@ def run(
     *argv: str,
     call: hub.Runner | None = None,
     git: hub.Runner | None = None,
+    ambient: ambients.Ambient | None = None,
 ) -> tuple[int, str]:
     """Run a command with the runners faked.
 
@@ -84,13 +123,15 @@ def run(
         *argv: the command line.
         call: the fake ``gh``.
         git: the fake ``git``.
+        ambient: what the command knows besides GitHub and git, ``clocked()`` unless
+            given.
 
     Returns:
         The exit status and what it printed.
     """
     out = io.StringIO()
     with contextlib.redirect_stdout(out):
-        code = main(list(argv), call or fake(), git or fake())
+        code = main(list(argv), call or fake(), git or fake(), ambient or clocked())
     return code, out.getvalue()
 
 

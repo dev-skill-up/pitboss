@@ -12,7 +12,7 @@ from hamcrest import assert_that, contains_string, equal_to
 from pitboss import cli, hub
 
 from .doubles import Recording
-from .cliworld import fake
+from .cliworld import clocked, fake
 from .cliworld import run as run_with
 
 
@@ -67,7 +67,9 @@ class TestCensus(unittest.TestCase):
         """An item the parser cannot read shows its source, field and value."""
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
-            code = cli.main(["census", "o", "--repo", "o/r"], fake(broken=True), fake())
+            code = cli.main(
+                ["census", "o", "--repo", "o/r"], fake(broken=True), fake(), clocked()
+            )
         assert_that(code, equal_to(1))
         assert_that(out.getvalue(), contains_string("Unparseable(source=LIST"))
 

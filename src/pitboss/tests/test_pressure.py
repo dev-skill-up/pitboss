@@ -17,11 +17,11 @@ from pitboss.kinds import Action as Verb, Source, Tag, Unparseable
 
 from . import world
 from . import workflow_answers
-from .cliworld import fake, run, run_next
+from .cliworld import clocked, fake, run, run_next
 from .doubles import Git, Recording, Writing
 from .patterns import same
 from .rulings import waits_on
-from .workflow_answers import HOURS, NOW, OLDEST, jobs, rows, runs_asked
+from .workflow_answers import BACKLOG, HOURS, NOW, OLDEST, jobs, rows, runs_asked
 
 FORM = world.form("U")
 NEEDS = ticket_states.TicketNeedsPr(number=8, form=FORM)
@@ -37,10 +37,6 @@ USAGE = arguments.command_line(cli.REPO_COMMANDS.keys())
 BAD = Unparseable(number=0, source=Source.RUNNERS, field="x", value="")
 
 
-BACKLOG = {
-    "status=queued": rows(*[(n, "issues", OLDEST) for n in range(97)]),
-    "status=in_progress": rows(),
-}
 QUEUE = {
     "status=queued": rows((11, "merge_group", OLDEST), (5, "push", OLDEST)),
     "status=in_progress": rows((12, "merge_group", OLDEST)),
@@ -93,9 +89,8 @@ def commanded(
     Returns:
         The exit status, what it printed and the ``gh``.
     """
-    at = ambients.Ambient(shell=lambda text: "", now=lambda: now)
     call = fake(runs=answers)
-    code, out = run(lambda args, gh, git: cli.main(args, gh, git, at), *argv, call=call)
+    code, out = run(cli.main, *argv, call=call, ambient=clocked(now))
     return code, out, call
 
 

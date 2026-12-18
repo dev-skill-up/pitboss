@@ -19,7 +19,8 @@ from collections.abc import Mapping, Sequence
 from hamcrest import assert_that, equal_to
 
 from pitboss import census, cli, hub, parse
-from pitboss import facet_types as fc
+from .readyworld import viewed
+from .views import View
 
 from .cliworld import run
 from .doubles import Answering, Table
@@ -103,12 +104,7 @@ def lines(pull: Mapping[str, object], pr: PullAnswers = PR) -> Sequence[str]:
         Its state and the action the machine takes, for each sight.
     """
     texts = hub.fetch(answered(pull, pr), PR.repo, PR.number)
-    return [
-        census.line(
-            PR.repo, parse.pull(texts, PR.repo, PR.number, parse.Gates(sight=x))
-        )
-        for x in fc.Sight
-    ]
+    return [census.line(PR.repo, viewed(texts, PR.repo, PR.number, x)) for x in View]
 
 
 # quire#1375 (real, ``data/``, pitboss#660): plan-checked, reviewed and approved at its

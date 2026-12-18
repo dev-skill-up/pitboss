@@ -2,9 +2,8 @@
 
 import re
 import unittest
-from collections.abc import Sequence
 
-from pitboss import ambients, cli, hub
+from pitboss import ambients, cli
 
 from .cliworld import fake, run
 from .patterns import same
@@ -29,9 +28,6 @@ class TestRerun(unittest.TestCase):
         }
         calls = fake(runs=queued)
 
-        def main(argv: Sequence[str], gh: hub.Runner, git: hub.Runner) -> int:
-            clock = ambients.Ambient(now=lambda: NOW, shell=lambda text: "")
-            return cli.main(argv, gh, git, clock)
-
-        out = run(main, "pressure", "o/r", call=calls)[1]
+        clock = ambients.Ambient(now=lambda: NOW, shell=lambda text: "")
+        out = run(cli.main, "pressure", "o/r", call=calls, ambient=clock)[1]
         same(re.findall(r"Backlog\([^)]*\)", out), ["Backlog(1, 0, 0h31m)"])

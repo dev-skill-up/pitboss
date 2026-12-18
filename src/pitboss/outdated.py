@@ -3,8 +3,8 @@
 A stale failure is not one to fix: a comment or a job's own re-run runs it again.
 The parser reads it after the plan check and an approving review, which read no
 CI, so neither CI's lateness nor runner pressure, which holds the re-run, holds
-that work, and ``check-ready`` (which reads a PR ``WITHOUT_CI``) and ``act`` name
-the same state.
+that work, and ``check-ready`` and ``act`` name the same state (they read one
+parse, keyword: one-parse).
 """
 
 from .lights import Light, named

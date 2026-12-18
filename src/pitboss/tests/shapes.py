@@ -307,3 +307,15 @@ def plan_then(**review: str | None) -> Sequence[str | Fields]:
     """
     thread: list[str | Fields] = [world.PLAN_OK, review]
     return thread
+
+
+def tree(*paths: str) -> str:
+    """The tree answer of a branch that holds files.
+
+    Args:
+        *paths: the files.
+
+    Returns:
+        The slurped answer.
+    """
+    return json.dumps([{"tree": [{"path": p} for p in paths]}])

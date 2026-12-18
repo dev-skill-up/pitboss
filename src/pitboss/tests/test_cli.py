@@ -11,7 +11,7 @@ import pitboss.ticket_states as ticket_states
 from pitboss import kinds
 
 from . import world
-from .cliworld import fake
+from .cliworld import clocked, fake
 from .cliworld import run as run_with
 from .doubles import PR, Git, Recording, mergeable
 from .patterns import asked_with, has, pushed_branch, same
@@ -86,7 +86,7 @@ class TestCli(unittest.TestCase):
 
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
-            cli.main(["next", "--repo", "o/r"], fake(broken=True), fake())
+            cli.main(["next", "--repo", "o/r"], fake(broken=True), fake(), clocked())
         has(out.getvalue(), "fix the parsing issue")
         has(out.getvalue(), "#0")
 

@@ -7,6 +7,7 @@ from collections.abc import Sequence
 
 from pitboss import cli
 
+from .cliworld import clocked
 from .doubles import Table
 from .patterns import same
 
@@ -21,7 +22,7 @@ def filed() -> tuple[int, str, Sequence[Sequence[str]]]:
     out = io.StringIO()
     argv = ["file-ticket", "o/r", "--title", "New", "--priority", "p1"]
     with contextlib.redirect_stdout(out):
-        code = cli.main(argv, gh, gh)
+        code = cli.main(argv, gh, gh, clocked())
     return code, out.getvalue(), gh.calls
 
 

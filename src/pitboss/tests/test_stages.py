@@ -20,6 +20,7 @@ from pitboss.kinds import Action as Verb, Tag
 from pitboss.ticketed import Priority
 
 from . import world
+from .cliworld import clocked
 from .doubles import Answering, Table, Writing
 from .patterns import has, same, typed
 from .rulings import owned
@@ -131,7 +132,7 @@ def run(argv: Sequence[str], answers: Mapping[str, str]) -> tuple[int, str, Writ
     gh = Answering(inner=Table(answers=answers))
     out = io.StringIO()
     with contextlib.redirect_stdout(out):
-        code = cli.main(list(argv), gh, gh)
+        code = cli.main(list(argv), gh, gh, clocked())
     return code, out.getvalue(), gh
 
 

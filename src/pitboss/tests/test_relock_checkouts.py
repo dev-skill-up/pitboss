@@ -70,10 +70,11 @@ def relocked(
         now=lambda: cliworld.NOW,
     )
     code, out = cliworld.run(
-        lambda argv, call, run_git: cli.main(argv, call, run_git, ambient),
+        cli.main,
         *("act", "o/r", "3", *named),
         call=gh,
         git=git,
+        ambient=ambient,
     )
     return code, out, gh.written
 

@@ -154,3 +154,10 @@ REAL_TAKEN = {
     f"head_sha={TAKEN_HEAD}&status=completed": taken_answer("finished"),
     "runs/50014593427/jobs": taken_answer("jobs"),
 }
+
+
+# 97 queued runs of other events, none in progress: a backlog that holds a push.
+BACKLOG = {
+    "status=queued": rows(*[(n, "issues", OLDEST) for n in range(97)]),
+    "status=in_progress": rows(),
+}

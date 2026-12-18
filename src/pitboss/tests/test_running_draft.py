@@ -16,8 +16,9 @@ import json
 import unittest
 from collections.abc import Mapping, Sequence
 
-from pitboss import cli, parse
-from pitboss.facet_types import Sight
+from pitboss import cli, hub
+from .readyworld import viewed
+from .views import View
 from pitboss.kinds import Tag
 
 from .cliworld import fake, run
@@ -187,7 +188,7 @@ def bats_697(then: Then) -> Writing:
     return fake(thread=(), runs={**open_items, **kept, **seen})
 
 
-def state_of(then: Then, sight: Sight = Sight.WHOLE) -> object:
+def state_of(then: Then, sight: View = View.ACT) -> object:
     """bats#697 read as the edge reads it.
 
     Args:
@@ -197,8 +198,8 @@ def state_of(then: Then, sight: Sight = Sight.WHOLE) -> object:
     Returns:
         Its state.
     """
-    gates = parse.Gates(sight=sight)
-    return cli.read_pull(bats_697(then), "bats-lang/bats", 697, gates)
+    texts = hub.fetch(bats_697(then), "bats-lang/bats", 697)
+    return viewed(texts, "bats-lang/bats", 697, sight)
 
 
 RUN = Then(checks=checks_seen())
@@ -247,7 +248,7 @@ class TestWhatIsWaitedFor(unittest.TestCase):
 
     def test_check_ready_does_not_wait(self) -> None:
         """Read without its CI, as check-ready reads it: the plan check."""
-        typed(state_of(RUN, Sight.WITHOUT_CI), Tag.PLAN_UNCHECKED)
+        typed(state_of(RUN, View.VERDICT), Tag.PLAN_UNCHECKED)
 
 
 class TestRefusedPlan(unittest.TestCase):

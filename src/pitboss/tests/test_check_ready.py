@@ -15,10 +15,10 @@ from collections.abc import Callable, Mapping
 from hamcrest import assert_that, equal_to
 
 from pitboss import cli, digests, machine, parse
-from pitboss import facet_types as fc
 from pitboss.kinds import Tag
 
 from . import world
+from .views import View
 from .cliworld import fake, run
 from .readyworld import (
     OWN_RED_RUNS,
@@ -180,7 +180,7 @@ def whole(case: Case) -> Tag:
     Returns:
         The tag of its state.
     """
-    return Tag[readyworld.read_as(case, fc.Sight.WHOLE)]
+    return Tag[readyworld.read_as(case, View.ACT)]
 
 
 class TestCheckReadyStates(unittest.TestCase):
@@ -260,31 +260,29 @@ class TestCheckReadyConditions(unittest.TestCase):
     """What CI, a base ahead of the PR and the merge queue give leaves the answer."""
 
     def test_ci_and_base_do_not_change_an_unchecked_pr(self) -> None:
-        """Behind, red, running, none run: no plan check is not ready.
+        """Behind, red, running, none run, a conflict: no plan check is not ready.
 
-        A conflict is read as the sweep reads it, CONFLICT, not ready either
-        (pitboss#662).
+        The exit is the verdict's (keyword: one-parse), the line ``act``'s.
         """
-        found = {c: ready(CONDITIONS[c](UNCHECKED)) for c in CONDITIONS}
-        expected = {c: (1, "PLAN_UNCHECKED") for c in CONDITIONS}
-        assert_that(found, equal_to({**expected, "conflicting": (1, "CONFLICT")}))
+        found = {c: ready(CONDITIONS[c](UNCHECKED))[0] for c in CONDITIONS}
+        assert_that(found, equal_to(dict.fromkeys(CONDITIONS, 1)))
 
     def test_ci_and_base_do_not_change_a_ready_pr(self) -> None:
         """Behind, red, running, none run: a reviewed PR is ready.
 
-        The state named past the review is the one its checks are in, a failure
-        not read (pitboss#595): ``android / smoke-test``, which the base requires,
-        has no run in ``red`` and ``none run``. A conflict cannot merge: CONFLICT,
-        as the sweep reads it (pitboss#662).
+        The line is ``act``'s (keyword: one-parse); the exit is the verdict's,
+        which reads past the PR's own checks and base (pitboss#595): its required
+        checks hold the merge themselves. A conflict cannot merge: CONFLICT, as
+        the sweep reads it (pitboss#662).
         """
         found = {c: ready(CONDITIONS[c](REVIEWED)) for c in CONDITIONS}
         expected = {
             "conflicting": (1, "CONFLICT"),
-            "behind": (0, "MERGEABLE"),
-            "red": (0, "RECHECK_MISSING"),
-            "running": (0, "CHECKS_PENDING"),
-            "none run": (0, "RECHECK_MISSING"),
-            "check-ready red": (0, "QUEUEABLE"),
+            "behind": (0, "BEHIND"),
+            "red": (0, "CHECK_RED"),
+            "running": (0, "OVERDUE"),
+            "none run": (0, "OVERDUE"),
+            "check-ready red": (0, "RECHECK_READY"),
         }
         assert_that(found, equal_to(expected))
 
@@ -327,14 +325,10 @@ class TestReadWhole(unittest.TestCase):
         found = [whole(own(c)) for c in (UNCHECKED, CHECKED)]
         assert_that(found, equal_to([Tag.PLAN_UNCHECKED, Tag.DRAFT_UNREVIEWED]))
 
-    def test_without_ci_is_a_flag(self) -> None:
-        """The same parser, with the flag, does not read the checks."""
+    def test_the_verdict_does_not_read_the_checks(self) -> None:
+        """The one parse's verdict state sets the PR's own red checks aside."""
         texts = world.pull_texts(run=(("ci", "completed", "failure"),))
-        gates = parse.Gates(sight=fc.Sight.WITHOUT_CI)
-        found = (
-            parse.pull(texts, "o/r", 3).tag,
-            parse.pull(texts, "o/r", 3, gates).tag,
-        )
+        found = tuple(readyworld.viewed(texts, "o/r", 3, view).tag for view in View)
         assert_that(found, equal_to((Tag.CHECK_RED, Tag.CHECKS_PENDING)))
 
     def test_a_stale_check_ready_job_is_not_read(self) -> None:

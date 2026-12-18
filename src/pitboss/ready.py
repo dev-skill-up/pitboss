@@ -2,8 +2,9 @@
 
 ``check-ready`` is the check a repository requires so that a PR that is not
 plan-checked, reviewed and approved cannot merge, by hand, by auto-merge or by the
-merge queue. It reads the PR with its CI and base not looked at (``sights.py``) and
-exits 0 only when the state may merge (``machine.MERGE_READY``).
+merge queue. It reads the PR as ``act`` reads it, one parse (keyword: one-parse),
+prints the state ``act`` runs, and exits 0 only when the state read with the facets
+that are not the PR's own set aside may merge (``verdicts.py``).
 
 ``recheck-ready`` runs that check again once the plan check is posted: GitHub runs
 a check again only on a push or by hand.
@@ -38,7 +39,6 @@ from . import (
     vouching,
 )
 from . import writes
-from . import facet_types as fc
 from . import recheck_states as rs
 from .kinds import Action as Verb, Do
 from .runner import Command
@@ -46,60 +46,72 @@ from .kinds import Unparseable
 from .refusal import described
 from .seen import Gates, Texts
 
-Read = Callable[[Texts, str, int, Gates], any_state.State]
+Read = Callable[[Texts, str, int, Gates], any_state.Parsed]
+GatesOf = Callable[[argparse.Namespace, hub.Runner, str], Gates]
 Asked = Callable[[argparse.Namespace], asks.Ask]
 Run = Callable[[Do, any_state.State, asks.Ask, writes.Hub], outcomes.Outcome]
 END = "---- end of comment ----"
 
 
-def without_ci(
-    read: Read, options: argparse.Namespace, call: hub.Runner, number: int
-) -> any_state.State:
-    """Read a PR as its CI reads it: its own checks and base not looked at.
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
+class Reader:
+    """How ``check-ready`` and ``review-form`` read a PR: as ``act`` reads it.
+
+    Attributes:
+        read: reads what was fetched of a PR (the parser).
+        gated: reads the gates of a repository's runners and the hold
+            (``pressing.gates_of``).
+    """
+
+    read: Read
+    gated: GatesOf
+
+
+def read_as_act(
+    by: Reader, options: argparse.Namespace, call: hub.Runner, number: int
+) -> any_state.Parsed:
+    """Read a PR as ``act`` reads it: under the gates of its runners and hold.
 
     The association and the access each comment's trust is read from go to
     standard error first, so the job's log says why a form counted or not
     (keyword: trust).
 
     Args:
-        read: reads what was fetched of a PR into its state (the parser).
+        by: how it is read.
         options: the command line.
         call: runs ``gh``.
         number: the PR.
 
     Returns:
-        Its state.
+        Its state, and whether it may merge.
     """
+    gates = by.gated(options, call, options.repo)
     texts = hub.fetch(call, options.repo, number)
     for line in vouching.trust_log(
         texts.commented.comments, texts.commented.permissions
     ):
         print(line, file=sys.stderr)
-    return read(texts, options.repo, number, Gates(sight=fc.Sight.WITHOUT_CI))
+    return by.read(texts, options.repo, number, gates)
 
 
 def check_ready_command(
-    read: Read, options: argparse.Namespace, call: hub.Runner, git: hub.Runner
+    by: Reader, options: argparse.Namespace, call: hub.Runner, git: hub.Runner
 ) -> int:
-    """Print a PR's state as its CI reads it, its brief, and whether it may merge.
-
-    The association and the access each comment's trust is read from go to
-    standard error first, so the job's log says why a form counted or not
-    (keyword: trust).
+    """Print a PR's state as ``act`` reads it, its brief, and whether it may merge.
 
     Args:
-        read: reads what was fetched of a PR into its state (the parser).
+        by: how it is read.
         options: the command line; ``pr`` is the PR's number, read from a merge
             queue's branch when the check runs for one.
         call: runs ``gh``.
         git: unused.
 
     Returns:
-        0 when the state may merge, else 1.
+        0 when the PR may merge, else 1.
     """
-    state = without_ci(read, options, call, options.pr)
-    print(census.line(options.repo, state), briefs.brief(state), sep=": ")
-    return int(not machine.merge_ready(state))
+    found = read_as_act(by, options, call, options.pr)
+    print(census.line(options.repo, found.state), briefs.brief(found.state), sep=": ")
+    return int(not found.ready)
 
 
 Act = Callable[[rs.Recheck, int, writes.Hub], outcomes.Outcome]
@@ -175,12 +187,12 @@ class Reviewing:
 
     Attributes:
         run: runs the action the machine names (``dispatch.run``).
-        read: reads a PR into its state (the parser).
+        reader: how it reads a PR.
         asked: reads the grades and grounds from the command line.
     """
 
     run: Run
-    read: Read
+    reader: Reader
     asked: Asked
 
 
@@ -218,7 +230,7 @@ def review_form_command(
     Returns:
         1 when no review is due or what was given does not make one, else 0.
     """
-    state = without_ci(by.read, options, call, options.number)
+    state = read_as_act(by.reader, options, call, options.number).state
     step = machine.next_rule(state).do
     reviews: dict[Do, Run] = {verb: by.run for verb in approvals.APPROVES}
     act = reviews.get(step, not_due)
@@ -227,11 +239,11 @@ def review_form_command(
     return int(isinstance(outcome, outcomes.Refused | outcomes.Failed))
 
 
-def commands(read: Read, asked: Asked, run: Run) -> Mapping[str, Command]:
+def commands(reader: Reader, asked: Asked, run: Run) -> Mapping[str, Command]:
     """Name the commands of this module, with what they read and run by.
 
     Args:
-        read: reads a PR into its state.
+        reader: how a PR is read.
         asked: reads the grades and grounds from the command line.
         run: runs the action the machine names.
 
@@ -239,9 +251,9 @@ def commands(read: Read, asked: Asked, run: Run) -> Mapping[str, Command]:
         Each command by its word.
     """
     return {
-        "check-ready": functools.partial(check_ready_command, read),
+        "check-ready": functools.partial(check_ready_command, reader),
         "recheck-ready": recheck_ready_command,
         "review-form": functools.partial(
-            review_form_command, Reviewing(run=run, read=read, asked=asked)
+            review_form_command, Reviewing(run=run, reader=reader, asked=asked)
         ),
     }

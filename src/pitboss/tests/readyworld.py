@@ -8,7 +8,8 @@ import json
 from collections.abc import Mapping, Sequence
 
 from pitboss import digests, hub, parse
-from pitboss import facet_types as fc
+from pitboss.seen import Texts
+from .views import View
 
 from . import world
 from .doubles import Answering, Table
@@ -151,8 +152,8 @@ def answers(case: Case) -> hub.Runner:
     return Answering(inner=Table(answers=table_of(case)))
 
 
-def read_as(case: Case, sight: fc.Sight) -> str:
-    """Read a case as ``act`` (the whole PR) or ``check-ready`` (without CI) does.
+def read_as(case: Case, sight: View) -> str:
+    """Read a case into the state ``act`` prints, or the one check-ready's exit reads.
 
     Args:
         case: the PR and its changes.
@@ -162,8 +163,7 @@ def read_as(case: Case, sight: fc.Sight) -> str:
         The name of the tag of its state.
     """
     texts = hub.fetch(answers(case), case.pr.repo, case.pr.number)
-    state = parse.pull(texts, case.pr.repo, case.pr.number, parse.Gates(sight=sight))
-    return state.tag.name
+    return viewed(texts, case.pr.repo, case.pr.number, sight).tag.name
 
 
 def table_of(case: Case) -> Mapping[str, str]:
@@ -199,3 +199,18 @@ QUIRE_1157 = ("bats-lang/quire", "1157")
 PLAN = digests.plan_digests(str(pull_field(QUIRE_PULL, "body")))[0]
 CHECKED = Case(pr=QUIRE_PULL, comments=(plan_check("ok", PLAN),))
 OPEN = dataclasses.replace(CHECKED, pull={"draft": False})
+
+
+def viewed(texts: Texts, repo: str, number: int, view: View) -> parse.Found:
+    """Read a PR once, and give the state ``view`` names.
+
+    Args:
+        texts: what was fetched of it.
+        repo: ``owner/name``.
+        number: the PR.
+        view: the state looked at.
+
+    Returns:
+        The state.
+    """
+    return parse.read(texts, repo, number)[view.value]

@@ -11,6 +11,7 @@ from pitboss import kinds
 from pitboss.kinds import Tag
 
 from . import world
+from .shapes import tree
 from . import patterns as pat
 from .patterns import has, typed, same
 from .rulings import waits_on
@@ -19,18 +20,6 @@ LIST_PATH = "tools/pin-audit/allowlist.txt"
 
 
 WORKFLOW_PATH = ".github/workflows/check.yml"
-
-
-def tree(*paths: str) -> str:
-    """The tree answer of a branch that holds files.
-
-    Args:
-        *paths: the files.
-
-    Returns:
-        The slurped answer.
-    """
-    return json.dumps([{"tree": [{"path": p} for p in paths]}])
 
 
 def answer(text: str) -> str:

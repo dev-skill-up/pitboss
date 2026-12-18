@@ -4,7 +4,6 @@ import dataclasses
 import datetime
 from collections.abc import Set
 
-from . import facet_types as fc
 from .kinds import EPOCH
 
 
@@ -15,14 +14,12 @@ class Gates:
     Attributes:
         hold: whether a hold is on.
         pressure: whether the runners are under pressure.
-        sight: what of the PR the parser looks at (keyword: check-ready).
         now: the time, which a wait is measured against (``overdue.py``); the
             earliest time there is, which no wait has outlived, when not given.
     """
 
     hold: bool = False
     pressure: bool = False
-    sight: fc.Sight = fc.Sight.WHOLE
     now: datetime.datetime = EPOCH
 
 

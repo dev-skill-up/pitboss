@@ -23,7 +23,7 @@ from collections.abc import Sequence
 from hamcrest import assert_that, equal_to
 
 from pitboss import census, cli, hub, parse
-from pitboss import facet_types as fc
+from .views import View
 from pitboss.kinds import Action as Verb
 
 from .cliworld import run
@@ -66,7 +66,7 @@ def answered(pressed: bool, comments: Sequence[str] = ()) -> Writing:
     return Answering(inner=Table(answers={**runs, **recorded}))
 
 
-def census_line(sight: fc.Sight, pressed: bool, comments: Sequence[str] = ()) -> str:
+def census_line(sight: View, pressed: bool, comments: Sequence[str] = ()) -> str:
     """Read quire#1394 with one sight, and say it as ``census`` does.
 
     Args:
@@ -78,12 +78,12 @@ def census_line(sight: fc.Sight, pressed: bool, comments: Sequence[str] = ()) ->
         Its state and the action the machine takes.
     """
     texts = hub.fetch(answered(pressed, comments), PR.repo, PR.number)
-    gates = parse.Gates(sight=sight, pressure=pressed)
-    return census.line(PR.repo, parse.pull(texts, PR.repo, PR.number, gates))
+    read = parse.read(texts, PR.repo, PR.number, parse.Gates(pressure=pressed))
+    return census.line(PR.repo, read[sight.value])
 
 
 def every_line(comments: Sequence[str]) -> Sequence[str]:
-    """Read quire#1394 whole and as its CI reads it, the runners idle, then pressed.
+    """Read quire#1394 into both states of the one parse, runners idle, then pressed.
 
     Args:
         comments: comments added after its own.
@@ -94,7 +94,7 @@ def every_line(comments: Sequence[str]) -> Sequence[str]:
     return [
         census_line(sight, pressed, comments)
         for pressed in (False, True)
-        for sight in (fc.Sight.WHOLE, fc.Sight.WITHOUT_CI)
+        for sight in (View.ACT, View.VERDICT)
     ]
 
 
@@ -102,7 +102,7 @@ class TestStalePlanCheck(unittest.TestCase):
     """A stale lint is run again after the plan check: both commands read one state."""
 
     def test_one_state(self) -> None:
-        """The whole PR and the PR as its CI reads it are PLAN_UNCHECKED.
+        """The whole PR and the state check-ready's exit reads are PLAN_UNCHECKED.
 
         The same with the runners idle and under pressure.
         """
@@ -143,7 +143,7 @@ class TestStaleReview(unittest.TestCase):
     """A stale lint is run again after the review too, once the Plan has passed."""
 
     def test_one_state(self) -> None:
-        """The whole PR and the PR as its CI reads it are UNREVIEWED.
+        """The whole PR and the state check-ready's exit reads are UNREVIEWED.
 
         The same with the runners idle and under pressure.
         """

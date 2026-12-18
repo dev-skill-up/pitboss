@@ -15,8 +15,9 @@ import unittest
 
 from hamcrest import assert_that, equal_to
 
-from pitboss import any_state, hub, machine, parse
-from pitboss import facet_types as fc
+from pitboss import any_state, hub, machine
+from .readyworld import viewed
+from .views import View
 
 from .doubles import Answering, Table
 from .readyworld import GREEN_RUNS, Case, Runs, table_of
@@ -44,7 +45,7 @@ UNBOUND = dataclasses.replace(GREEN_UNBOUND, checks=BUILD_RED)
 UPDATE = ("BEHIND", "UPDATE_BRANCH")
 
 
-def read(case: Case, sight: fc.Sight, queue: str = "[[]]") -> any_state.State:
+def read(case: Case, sight: View, queue: str = "[[]]") -> any_state.State:
     """Read quire#1375 with the case's facts.
 
     Args:
@@ -57,10 +58,10 @@ def read(case: Case, sight: fc.Sight, queue: str = "[[]]") -> any_state.State:
     """
     table = {**table_of(case), "matching-refs": queue}
     texts = hub.fetch(Answering(inner=Table(answers=table)), PR.repo, PR.number)
-    return parse.pull(texts, PR.repo, PR.number, parse.Gates(sight=sight))
+    return viewed(texts, PR.repo, PR.number, sight)
 
 
-def said(case: Case, sight: fc.Sight, queue: str = "[[]]") -> tuple[str, str]:
+def said(case: Case, sight: View, queue: str = "[[]]") -> tuple[str, str]:
     """Say what quire#1375 with the case's facts is, and what the machine does.
 
     Args:
@@ -80,21 +81,21 @@ class TestStalledQueue(unittest.TestCase):
 
     def test_quire_1461(self) -> None:
         """Auto-merge on, no queue branch: BEHIND to ``check-ready`` and to act."""
-        found = [said(BOUND, sight) for sight in fc.Sight]
+        found = [said(BOUND, sight) for sight in View]
         assert_that(found, equal_to([UPDATE, UPDATE]))
 
     def test_quire_1432(self) -> None:
         """Auto-merge off: BEHIND, not QUEUEABLE, read either way."""
-        found = [said(UNBOUND, sight) for sight in fc.Sight]
+        found = [said(UNBOUND, sight) for sight in View]
         assert_that(found, equal_to([UPDATE, UPDATE]))
 
     def test_the_queue_keeps_what_it_takes(self) -> None:
         """Green and behind, or in the queue: the queue brings it up to date."""
         found = [
-            said(GREEN_BOUND, fc.Sight.WITHOUT_CI),
-            said(GREEN_UNBOUND, fc.Sight.WITHOUT_CI),
-            said(BOUND, fc.Sight.WITHOUT_CI, ENTRY),
-            said(BOUND, fc.Sight.WHOLE, ENTRY),
+            said(GREEN_BOUND, View.VERDICT),
+            said(GREEN_UNBOUND, View.VERDICT),
+            said(BOUND, View.VERDICT, ENTRY),
+            said(BOUND, View.ACT, ENTRY),
         ]
         expected = [
             ("QUEUED", "WAIT"),
@@ -106,5 +107,5 @@ class TestStalledQueue(unittest.TestCase):
 
     def test_check_ready_fails_it(self) -> None:
         """``check-ready`` exits 1 on it: it may not merge as it is."""
-        state = read(BOUND, fc.Sight.WITHOUT_CI)
+        state = read(BOUND, View.VERDICT)
         assert_that(machine.merge_ready(state), equal_to(False))

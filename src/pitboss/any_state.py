@@ -29,3 +29,16 @@ class Overdue:
 
 
 State = PullState | TicketState | Overdue | Unparseable
+
+
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
+class Parsed:
+    """A PR read once, for ``act`` and ``check-ready`` alike (keyword: one-parse).
+
+    Attributes:
+        state: what ``act`` and ``check-ready`` print and run.
+        ready: whether ``check-ready`` passes (``verdicts.py``).
+    """
+
+    state: State
+    ready: bool
