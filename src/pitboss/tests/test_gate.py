@@ -33,18 +33,7 @@ def status_of(context: str, state: str) -> str:
 
 GATE = status_of("adversarial-review", "pending")
 OTHER = status_of("text-lint", "success")
-REQUIRING_GATE = json.dumps(
-    [
-        [
-            {
-                "type": "required_status_checks",
-                "parameters": {
-                    "required_status_checks": [{"context": "adversarial-review"}]
-                },
-            }
-        ]
-    ]
-)
+REQUIRING_GATE = pat.requiring("adversarial-review")
 REFUSED = pat.slurp_statuses(
     pat.status_row(
         "guidelines-lint",

@@ -8,7 +8,6 @@ github.com, before any test ran. ``check-ready`` read it as ``DRAFT_NEEDS_E2E`` 
 printed ``DISPATCH``; ``act`` read the same answers as ``CHECK_RED`` and pushed.
 """
 
-import gzip
 import json
 import unittest
 from collections.abc import Mapping, Sequence
@@ -20,10 +19,9 @@ from pitboss import facet_types as fc
 from pitboss.kinds import Action
 from pitboss.seen import Gates
 
-from .real import DATA
+from .real import recorded
 
-RECORD = DATA / "bats-lang" / "quire" / "1492" / "answers.json.gz"
-ANSWERS: Mapping[str, str] = json.loads(gzip.decompress(RECORD.read_bytes()))
+ANSWERS = recorded("bats-lang/quire", 1492)
 HEAD = "caa076c4f698a9ce113fe021beb3122446176b57"
 ROOT = "repos/bats-lang/quire/"
 DISPATCHED = f"{ROOT}actions/runs?head_sha={HEAD}&event=workflow_dispatch&per_page=100"

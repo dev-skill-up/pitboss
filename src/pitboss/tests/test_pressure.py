@@ -21,7 +21,7 @@ from .cliworld import fake, run, run_next
 from .doubles import Git, Recording, Writing
 from .patterns import same
 from .rulings import waits_on
-from .workflow_answers import HOURS, NOW, OLDEST, jobs, rows, runs_asked
+from .workflow_answers import BACKLOG, HOURS, NOW, OLDEST, jobs, rows, runs_asked
 
 FORM = world.form("U")
 NEEDS = ticket_states.TicketNeedsPr(number=8, form=FORM)
@@ -37,10 +37,6 @@ USAGE = arguments.command_line(cli.REPO_COMMANDS.keys())
 BAD = Unparseable(number=0, source=Source.RUNNERS, field="x", value="")
 
 
-BACKLOG = {
-    "status=queued": rows(*[(n, "issues", OLDEST) for n in range(97)]),
-    "status=in_progress": rows(),
-}
 QUEUE = {
     "status=queued": rows((11, "merge_group", OLDEST), (5, "push", OLDEST)),
     "status=in_progress": rows((12, "merge_group", OLDEST)),

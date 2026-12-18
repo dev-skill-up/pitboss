@@ -308,6 +308,19 @@ def lines_with(text: str, word: str) -> Sequence[str]:
     return [line for line in text.split("\n") if word in line]
 
 
+def requiring(context: str) -> str:
+    """The rules of a branch that require one check, as the slurped answer.
+
+    Args:
+        context: the check's context.
+
+    Returns:
+        The slurped text.
+    """
+    named = {"required_status_checks": [{"context": context}]}
+    return json.dumps([[{"type": "required_status_checks", "parameters": named}]])
+
+
 def rules_of(*kinds: str) -> str:
     """The rules of a branch, as the slurped answer.
 

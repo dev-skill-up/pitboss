@@ -13,6 +13,7 @@ test reads them as GitHub gave them (quire#1239 and quire#1348, pitboss#595).
 """
 
 import dataclasses
+import gzip
 import json
 import pathlib
 from collections.abc import Mapping, Sequence
@@ -51,6 +52,21 @@ def saved(root: pathlib.Path, kind: str) -> Mapping[str, str]:
         Each answer's text, by the name of its file.
     """
     return {p.stem: p.read_text() for p in root.glob(f"{kind}/*.*")}
+
+
+def recorded(repo: str, number: int) -> Mapping[str, str]:
+    """Read every answer ``hub.fetch`` was given for a real PR, by its path.
+
+    Args:
+        repo: ``owner/name``.
+        number: the PR.
+
+    Returns:
+        The answers, kept compressed (``answers.json.gz``).
+    """
+    kept = DATA / repo / str(number) / "answers.json.gz"
+    answers: Mapping[str, str] = json.loads(gzip.decompress(kept.read_bytes()))
+    return answers
 
 
 def read_answers(repo: str, number: int) -> PullAnswers:
