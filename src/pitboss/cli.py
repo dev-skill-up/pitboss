@@ -19,6 +19,7 @@ from . import (
     filing,
     handles,
     hub,
+    in_flight,
     inspecting,
     machine,
     overdue,
@@ -113,7 +114,9 @@ def answers_of(run: hub.Runner, text: str, repo: str) -> Mapping[handles.Ref, st
 def known_of(
     run: hub.Runner, text: str, repo: str, listed: handles.Listed
 ) -> handles.Known:
-    """Read what the tickets of an answer name, and the timelines of reopened ones.
+    """Read what the tickets of an answer name, and what holds them.
+
+    That is the timelines of reopened ones and the repository's labels (in-flight).
 
     Args:
         run: runs ``gh``.
@@ -129,6 +132,7 @@ def known_of(
         plans=filing.read_plans(run, tickets.staged_by(text, repo)),
         timelines=dict(hub.under(run, reopening.reopened_in(text, repo), "timeline")),
         listed=listed,
+        flight=in_flight.flight_of(hub.at(run, "repos", repo, "labels?per_page=100")),
     )
 
 

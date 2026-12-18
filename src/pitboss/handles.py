@@ -215,6 +215,37 @@ def unlisted() -> Listed:
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
+class Declared:
+    """The repository has the label: one PR in flight."""
+
+
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
+class Undeclared:
+    """The repository has no such label: PRs open as they always did.
+
+    Attributes:
+        labels: how many labels it has, none of them the declaration.
+    """
+
+    labels: int
+
+
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
+class LabelsUnread:
+    """The labels answer could not be read, so it is not known which.
+
+    Attributes:
+        bad: what was wrong with it, a ``Bad`` of the source ``LABELS``.
+    """
+
+    bad: Exception
+
+
+# keyword: in-flight; the labels answer decoded once at the edge (pitboss#722).
+Flight = Declared | Undeclared | LabelsUnread
+
+
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
 class Known:
     """What was read of the items a ticket names.
 
@@ -224,12 +255,15 @@ class Known:
         timelines: the timeline answer of each reopened ticket (pitboss#634).
         listed: the tickets each open PR's body says it fixes, read from the list
             of open PRs, so an unparseable PR holds only those (pitboss#704).
+        flight: whether the repository keeps one PR in flight, decoded from its
+            labels (keyword: in-flight, pitboss#722).
     """
 
     answers: Mapping[Ref, str] = dataclasses.field(default_factory=unread)
     plans: Mapping[Ref, str] = dataclasses.field(default_factory=unread)
     timelines: Mapping[Ref, str] = dataclasses.field(default_factory=unread)
     listed: Listed = dataclasses.field(default_factory=unlisted)
+    flight: Flight = Undeclared(labels=0)
 
 
 def waits_of(on: Sequence[Ref]) -> str:
