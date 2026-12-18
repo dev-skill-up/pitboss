@@ -32,6 +32,8 @@ class Source(enum.Enum):
         QUEUE: the merge queue branches of a PR (keyword: merge-queue-entry).
         LOGS: the log of a job of Actions.
         SLOTS: a row of the ledger of the worker slots (keyword: idle-slot).
+        LABELS: the labels of a repository, which say whether it keeps one PR in
+            flight (keyword: in-flight).
     """
 
     LIST = enum.auto()
@@ -54,6 +56,7 @@ class Source(enum.Enum):
     QUEUE = enum.auto()
     LOGS = enum.auto()
     SLOTS = enum.auto()
+    LABELS = enum.auto()
 
 
 class Action(enum.Enum):

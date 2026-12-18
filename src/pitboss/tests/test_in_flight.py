@@ -18,6 +18,7 @@ from .cliworld import fake, run_next
 
 DECLARED = json.dumps([[{"name": name} for name in ("p1", "one-pr-in-flight")]])
 NONE_OPEN = json.dumps([[]])
+REFUSED = "gh: repos/o/r/labels?per_page=100: Not Found (HTTP 404)"
 
 
 def said(table: Mapping[str, str]) -> str:
@@ -52,3 +53,31 @@ class TestInFlight(unittest.TestCase):
     def test_a_repository_not_declared_creates_beside_an_open_pr(self) -> None:
         """Without the declaration, ticket 8 is ready as before."""
         assert_that(said({}), contains_string("PR_CREATE: ticket #8: "))
+
+    def test_a_repository_not_declared_with_no_pr_open_creates_one(self) -> None:
+        """Without the declaration and with nothing open, ticket 8 is ready."""
+        out = said({"pulls?state=open": NONE_OPEN})
+        assert_that(out, contains_string("PR_CREATE: ticket #8: "))
+
+    def test_labels_that_are_no_json_blame_only_the_ticket_needing_a_pr(self) -> None:
+        """Ticket 8 says the labels are unreadable; ticket 7, worked by PR 3, waits."""
+        out = said({"labels": "x"})
+        assert_that(
+            out, contains_string("FILE_BUG: #8: fix the parsing issue: LABELS field")
+        )
+        assert_that(out, contains_string("WAIT: ticket #7: wait for PR #3"))
+        assert_that(
+            ("ISSUE field" in out, "PR_CREATE" in out), equal_to((False, False))
+        )
+
+    def test_labels_gh_refused_blame_only_the_ticket_needing_a_pr(self) -> None:
+        """A 404 of the labels is a refused read of them, said by ticket 8 alone."""
+        out = said({"labels": REFUSED})
+        assert_that(
+            out,
+            contains_string(
+                "READ_REFUSED: #8: gh refused to read repos/o/r/labels?per_page=100"
+            ),
+        )
+        assert_that(out, contains_string("WAIT: ticket #7: wait for PR #3"))
+        assert_that("PR_CREATE" in out, equal_to(False))

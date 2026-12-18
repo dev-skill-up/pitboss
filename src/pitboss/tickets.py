@@ -368,7 +368,7 @@ def one_ticket(
         if 0 in unread:
             raise Bad(kinds.Source.PULL, "fixes", "the open PRs are unparseable")
         state = ticket(data, repo, {**named, **fixes(good)}, known)
-        return in_flight.held(state, in_flight.flights(known.labels, repo, pulls))
+        return in_flight.held(state, known.flight, in_flight.flights(repo, pulls))
     except Bad as bad:
         found = data.get("number")
         n = found if isinstance(found, int) else 0

@@ -19,6 +19,7 @@ from . import (
     filing,
     handles,
     hub,
+    in_flight,
     inspecting,
     machine,
     overdue,
@@ -131,7 +132,7 @@ def known_of(
         plans=filing.read_plans(run, tickets.staged_by(text, repo)),
         timelines=dict(hub.under(run, reopening.reopened_in(text, repo), "timeline")),
         listed=listed,
-        labels=hub.at(run, "repos", repo, "labels?per_page=100"),
+        flight=in_flight.flight_of(hub.at(run, "repos", repo, "labels?per_page=100")),
     )
 
 
