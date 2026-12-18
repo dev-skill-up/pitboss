@@ -9,7 +9,7 @@ import pitboss
 from pitboss import actions, cli, hub, outcomes, writes
 from pitboss.kinds import Action as Verb
 
-from .cliworld import fake
+from .cliworld import clocked, fake
 from pitboss.runner import Runner
 from .doubles import Answering, Program, Table
 from .patterns import has, same
@@ -100,6 +100,6 @@ class TestCommandLine(unittest.TestCase):
         """The merge's own answer is Done."""
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
-            code = cli.main(["act", "o/r", "3"], fake(), fake())
+            code = cli.main(["act", "o/r", "3"], fake(), fake(), clocked())
         same(code, 0)
         has(out.getvalue(), "Done")

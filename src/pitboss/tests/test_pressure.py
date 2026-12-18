@@ -17,7 +17,7 @@ from pitboss.kinds import Action as Verb, Source, Tag, Unparseable
 
 from . import world
 from . import workflow_answers
-from .cliworld import fake, run, run_next
+from .cliworld import clocked, fake, run, run_next
 from .doubles import Git, Recording, Writing
 from .patterns import same
 from .rulings import waits_on
@@ -89,9 +89,8 @@ def commanded(
     Returns:
         The exit status, what it printed and the ``gh``.
     """
-    at = ambients.Ambient(shell=lambda text: "", now=lambda: now)
     call = fake(runs=answers)
-    code, out = run(lambda args, gh, git: cli.main(args, gh, git, at), *argv, call=call)
+    code, out = run(cli.main, *argv, call=call, ambient=clocked(now))
     return code, out, call
 
 

@@ -9,6 +9,7 @@ from pitboss import ticketed
 from pitboss.kinds import Action as Verb
 
 from . import world
+from .cliworld import clocked
 from .doubles import Answering, Spy, Table
 from .patterns import typed, read_filed, same
 
@@ -50,7 +51,7 @@ class TestRoundTrip(unittest.TestCase):
 
         argv = ["file-ticket", "o/r", "--title", "T", "--priority", "p0", "--body", "B"]
         argv += ["--done-when", "it holds", "pytest -q"]
-        same(cli.main(argv, gh, gh), 0)
+        same(cli.main(argv, gh, gh, clocked()), 0)
         fields = dict(f.split("=", 1) for f in gh.written[0] if "=" in f)
         write = actions.Write(
             do=Verb.FILE_TICKET,

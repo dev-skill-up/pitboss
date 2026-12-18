@@ -18,6 +18,7 @@ from pitboss import kinds
 from pitboss.kinds import Action as Verb, Tag
 
 from . import world
+from .cliworld import clocked
 from .doubles import Answering, Spy, Table
 from .patterns import briefed, has, same, typed
 from .rulings import owned
@@ -66,7 +67,7 @@ def filed(body: str, state: str, *flags: str) -> tuple[int, str, Sequence[object
     argv = ["file-ticket", REPO, "--title", "t", "--priority", "p1", "--body", body]
     out = io.StringIO()
     with contextlib.redirect_stdout(out):
-        code = cli.main([*argv, *flags], gh, gh)
+        code = cli.main([*argv, *flags], gh, gh, clocked())
     return code, out.getvalue(), gh.written
 
 
