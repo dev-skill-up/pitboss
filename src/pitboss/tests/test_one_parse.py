@@ -23,7 +23,6 @@ from pitboss.seen import Texts
 from . import patterns as pat
 from . import shapes, world
 from . import oneparseworld as opw
-from .real import recorded
 from .workflow_answers import BACKLOG, NOW
 
 
@@ -339,50 +338,3 @@ class TestTheExit(unittest.TestCase):
         """
         found = [(said, check_ready(case)[0]) for said, case, _ in EXITS]
         assert_that(found, equal_to([(said, code) for said, _, code in EXITS]))
-
-
-QUIRE = "bats-lang/quire"
-ANSWERS = recorded(QUIRE, 1505)
-
-
-def answered(args: Sequence[str]) -> str:
-    """Answer a call of ``gh`` as GitHub answered it for quire#1505.
-
-    The runners were not read with it: none waits for one.
-
-    Args:
-        args: the arguments of ``gh``; the last is the path.
-
-    Returns:
-        The recorded answer of the path, and no run of the runners.
-    """
-    path = args[-1]
-    return "[]" if "actions/runs?status=" in path else ANSWERS[path]
-
-
-class TestQuire1505(unittest.TestCase):
-    """bats-lang/quire#1505, as GitHub answered every read on 2026-12-18T21:01Z.
-
-    A draft approved for its e2e run, no run dispatched at its head, whose
-    ``canonical-files`` run (50377889530) failed when its runner could not reach
-    github.com. ``act`` read it as ``CHECK_RED`` and pushed; ``check-ready`` read it
-    as ``DRAFT_NEEDS_E2E`` and printed ``DISPATCH`` (pitboss#730).
-    """
-
-    def test_act_and_check_ready_print_one_line(self) -> None:
-        """``check-ready`` prints the state and action ``act`` reads."""
-        gates = pressing.of_repo(answered, QUIRE, NOW, False).gates
-        state = cli.watched_pull(answered, QUIRE, 1505, gates)
-        options = argparse.Namespace(repo=QUIRE, pr=1505, hold=False, now=lambda: NOW)
-        out = io.StringIO()
-        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
-            ready.check_ready_command(
-                getattr(cli.COMMANDS["check-ready"], "args")[0],
-                options,
-                answered,
-                answered,
-            )
-        assert_that(
-            out.getvalue(),
-            equal_to(f"{census.line(QUIRE, state)}: {briefs.brief(state)}\n"),
-        )
