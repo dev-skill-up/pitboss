@@ -10,56 +10,24 @@ the one ``act``'s state is printed as.
 
 import argparse
 import contextlib
-import dataclasses
 import io
-import json
 import unittest
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 
 from hamcrest import assert_that, equal_to
 
-from pitboss import (
-    briefs,
-    census,
-    cli,
-    handles,
-    machine,
-    parse,
-    pressing,
-    ready,
-    runner,
-)
-from pitboss import kinds
-from pitboss import states as s
+from pitboss import briefs, census, cli, machine, parse, pressing, ready
 from pitboss.kinds import Tag
-from pitboss.seen import Gates, Texts
+from pitboss.seen import Texts
 
-from . import doubles, noted, shapes, world
 from . import patterns as pat
-from .doubles import Table
+from . import shapes, world
+from . import oneparseworld as opw
 from .real import recorded
 from .workflow_answers import BACKLOG, NOW
 
-REPO = "o/r"
-Changed = Callable[[Texts], Texts]
 
-
-@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
-class Case:
-    """The answers of one PR and of its repository's runners.
-
-    Attributes:
-        over: what ``shapes.pull_of`` takes of the PR, a review's fields included.
-        changed: what is changed of the texts it builds.
-        runs: the answers for the runners, by part of the path.
-    """
-
-    over: Mapping[str, object] = dataclasses.field(default_factory=dict)
-    changed: Changed = lambda texts: texts
-    runs: Mapping[str, str] = dataclasses.field(default_factory=dict)
-
-
-def texts_of(case: Case) -> Texts:
+def texts_of(case: opw.Case) -> Texts:
     """Build the texts of a case's PR.
 
     Args:
@@ -79,19 +47,20 @@ def texts_of(case: Case) -> Texts:
     return case.changed(world.pull_texts(**fields))
 
 
-def gh_of(case: Case) -> runner.Runner:
-    """A ``gh`` that answers the runners of a case's repository.
+def act_state(case: opw.Case) -> parse.Found:
+    """Read a case as ``act`` reads it, with the gates its runners make.
 
     Args:
         case: the case.
 
     Returns:
-        The runner.
+        The state.
     """
-    return Table(answers=case.runs)
+    gates = pressing.of_repo(opw.gh_of(case), opw.REPO, NOW, False).gates
+    return parse.pull(texts_of(case), opw.REPO, 3, gates)
 
 
-def act_line(case: Case) -> str:
+def act_line(case: opw.Case) -> str:
     """Say the line of the state ``act`` reads, with the gates it reads.
 
     Args:
@@ -101,10 +70,28 @@ def act_line(case: Case) -> str:
         The census line and the brief of the state.
     """
     state = act_state(case)
-    return f"{census.line(REPO, state)}: {briefs.brief(state)}"
+    return f"{census.line(opw.REPO, state)}: {briefs.brief(state)}"
 
 
-def check_ready_line(case: Case) -> str:
+def reader_of(texts: Texts) -> ready.Reader:
+    """The reader the command line gives ``check-ready``, given texts to read.
+
+    Args:
+        texts: what it reads instead of fetching.
+
+    Returns:
+        The reader.
+    """
+    given = getattr(cli.COMMANDS["check-ready"], "args")[0]
+    return ready.Reader(
+        read=lambda fetched, repo, number, gates: given.read(
+            texts, repo, number, gates
+        ),
+        gated=given.gated,
+    )
+
+
+def check_ready(case: opw.Case) -> tuple[int, str]:
     """Run ``check-ready`` on a case, its read given the case's texts.
 
     The read is the one the command line gives the command, so what is checked is
@@ -114,35 +101,19 @@ def check_ready_line(case: Case) -> str:
         case: the case.
 
     Returns:
-        The line it printed.
+        Its exit status, and the line it printed.
     """
-    given = cli.COMMANDS["check-ready"]
-    read = getattr(given, "args")[0]
-    texts = texts_of(case)
-
-    options = argparse.Namespace(repo=REPO, pr=3, hold=False, now=lambda: NOW)
+    reader = reader_of(texts_of(case))
+    options = argparse.Namespace(repo=opw.REPO, pr=3, hold=False, now=lambda: NOW)
     out = io.StringIO()
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
-        ready.check_ready_command(
-            lambda fetched, repo, number, gates: read(texts, repo, number, gates),
+        code = ready.check_ready_command(
+            reader,
             options,
-            gh_of(case),
-            gh_of(case),
+            opw.gh_of(case),
+            opw.gh_of(case),
         )
-    return out.getvalue().rstrip("\n")
-
-
-def act_state(case: Case) -> s.PullState | kinds.Unparseable:
-    """Read a case as ``act`` reads it, with the gates its runners make.
-
-    Args:
-        case: the case.
-
-    Returns:
-        The state.
-    """
-    gates = pressing.of_repo(gh_of(case), REPO, NOW, False).gates
-    return parse.pull(texts_of(case), REPO, 3, gates)
+    return code, out.getvalue().rstrip("\n")
 
 
 def status(context: str, state: str, said: str = "") -> str:
@@ -156,229 +127,179 @@ def status(context: str, state: str, said: str = "") -> str:
     Returns:
         The slurped answer.
     """
-    row = pat.status_row(context, state, description=said, updated_at=LATE)
+    row = pat.status_row(context, state, description=said, updated_at=opw.LATE)
     return pat.slurp_statuses(row)
 
 
-def own_run(started: str) -> str:
-    """The check runs of a head: one green, and a failed ``check-ready``.
-
-    Args:
-        started: when the run of ``check-ready`` started.
-
-    Returns:
-        The slurped answer.
-    """
-    green = ("ci", "completed", "success")
-    runs = json.loads(world.checks(green, ("check-ready", "completed", "failure")))
-    runs[0]["check_runs"][1]["started_at"] = started
-    return json.dumps(runs)
-
-
-def finished(at: str) -> str:
-    """One green check run of the head, finished after the statuses were written.
-
-    Args:
-        at: when it finished.
-
-    Returns:
-        The slurped answer.
-    """
-    runs = json.loads(world.checks(("ci", "completed", "success")))
-    runs[0]["check_runs"][0]["completed_at"] = at
-    return json.dumps(runs)
-
-
-def blocked(texts: Texts) -> Texts:
-    """Make a PR wait for an open ticket.
-
-    Args:
-        texts: its texts.
-
-    Returns:
-        The same, its body's ticket open.
-    """
-    open_ticket = json.dumps([{"number": 1, "state": "open", "body": "x"}])
-    return dataclasses.replace(texts, blockers=[(BLOCKER, open_ticket)])
-
-
-def unread(texts: Texts) -> Texts:
-    """Make a PR wait for a ticket ``gh`` refused to read.
-
-    Args:
-        texts: its texts.
-
-    Returns:
-        The same, the read refused.
-    """
-    path = "repos/o/r/issues/12"
-    said = runner.get(lambda args: doubles.fail(1, REFUSED), path)
-    return dataclasses.replace(texts, blockers=[(BLOCKER, said)])
-
-
-def unsecreted(texts: Texts) -> Texts:
-    """Give a failed check of a Dependabot PR a line naming a secret it lacks.
-
-    Args:
-        texts: its texts.
-
-    Returns:
-        The same, the failed run's note saying so.
-    """
-    lines = ("Process completed.", "No KEYSTORE_BASE64 secret, and it is needed")
-    said = json.dumps([[{"message": line} for line in lines]])
-    note = handles.Note(
-        check="canonical-files", text=said, job=noted.FIRST, log=noted.FAILED_LOG
-    )
-    return noted.noted_as(texts, [note])
-
-
-REFUSED = "gh: GitHub access to this repository is not enabled. (HTTP 403)"
-LATE = "2026-11-29T22:00:00Z"  # after the comments the tests write
-BLOCKER = handles.Ref(repo="o/r", number=12)
-WAITING = "Opus note\n\nThis cannot be worked on until #12."
-QUEUE = pat.rules_of("deletion", "merge_queue")
-GATED = pat.requiring("adversarial-review")
-REQUIRING = pat.requiring("build")
-CHANGES = {"execution": "changes needed"}
-STEPS = f"Opus ruling at head {world.HEAD}.\nRuling: do these steps"
-DONE = f"Ruling steps done at head {world.HEAD}."
-RELOCK = {
-    "head": {
-        "sha": world.HEAD,
-        "ref": "relock/2026-12-18",
-        "repo": {"full_name": REPO},
-    },
-    "body": "The daily relock\n",
-    "thread": [],
-}
-RED = [("ci", "completed", "failure")]
-RUNNING = [("ci", "in_progress", None)]
+RED_REVIEWED = opw.Case(over={"run": opw.RED})
+RED_UNCHECKED = opw.Case(over={"run": opw.RED, "thread": []})
+OWN_FAILED = opw.Case(over={"checks": opw.own_run(opw.LATE)})
+LABELLED = opw.Case(over={"labels": [{"name": "hold"}]})
+PRESSED = opw.Case(runs=BACKLOG)
+BEHIND = opw.Case(over={"mergeable_state": "behind"})
+DIRTY = opw.Case(over={"mergeable_state": "dirty"})
+WAITED = {"thread": [world.PLAN_OK, opw.WAITING]}
+REVIEW_NO = {"statuses": status("guidelines-lint", "failure", "review: no")}
 CROSSED = world.seen(
     "canonical-files",
     world.commits(world.BEFORE),
-    world.tree("tools/pin-audit/allowlist.txt"),
-    world.tree(),
+    shapes.tree("tools/pin-audit/allowlist.txt"),
+    shapes.tree(),
 )
-DRAFT = {"draft": True}
-EDITED = world.review(digest="ab12")  # a review of another Plan
-E2E = {"draft": True, "changed": ["e2e/a.spec"]}
+QUEUE = pat.rules_of("deletion", "merge_queue")
+GATED = pat.requiring("adversarial-review")
+REQUIRING = pat.requiring("build")
 # One PR for each tag the parser gives (keyword: one-parse), and the conditions
 # under which the two commands read a PR differently before pitboss#730.
-CASES: Sequence[tuple[Tag, Case]] = [
-    (Tag.BLOCKED, Case(over={"thread": [world.PLAN_OK, WAITING]}, changed=blocked)),
-    (Tag.UNREAD, Case(over={"thread": [world.PLAN_OK, WAITING]}, changed=unread)),
-    (Tag.RULING_STEPS, Case(over={"thread": [world.PLAN_OK, CHANGES, CHANGES, STEPS]})),
+CASES: Sequence[tuple[Tag, opw.Case]] = [
+    (
+        Tag.BLOCKED,
+        opw.Case(over=WAITED, changed=opw.blocked),
+    ),
+    (
+        Tag.UNREAD,
+        opw.Case(over=WAITED, changed=opw.unread),
+    ),
+    (
+        Tag.RULING_STEPS,
+        opw.Case(over={"thread": [world.PLAN_OK, opw.CHANGES, opw.CHANGES, opw.STEPS]}),
+    ),
     (
         Tag.RULING_OWNER,
-        Case(over={"thread": ["Opus ruling\nRuling: escalate to the owner"]}),
+        opw.Case(over={"thread": ["Opus ruling\nRuling: escalate to the owner"]}),
     ),
-    (Tag.NO_SECTIONS, Case(over={"body": "## Plan\nx\n"})),
-    (Tag.CONFLICT, Case(over={"mergeable_state": "dirty"})),
-    (Tag.BEHIND, Case(over={"mergeable_state": "behind"})),
-    (Tag.CROSS_REPO, Case(over={"checks": world.failed(), "learned": [CROSSED]})),
+    (Tag.NO_SECTIONS, opw.Case(over={"body": "## Plan\nx\n"})),
+    (Tag.CONFLICT, DIRTY),
+    (Tag.BEHIND, BEHIND),
+    (Tag.CROSS_REPO, opw.Case(over={"checks": world.failed(), "learned": [CROSSED]})),
     (
         Tag.NO_SECRETS,
-        Case(
+        opw.Case(
             over={"checks": world.failed(), "user": {"login": "dependabot[bot]"}},
-            changed=unsecreted,
+            changed=opw.unsecreted,
         ),
     ),
-    (Tag.CHECK_RED, Case(over={"run": RED})),
-    (Tag.CHECK_RED, Case(over={"run": RED, "thread": []})),
-    (Tag.CHECK_RED, Case(over={"checks": own_run(LATE)})),
+    (Tag.CHECK_RED, RED_REVIEWED),
+    (Tag.CHECK_RED, RED_UNCHECKED),
+    (Tag.CHECK_RED, OWN_FAILED),
     (
         Tag.BODY_REFUSED,
-        Case(
+        opw.Case(
             over={"statuses": status("text-lint", "failure", "PR body: no Fixes line")}
         ),
     ),
     (
         Tag.OUTDATED,
-        Case(
+        opw.Case(
             over={
-                "checks": finished(LATE),
+                "checks": opw.finished(opw.LATE),
                 "statuses": status("guidelines-lint", "failure").replace(
-                    LATE, world.WRITTEN
+                    opw.LATE, world.WRITTEN
                 ),
             }
         ),
     ),
     (
         Tag.REVIEW_REFUSED,
-        Case(over={"statuses": status("guidelines-lint", "failure", "review: no")}),
+        opw.Case(over=REVIEW_NO),
     ),
     (
         Tag.DRAFT_REVIEW_REFUSED,
-        Case(
-            over={
-                **DRAFT,
-                "statuses": status("guidelines-lint", "failure", "review: no"),
-            }
-        ),
+        opw.Case(over={**opw.DRAFT, **REVIEW_NO}),
     ),
-    (Tag.PLAN_UNCHECKED, Case(over={"thread": []})),
-    (Tag.PLAN_REFUSED, Case(over={"thread": [world.PLAN_NO]})),
-    (Tag.DRAFT_CHECKS_PENDING, Case(over={**DRAFT, "thread": [], "run": RUNNING})),
-    (Tag.UNREVIEWED, Case(over={"thread": [world.PLAN_OK]})),
-    (Tag.DRAFT_UNREVIEWED, Case(over={**DRAFT, "thread": [world.PLAN_OK]})),
+    (Tag.PLAN_UNCHECKED, opw.Case(over={"thread": []})),
+    (Tag.PLAN_REFUSED, opw.Case(over={"thread": [world.PLAN_NO]})),
+    (
+        Tag.DRAFT_CHECKS_PENDING,
+        opw.Case(over={**opw.DRAFT, "thread": [], "run": opw.RUNNING}),
+    ),
+    (Tag.UNREVIEWED, opw.Case(over=opw.UNREVIEWED)),
+    (Tag.DRAFT_UNREVIEWED, opw.Case(over={**opw.DRAFT, "thread": [world.PLAN_OK]})),
     (
         Tag.PLAN_EDITED,
-        Case(over={"thread": [world.PLAN_OK, EDITED]}),
+        opw.Case(over={"thread": [world.PLAN_OK, opw.EDITED]}),
     ),
     (
         Tag.DRAFT_PLAN_EDITED,
-        Case(over={**DRAFT, "thread": [world.PLAN_OK, EDITED]}),
+        opw.Case(over={**opw.DRAFT, "thread": [world.PLAN_OK, opw.EDITED]}),
     ),
-    (Tag.REJECTED, Case(over={"thread": [world.PLAN_OK, CHANGES]})),
-    (Tag.REJECTED_AGAIN, Case(over={"thread": [world.PLAN_OK, CHANGES, CHANGES]})),
+    (Tag.REJECTED, opw.Case(over={"thread": [world.PLAN_OK, opw.CHANGES]})),
+    (
+        Tag.REJECTED_AGAIN,
+        opw.Case(over={"thread": [world.PLAN_OK, opw.CHANGES, opw.CHANGES]}),
+    ),
     (
         Tag.REJECTED_AFTER_RULING,
-        Case(
+        opw.Case(
             over={
                 "thread": [
                     world.PLAN_OK,
-                    CHANGES,
-                    CHANGES,
-                    STEPS,
-                    DONE,
+                    opw.CHANGES,
+                    opw.CHANGES,
+                    opw.STEPS,
+                    opw.DONE,
                     world.PLAN_OK,
-                    CHANGES,
+                    opw.CHANGES,
                 ]
             }
         ),
     ),
-    (Tag.DRAFT_NEEDS_E2E, Case(over=E2E)),
-    (Tag.CHECK_RED, Case(over={**E2E, "run": RED})),
-    (Tag.DRAFT_APPROVED, Case(over=DRAFT)),
+    (Tag.DRAFT_NEEDS_E2E, opw.Case(over=opw.E2E)),
+    (Tag.CHECK_RED, opw.Case(over={**opw.E2E, "run": opw.RED})),
+    (Tag.DRAFT_APPROVED, opw.Case(over=opw.DRAFT)),
     (
         Tag.UNGATED,
-        Case(
+        opw.Case(
             over={"rules": GATED, "statuses": status("adversarial-review", "pending")}
         ),
     ),
-    (Tag.HELD, Case(over={"labels": [{"name": "hold"}]})),
-    (Tag.HELD, Case(runs=BACKLOG)),
-    (Tag.RELOCK, Case(over=RELOCK)),
-    (Tag.RELOCK_QUEUEABLE, Case(over={**RELOCK, "rules": QUEUE})),
+    (Tag.HELD, LABELLED),
+    (Tag.HELD, PRESSED),
+    (Tag.RELOCK, opw.Case(over=opw.RELOCK)),
+    (Tag.RELOCK_QUEUEABLE, opw.Case(over={**opw.RELOCK, "rules": QUEUE})),
     (
         Tag.RELOCK_UNGATED,
-        Case(
+        opw.Case(
             over={
-                **RELOCK,
+                **opw.RELOCK,
                 "rules": GATED,
                 "statuses": status("adversarial-review", "pending"),
             }
         ),
     ),
-    (Tag.RELOCK_RED, Case(over={**RELOCK, "run": RED})),
-    (Tag.CHECKS_PENDING, Case(over={"run": RUNNING})),
-    (Tag.RECHECK_MISSING, Case(over={"rules": REQUIRING})),
-    (Tag.RECHECK_READY, Case(over={"checks": own_run(world.STARTED)})),
-    (Tag.MERGEABLE, Case()),
-    (Tag.QUEUEABLE, Case(over={"rules": QUEUE})),
-    (Tag.QUEUED, Case(over={"rules": QUEUE, "auto_merge": {"merge_method": "MERGE"}})),
-    (Tag.UNPARSEABLE, Case(over={"mergeable_state": "weird"})),
+    (Tag.RELOCK_RED, opw.Case(over={**opw.RELOCK, "run": opw.RED})),
+    (Tag.CHECKS_PENDING, opw.Case(over={"run": opw.RUNNING})),
+    (Tag.RECHECK_MISSING, opw.Case(over={"rules": REQUIRING})),
+    (Tag.RECHECK_READY, opw.Case(over={"checks": opw.own_run(world.STARTED)})),
+    (Tag.MERGEABLE, opw.Case()),
+    (Tag.QUEUEABLE, opw.Case(over={"rules": QUEUE})),
+    (
+        Tag.QUEUED,
+        opw.Case(over={"rules": QUEUE, "auto_merge": {"merge_method": "MERGE"}}),
+    ),
+    (Tag.UNPARSEABLE, opw.Case(over={"mergeable_state": "weird"})),
+]
+
+
+# What check-ready's exit is keyed on: the PR's own facets, never its CI, the
+# runners' pressure or a failed run of check-ready itself (keyword: one-parse).
+EXITS: Sequence[tuple[str, opw.Case, int]] = [
+    ("reviewed, CI red", RED_REVIEWED, 0),
+    (
+        "reviewed, its own check-ready failed",
+        OWN_FAILED,
+        0,
+    ),
+    ("reviewed, the runners pressed", PRESSED, 0),
+    ("reviewed, behind its base", BEHIND, 0),
+    (
+        "plan-checked, unreviewed, CI red",
+        opw.Case(over={"run": opw.RED, **opw.UNREVIEWED}),
+        1,
+    ),
+    ("not plan-checked, CI red", RED_UNCHECKED, 1),
+    ("reviewed, held by its label", LABELLED, 1),
+    ("reviewed, conflicting", DIRTY, 1),
 ]
 
 
@@ -401,10 +322,23 @@ class TestEveryTag(unittest.TestCase):
 
     def test_check_ready_prints_the_line_of_act_s_state(self) -> None:
         """For each case, ``check-ready`` names the state and action ``act`` reads."""
-        found = [(tag.name, check_ready_line(case)) for tag, case in CASES]
+        found = [(tag.name, check_ready(case)[1]) for tag, case in CASES]
         assert_that(
             found, equal_to([(tag.name, act_line(case)) for tag, case in CASES])
         )
+
+
+class TestTheExit(unittest.TestCase):
+    """``check-ready`` exits on the PR's own facets, read from the one parse."""
+
+    def test_each_exit(self) -> None:
+        """A red CI never makes an unreviewed PR ready, nor a reviewed one not.
+
+        So a failed check-ready is never one that CI or pressure later cures: it
+        cannot leave ``act`` reading its failure while the PR is ready.
+        """
+        found = [(said, check_ready(case)[0]) for said, case, _ in EXITS]
+        assert_that(found, equal_to([(said, code) for said, _, code in EXITS]))
 
 
 QUIRE = "bats-lang/quire"

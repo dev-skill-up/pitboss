@@ -14,10 +14,10 @@ from collections.abc import Mapping, Sequence
 
 from hamcrest import assert_that, equal_to
 
-from pitboss import causes, hub, machine, parse
-from pitboss import facet_types as fc
+from pitboss import causes, hub, machine
+from .readyworld import viewed
+from .views import View
 from pitboss.kinds import Action
-from pitboss.seen import Gates
 
 from .real import recorded
 
@@ -32,11 +32,11 @@ TWICE = json.dumps([{"workflow_runs": [RUN, {**RUN, "id": RUN["id"] + 1}]}])
 READY = json.dumps([{**json.loads(ANSWERS[PULL])[0], "draft": False}])
 
 
-def action_of(sight: fc.Sight, changed: Mapping[str, str]) -> object:
+def action_of(sight: View, changed: Mapping[str, str]) -> object:
     """Name the action the machine gives quire#1492, read with one sight.
 
     Args:
-        sight: ``WHOLE`` as ``act`` reads, ``WITHOUT_CI`` as ``check-ready`` does.
+        sight: the state ``act`` and ``check-ready`` print, or the verdict's.
         changed: answers that replace the recorded ones, by path.
 
     Returns:
@@ -56,7 +56,7 @@ def action_of(sight: fc.Sight, changed: Mapping[str, str]) -> object:
         return answers[args[-1]]
 
     texts = hub.fetch(recorded, "bats-lang/quire", 1492)
-    state = parse.pull(texts, "bats-lang/quire", 1492, Gates(sight=sight))
+    state = viewed(texts, "bats-lang/quire", 1492, sight)
     return machine.next_rule(state).do
 
 
@@ -66,7 +66,7 @@ class TestDispatchAgain(unittest.TestCase):
     def test_act_and_check_ready_name_the_same_action(self) -> None:
         """Both read DRAFT_NEEDS_E2E and name DISPATCH."""
         assert_that(
-            [action_of(sight, {}) for sight in fc.Sight],
+            [action_of(sight, {}) for sight in View],
             equal_to([Action.DISPATCH, Action.DISPATCH]),
         )
 
@@ -74,7 +74,7 @@ class TestDispatchAgain(unittest.TestCase):
         """A second dispatched run that failed, none, or a PR that is ready: PUSH."""
         for changed in ({DISPATCHED: TWICE}, {DISPATCHED: "[[]]"}, {PULL: READY}):
             with self.subTest(list(changed)):
-                assert_that(action_of(fc.Sight.WHOLE, changed), equal_to(Action.PUSH))
+                assert_that(action_of(View.ACT, changed), equal_to(Action.PUSH))
 
 
 class TestRunOf(unittest.TestCase):

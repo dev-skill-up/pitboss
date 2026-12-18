@@ -1,6 +1,5 @@
 """A repository's gate has a review form of its own; the state says which to write."""
 
-import json
 import re
 import unittest
 from collections.abc import Sequence

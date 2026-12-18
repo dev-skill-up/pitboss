@@ -16,7 +16,7 @@ from collections.abc import Sequence
 from hamcrest import assert_that, equal_to
 
 from pitboss import machine
-from pitboss import facet_types as fc
+from .views import View
 from pitboss.kinds import Action, Awaited, Tag, Wait
 
 from .readyworld import CHECKED as PLAN_OK
@@ -37,7 +37,7 @@ def read_by_each(case: Case) -> Sequence[str]:
     Returns:
         The tag of the state each names.
     """
-    return [read_as(case, fc.Sight.WHOLE), read_as(case, fc.Sight.WITHOUT_CI)]
+    return [read_as(case, View.ACT), read_as(case, View.VERDICT)]
 
 
 class TestBodyRefused(unittest.TestCase):

@@ -71,9 +71,7 @@ def watched_pull(
     Returns:
         Its state.
     """
-    texts = hub.fetch(run, repo, number)
-    found = parse.pull(texts, repo, number, gates)
-    return overdue.gate_all([found], overdue.time_of_answer(texts.pull), gates.now)[0]
+    return parse.watched(hub.fetch(run, repo, number), repo, number, gates).state
 
 
 def read_open(
@@ -356,7 +354,9 @@ COMMANDS = {
     "stale-branches": branch_command.stale_branches_command,
     "clean-worktrees": worktrees.clean_worktrees_command,
     "act-worktree": worktrees.act_worktree_command,
-    **ready.commands(parse.pull, asked, dispatch.run),
+    **ready.commands(
+        ready.Reader(read=parse.watched, gated=pressing.gates_of), asked, dispatch.run
+    ),
     "next": next_command,
     "act-slot": slots.act_slot_command,
     "lint": pins_cli.lint_command,

@@ -8,10 +8,10 @@ relock (``real.py``), is the case here with its one required check failed.
 
 import unittest
 
-from hamcrest import assert_that, equal_to
+from hamcrest import assert_that, equal_to, starts_with
 
 from pitboss import cli
-from pitboss import facet_types as fc
+from .views import View
 
 from .cliworld import run
 from .readyworld import Case, answers, read_as
@@ -27,20 +27,26 @@ class TestRelockRed(unittest.TestCase):
     """``check-ready``, ``act`` and ``next`` read a red relock as ``RELOCK_RED``."""
 
     def test_check_ready_is_not_ready_and_names_the_check(self) -> None:
-        """It exits 1 and names the failed check; it asks for no merge."""
+        """It exits 1 and names the failed check; it asks for no merge.
+
+        It prints ``act``'s line (keyword: one-parse): the red relock waited past
+        the time it may, so it is overdue.
+        """
         line = (
-            "bats-lang/xml-tree#77: RELOCK_RED -> WAIT: PR #77: a relock PR whose "
-            "checks failed: check / check; its next relock replaces its head\n"
+            "bats-lang/xml-tree#77: OVERDUE -> STALLED: PR #77: a relock PR whose "
+            "checks failed: check / check; its next relock replaces its head; it "
+            "waited on NEW_HEAD for "
         )
-        found = run(cli.main, "check-ready", RED.pr.repo, "77", call=answers(RED))
-        assert_that(found, equal_to((1, line)))
+        code, out = run(cli.main, "check-ready", RED.pr.repo, "77", call=answers(RED))
+        assert_that((code, out), equal_to((1, out)))
+        assert_that(out, starts_with(line))
 
     def test_both_sights_name_the_same_state(self) -> None:
         """Read whole, as ``act`` and ``next`` do, it is the same state."""
-        found = [read_as(RED, sight) for sight in fc.Sight]
+        found = [read_as(RED, sight) for sight in View]
         assert_that(found, equal_to(["RELOCK_RED", "RELOCK_RED"]))
 
     def test_a_green_relock_is_still_merged(self) -> None:
         """With its check green, the same PR is the relock to merge."""
         green = Case(pr=RED.pr, checks=(("check / check", "completed", "success"),))
-        assert_that(read_as(green, fc.Sight.WITHOUT_CI), equal_to("RELOCK"))
+        assert_that(read_as(green, View.VERDICT), equal_to("RELOCK"))

@@ -381,3 +381,16 @@ def look(texts: Texts, repo: str, gates: Gates) -> Seen:
         blocked=still_open(texts.blockers),
         ready=ready_of(handle, repo, texts.base, pull),
     )
+
+
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
+class Dossier:
+    """A PR as read, with its facets.
+
+    Attributes:
+        seen: what was read of it.
+        facets: its facets.
+    """
+
+    seen: Seen
+    facets: fc.Facets

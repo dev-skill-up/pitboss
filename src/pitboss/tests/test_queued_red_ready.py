@@ -19,8 +19,9 @@ from collections.abc import Sequence
 
 from hamcrest import assert_that, equal_to
 
-from pitboss import census, cli, hub, parse
-from pitboss import facet_types as fc
+from pitboss import census, cli, hub
+from .readyworld import viewed
+from .views import View
 
 from . import world
 from .cliworld import run
@@ -92,7 +93,7 @@ def census_line(
     case: Case,
     queue: str = "[[]]",
     started: str = "2026-12-09T19:00:00Z",
-    sight: fc.Sight = fc.Sight.WHOLE,
+    sight: View = View.ACT,
 ) -> str:
     """Read quire#1375 as it is, and say it as ``census`` does.
 
@@ -106,8 +107,7 @@ def census_line(
         Its state and the action the machine takes.
     """
     texts = hub.fetch(runner(case, queue, started), PR.repo, PR.number)
-    state = parse.pull(texts, PR.repo, PR.number, parse.Gates(sight=sight))
-    return census.line(PR.repo, state)
+    return census.line(PR.repo, viewed(texts, PR.repo, PR.number, sight))
 
 
 class TestQueuedRedReady(unittest.TestCase):
@@ -139,7 +139,7 @@ class TestQueuedRedReady(unittest.TestCase):
         auto-merge off, as before: QUEUED and QUEUEABLE.
         """
         found = [
-            census_line(case, queue, sight=fc.Sight.WITHOUT_CI)
+            census_line(case, queue, sight=View.VERDICT)
             for case, queue in ((ENABLED, "[[]]"), (ENABLED, ENTRY), (DISABLED, "[[]]"))
         ]
         expected = [

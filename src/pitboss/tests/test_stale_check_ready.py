@@ -24,8 +24,9 @@ from collections.abc import Sequence
 
 from hamcrest import assert_that, equal_to, starts_with
 
-from pitboss import census, cli, hub, parse
-from pitboss import facet_types as fc
+from pitboss import census, cli, hub
+from .readyworld import viewed
+from .views import View
 
 from . import world
 from .cliworld import run
@@ -121,7 +122,7 @@ def command(verb: str, rows: Sequence[Row]) -> tuple[str, Sequence[Sequence[str]
 
 
 def census_line(
-    rows: Sequence[Row], sight: fc.Sight = fc.Sight.WHOLE, case: Case = REVIEWED
+    rows: Sequence[Row], sight: View = View.ACT, case: Case = REVIEWED
 ) -> str:
     """Read quire#1147 with these check runs, and say it as ``census`` does.
 
@@ -134,8 +135,7 @@ def census_line(
         Its state and the action the machine takes.
     """
     texts = hub.fetch(runner(rows, case), REVIEWED.pr.repo, REVIEWED.pr.number)
-    gates = parse.Gates(sight=sight)
-    state = parse.pull(texts, REVIEWED.pr.repo, REVIEWED.pr.number, gates)
+    state = viewed(texts, REVIEWED.pr.repo, REVIEWED.pr.number, sight)
     return census.line(REVIEWED.pr.repo, state)
 
 
@@ -152,7 +152,7 @@ class TestStaleCheckReady(unittest.TestCase):
         found = (
             census_line(DONE),
             census_line(RUN_GOING),
-            census_line(DONE, fc.Sight.WITHOUT_CI),
+            census_line(DONE, View.VERDICT),
         )
         expected = (
             LINE.format("RECHECK_READY", "RERUN_JOB"),

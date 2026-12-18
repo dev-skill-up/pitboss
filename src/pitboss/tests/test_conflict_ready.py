@@ -15,8 +15,9 @@ import unittest
 
 from hamcrest import assert_that, equal_to
 
-from pitboss import census, cli, hub, parse
-from pitboss import facet_types as fc
+from pitboss import census, cli, hub
+from .readyworld import viewed
+from .views import View
 
 from .cliworld import run
 from .readyworld import Case, answers
@@ -26,7 +27,7 @@ PR = read_answers("bats-lang/quire", 1388)
 CONFLICT = "bats-lang/quire#1388: CONFLICT -> UPDATE_BRANCH"
 
 
-def census_line(sight: fc.Sight) -> str:
+def census_line(sight: View) -> str:
     """Read quire#1388 with one sight, and say it as ``census`` does.
 
     Args:
@@ -36,7 +37,7 @@ def census_line(sight: fc.Sight) -> str:
         Its state and the action the machine takes.
     """
     texts = hub.fetch(answers(Case(pr=PR)), PR.repo, PR.number)
-    state = parse.pull(texts, PR.repo, PR.number, parse.Gates(sight=sight))
+    state = viewed(texts, PR.repo, PR.number, sight)
     return census.line(PR.repo, state)
 
 
@@ -44,8 +45,8 @@ class TestConflictReady(unittest.TestCase):
     """A conflict is read by ``check-ready`` as by the sweep and ``act``."""
 
     def test_one_state(self) -> None:
-        """The whole PR and the PR as its CI reads it are one state: CONFLICT."""
-        found = [census_line(fc.Sight.WHOLE), census_line(fc.Sight.WITHOUT_CI)]
+        """The state act prints and the one check-ready's exit reads: CONFLICT."""
+        found = [census_line(View.ACT), census_line(View.VERDICT)]
         assert_that(found, equal_to([CONFLICT, CONFLICT]))
 
     def test_the_command_prints_the_update(self) -> None:

@@ -11,7 +11,7 @@ from pitboss import kinds
 from pitboss.kinds import Tag
 
 from . import world
-from .world import tree
+from .shapes import tree
 from . import patterns as pat
 from .patterns import has, typed, same
 from .rulings import waits_on

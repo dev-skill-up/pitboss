@@ -154,8 +154,13 @@ class TestQuire1239(unittest.TestCase):
         same("wait for the queue" in out, False)
 
     def test_check_ready_says_the_check_is_missing(self) -> None:
-        """``check-ready`` reports RECHECK_MISSING, not CHECKS_PENDING."""
-        same(tags(said("check-ready", QUIRE_1239, quire_1239())), ["RECHECK_MISSING"])
+        """``check-ready`` reports the check with no run, not one pending.
+
+        Its line is ``act``'s (keyword: one-parse): it waited past its time.
+        """
+        out = said("check-ready", QUIRE_1239, quire_1239())
+        same(tags(out), ["OVERDUE"])
+        has(out, "no run at the head of the required checks check-ready; it waited")
 
 
 class TestQuire1348(unittest.TestCase):
@@ -170,5 +175,6 @@ class TestQuire1348(unittest.TestCase):
         """While android / smoke-test (146007386467) runs, the line names it."""
         checks = running(QUIRE_1348, "android / smoke-test")
         out = said("check-ready", QUIRE_1348, gh(QUIRE_1348, CLEAN, checks))
-        same(tags(out), ["CHECKS_PENDING"])
+        same(tags(out), ["OVERDUE"])
+        has(out, "wait for the checks")
         has(out, "android / smoke-test")

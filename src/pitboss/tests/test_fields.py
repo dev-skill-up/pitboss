@@ -12,7 +12,7 @@ import io
 import json
 import unittest
 
-from hamcrest import assert_that, equal_to
+from hamcrest import assert_that, contains_string, equal_to
 
 from pitboss import blocking, cli
 from pitboss.kinds import Tag
@@ -86,6 +86,21 @@ TAKEN_BACK = [
 ]
 
 
+def checked_line(case: Case) -> str:
+    """Run ``check-ready`` on a case.
+
+    Args:
+        case: the PR and its changes.
+
+    Returns:
+        The line it printed.
+    """
+    argv = ("check-ready", case.pr.repo, str(case.pr.number))
+    with contextlib.redirect_stderr(io.StringIO()):
+        _, out = run(cli.main, *argv, call=answers(case))
+    return out
+
+
 def ready(case: Case) -> str:
     """Run ``check-ready`` on a case.
 
@@ -95,10 +110,7 @@ def ready(case: Case) -> str:
     Returns:
         The state it printed.
     """
-    argv = ("check-ready", case.pr.repo, str(case.pr.number))
-    with contextlib.redirect_stderr(io.StringIO()):
-        _, out = run(cli.main, *argv, call=answers(case))
-    return out.split(": ", 1)[1].split(" ->")[0]
+    return checked_line(case).split(": ", 1)[1].split(" ->")[0]
 
 
 def with_body(added: str) -> Case:
@@ -180,9 +192,18 @@ class TestNotAField(unittest.TestCase):
         assert_that(ready(with_ticket(NOT_NEEDED)), equal_to("PLAN_UNCHECKED"))
 
     def test_the_ticket_blocked_on_the_same_item(self) -> None:
-        """The control: the same ticket blocked on X, X open, is BLOCKED."""
+        """The control: the same ticket blocked on X, X open, waits on X.
+
+        It waited past the time it may, so ``act`` and ``check-ready`` say it so.
+        """
         said = "Blocked on: bats-lang/repository-prototype#879."
-        assert_that(ready(with_ticket(said)), equal_to("BLOCKED"))
+        assert_that(
+            checked_line(with_ticket(said)),
+            contains_string(
+                "OVERDUE -> STALLED: PR #584: cannot be worked on until "
+                "bats-lang/repository-prototype#879; it waited on ITEMS"
+            ),
+        )
 
     def test_what_holds_a_file(self) -> None:
         """'is held by' inside a sentence says what holds a file (pitboss#598)."""

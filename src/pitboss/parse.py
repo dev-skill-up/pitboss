@@ -11,36 +11,24 @@ through. Strings are never read here: they are fields the states carry.
 
 import dataclasses
 import enum
-from collections.abc import Callable, Mapping, Sequence, Set
+from collections.abc import Mapping, Sequence, Set
 from typing import Final
 
 from . import facet_types as fc
 from . import facets as rd
 from . import states as s
-from . import handles, kinds, sights
+from . import any_state, handles, kinds, machine, overdue, verdicts
 from .lights import Light
+from .thread import grounds
 from .outdated import refused_body, stale
 from .bad import Bad
 from .plan_waits import draft_running
 from .pulls import landing
 from .refusal import unparseable
 from .seen import Gates as Gates, Texts as Texts, look
-from .thread import grounds, ruling_words
-
-Stage = Callable[[rd.Dossier], s.PullState]
-
-
-def words(c: rd.Dossier) -> str:
-    """Say the words of the newest comment, a ruling.
-
-    Args:
-        c: the case.
-
-    Returns:
-        Its ruling line and its grounds.
-    """
-    text = c.seen.texts[-1]
-    return " ".join(x for x in (ruling_words(text), grounds(text)) if x)
+from .unowned import unowned
+from . import stage_rows as rows
+from .stage_rows import Stage as Stage, held_or, pr_of, subject_of, table
 
 
 def refused_plan(c: rd.Dossier) -> s.PullState:
@@ -54,63 +42,6 @@ def refused_plan(c: rd.Dossier) -> s.PullState:
     """
     said = grounds(rd.plan_marks(c.seen)[-1][1])
     return s.PlanRefused(pr=c.seen.pr, grounds=said, subject=c.seen.subject)
-
-
-def held_or(c: rd.Dossier, waiting: str, hold: fc.Hold, ok: s.PullState) -> s.PullState:
-    """Name a write as held when something holds it.
-
-    Args:
-        c: the case.
-        waiting: the action that waits.
-        hold: what holds it.
-        ok: the state when nothing holds it.
-
-    Returns:
-        ``Held`` or the state as it is.
-    """
-    return {fc.Hold.NONE: ok}.get(
-        hold, s.Held(pr=c.seen.pr, waiting=waiting, why=hold.value)
-    )
-
-
-def gated(c: rd.Dossier) -> s.PullState:
-    """Name the state of an approved PR the gate has not approved.
-
-    Args:
-        c: the case.
-
-    Returns:
-        ``Ungated``, reviewed in the gate's form.
-    """
-    gate = dataclasses.replace(c.seen.subject, forms=[kinds.Form.ADVERSARIAL])
-    return s.Ungated(pr=c.seen.pr, subject=gate)
-
-
-def merging(c: rd.Dossier) -> s.PullState:
-    """Name the state of an approved PR with green checks.
-
-    Args:
-        c: the case.
-
-    Returns:
-        The state it is ready in, held while a hold or runner pressure is on.
-    """
-    return held_or(c, "merge", c.facets.readiness.hold, c.seen.ready)
-
-
-def undrafting(c: rd.Dossier) -> s.PullState:
-    """Name the state of an approved draft that wants no e2e run.
-
-    Args:
-        c: the case.
-
-    Returns:
-        ``DraftApproved``, held while a hold is on (pressure holds only dispatch).
-    """
-    kept = {fc.Hold.PRESSURE: fc.Hold.NONE}.get(
-        c.facets.readiness.hold, c.facets.readiness.hold
-    )
-    return held_or(c, "undraft", kept, s.DraftApproved(pr=c.seen.pr))
 
 
 def failed(c: rd.Dossier) -> s.PullState:
@@ -127,58 +58,6 @@ def failed(c: rd.Dossier) -> s.PullState:
     red = s.CheckRed(pr=c.seen.pr, failed=names)
     relock = dataclasses.replace(red, tag=kinds.Tag.RELOCK_RED)
     return relock if c.facets.standing.sections is fc.Sections.RELOCK else red
-
-
-def lacking(c: rd.Dossier) -> s.PullState:
-    """Name the state of a PR whose body lacks a section.
-
-    Args:
-        c: the case.
-
-    Returns:
-        ``NoSections`` with the sections it lacks.
-    """
-    names = [n for n in ("Plan", "Execution") if n not in c.seen.flags.sections.names]
-    return s.NoSections(pr=c.seen.pr, missing=names)
-
-
-def pr_of(c: rd.Dossier) -> handles.Handle:
-    """Say which PR a case is of.
-
-    Args:
-        c: the case.
-
-    Returns:
-        Its handle.
-    """
-    return c.seen.pr
-
-
-def subject_of(c: rd.Dossier) -> s.Subject:
-    """Say what a review of a case records.
-
-    Args:
-        c: the case.
-
-    Returns:
-        The subject.
-    """
-    return c.seen.subject
-
-
-def table[K: enum.Enum](
-    rows: Mapping[K, Stage], facet: Callable[[fc.Facets], K]
-) -> Stage:
-    """Make a stage that reads one facet and runs the row for its value.
-
-    Args:
-        rows: the row for each value.
-        facet: reads the facet.
-
-    Returns:
-        The stage.
-    """
-    return lambda c: rows[facet(c.facets)](c)
 
 
 UNREVIEWED: Final[Mapping[fc.Draft, Stage]] = {
@@ -206,11 +85,11 @@ DRAFTED: Final[Mapping[fc.E2E, Stage]] = {
     fc.E2E.WANTED: lambda c: held_or(
         c, "dispatch", c.facets.readiness.hold, s.DraftNeedsE2E(pr=pr_of(c))
     ),
-    fc.E2E.NOT_WANTED: undrafting,
+    fc.E2E.NOT_WANTED: rows.undrafting,
 }
 CHECKED: Final[Mapping[fc.Checks, Stage]] = {
     fc.Checks.PENDING: rd.pending,
-    fc.Checks.GREEN: merging,
+    fc.Checks.GREEN: rows.merging,
     fc.Checks.RECHECK: lambda case: held_or(
         case, "rerun", case.facets.readiness.hold, rd.rechecked(case)
     ),
@@ -219,7 +98,7 @@ CHECKED: Final[Mapping[fc.Checks, Stage]] = {
 }
 checked: Stage = table(CHECKED, lambda f: f.readiness.checks)
 GATED: Final[Mapping[fc.Gate, Stage]] = {
-    fc.Gate.MISSING: gated,
+    fc.Gate.MISSING: rows.gated,
     fc.Gate.OPEN: checked,
 }
 APPROVED: Final[Mapping[fc.Draft, Stage]] = {
@@ -330,7 +209,7 @@ TREED: Final[Mapping[fc.Tree, Stage]] = {
 }
 treed: Stage = table(TREED, lambda f: f.standing.tree)
 SECTIONED: Final[Mapping[fc.Sections, Stage]] = {
-    fc.Sections.MISSING: lacking,
+    fc.Sections.MISSING: rows.lacking,
     fc.Sections.RELOCK: treed,
     fc.Sections.PUBLISHED: treed,
     fc.Sections.COMPLETE: treed,
@@ -341,9 +220,9 @@ AFTER_STEPS: Final[Mapping[fc.PlanCheck, Stage]] = {
 }
 RULED: Final[Mapping[fc.Ruling, Stage]] = {
     fc.Ruling.STEPS_OPEN: lambda c: s.RulingSteps(
-        pr=pr_of(c), steps=words(c), body=subject_of(c).body_digest
+        pr=pr_of(c), steps=rows.words(c), body=subject_of(c).body_digest
     ),
-    fc.Ruling.OWNER: lambda c: s.RulingOwner(pr=pr_of(c), words=words(c)),
+    fc.Ruling.OWNER: lambda c: s.RulingOwner(pr=pr_of(c), words=rows.words(c)),
     fc.Ruling.STEPS_DONE: table(AFTER_STEPS, lambda f: f.grading.plan),
     fc.Ruling.NONE: table(SECTIONED, lambda f: f.standing.sections),
 }
@@ -353,7 +232,6 @@ WAITING: Final[Mapping[fc.Waiting, Stage]] = {
 }
 
 TOTAL: Final[Sequence[tuple[Set[enum.Enum], type[enum.Enum]]]] = [
-    (sights.SIGHTS.keys(), fc.Sight),
     (WAITING.keys(), fc.Waiting),
     (RULED.keys(), fc.Ruling),
     (SECTIONED.keys(), fc.Sections),
@@ -378,6 +256,48 @@ TOTAL: Final[Sequence[tuple[Set[enum.Enum], type[enum.Enum]]]] = [
 ]
 
 
+Found = s.PullState | kinds.Unparseable
+
+
+def state_of(case: rd.Dossier) -> Found:
+    """Run the tables on a dossier.
+
+    Args:
+        case: the dossier.
+
+    Returns:
+        The state its facets give.
+    """
+    return WAITING[case.facets.standing.waiting](case)
+
+
+def read(
+    texts: Texts, repo: str, wanted: int, gates: Gates = Gates()
+) -> tuple[Found, Found]:
+    """Read a PR once into its state, and the state its merge verdict is keyed on.
+
+    ``act`` and ``check-ready`` both read here (keyword: one-parse): the second
+    state is the same tables run on the same dossier with what is not the PR's own
+    set aside (``verdicts.py``).
+
+    Args:
+        texts: what was read.
+        repo: ``owner/name``.
+        wanted: the number asked for, said in an ``Unparseable``.
+        gates: holds and pressure.
+
+    Returns:
+        Its one state and that state, or ``Unparseable`` for both.
+    """
+    try:
+        case = rd.dossier_of(unowned(look(texts, repo, gates)))
+        aside = verdicts.facets_of(case.seen, case.facets, rd.checked(case.seen))
+        return state_of(case), state_of(dataclasses.replace(case, facets=aside))
+    except Bad as bad:
+        found = unparseable(bad, wanted)
+        return found, found
+
+
 def pull(
     texts: Texts, repo: str, wanted: int, gates: Gates = Gates()
 ) -> s.PullState | kinds.Unparseable:
@@ -387,14 +307,26 @@ def pull(
         texts: what was read.
         repo: ``owner/name``.
         wanted: the number asked for, said in an ``Unparseable``.
-        gates: holds, pressure and what of the PR is looked at.
+        gates: holds and pressure.
 
     Returns:
         Its one state, or ``Unparseable``.
     """
-    try:
-        seen = sights.seen_as(gates.sight, look(texts, repo, gates))
-        case = rd.dossier_of(seen, gates.sight)
-        return WAITING[case.facets.standing.waiting](case)
-    except Bad as bad:
-        return unparseable(bad, wanted)
+    return read(texts, repo, wanted, gates)[0]
+
+
+def watched(texts: Texts, repo: str, wanted: int, gates: Gates) -> any_state.Parsed:
+    """Read a PR once, as ``Overdue`` when it waited too long, and its verdict.
+
+    Args:
+        texts: what was read.
+        repo: ``owner/name``.
+        wanted: the number asked for, said in an ``Unparseable``.
+        gates: holds, pressure and the time.
+
+    Returns:
+        Its state, and whether ``check-ready`` passes.
+    """
+    found, verdict = read(texts, repo, wanted, gates)
+    late = overdue.gate_all([found], overdue.time_of_answer(texts.pull), gates.now)
+    return any_state.Parsed(state=late[0], ready=machine.merge_ready(verdict))

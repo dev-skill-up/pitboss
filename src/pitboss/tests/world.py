@@ -278,18 +278,6 @@ PROTOTYPE = "bats-lang/repository-prototype"
 CHECK_PATH = ".github/workflows/canonical-files-check.yml"
 
 
-def tree(*paths: str) -> str:
-    """The tree answer of a branch that holds files.
-
-    Args:
-        *paths: the files.
-
-    Returns:
-        The slurped answer.
-    """
-    return json.dumps([{"tree": [{"path": p} for p in paths]}])
-
-
 def commits(at: str) -> str:
     """The commits answer of a branch whose newest commit was made at a time.
 

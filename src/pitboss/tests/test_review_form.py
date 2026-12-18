@@ -170,12 +170,13 @@ class TestBodyFixed(unittest.TestCase):
         """pitboss#644: the fresh approval of the head is the review that decides.
 
         Its check runs are quire's names, not the ones pitboss's base requires, so
-        past the review they read as missing (pitboss#595).
+        past the review they read as missing (pitboss#595), and ``act``'s line,
+        which ``check-ready`` prints (keyword: one-parse), says it waited too long.
         """
         _, comments = printed(BODY_FIXED, *APPROVE, pr=PITBOSS_644)
         assert_that(
             ready_of(posted(BODY_FIXED, comments), PITBOSS_644),
-            equal_to((0, "RECHECK_MISSING")),
+            equal_to((0, "OVERDUE")),
         )
 
     def test_an_approval_on_record_is_no_approval(self) -> None:
@@ -246,9 +247,9 @@ class TestGateForm(unittest.TestCase):
         )
 
     def test_both_posted_is_ready(self) -> None:
-        """Both forms posted: check-ready is green."""
+        """Both forms posted: check-ready is green; its checks waited too long."""
         _, comments = printed(GATED, *APPROVE)
-        assert_that(ready_of(posted(GATED, comments)), equal_to((0, "CHECKS_PENDING")))
+        assert_that(ready_of(posted(GATED, comments)), equal_to((0, "OVERDUE")))
 
     def test_queue_form_alone_is_ungated(self) -> None:
         """Only the queue's form posted: the gate has no review of the head."""

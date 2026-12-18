@@ -5,8 +5,8 @@ the next step its fix, which may change the Plan. A stale failure is only run
 again, so it comes after the plan check and the review (``outdated.py``). A draft
 runs only its own checks, so its plan check waits until none of them is running.
 The plan check of a ready PR is what its required ``check-ready`` reads while its
-CI runs (``sights.py``), so it does not wait; nor does ``check-ready`` itself,
-which reads a PR ``WITHOUT_CI``.
+CI runs, so it does not wait. ``check-ready`` prints the state ``act`` reads, a
+waiting draft's too; its verdict reads no wait (``verdicts.py``, keyword: one-parse).
 """
 
 from collections.abc import Sequence
@@ -35,18 +35,17 @@ def running_of(lights: HeadChecks) -> Sequence[str]:
     return [n for n, x in lights if x is Light.PENDING and n not in GATES]
 
 
-def plan_wait_of(lights: HeadChecks, draft: bool, sight: ft.Sight) -> ft.PlanWait:
+def plan_wait_of(lights: HeadChecks, draft: bool) -> ft.PlanWait:
     """Read whether the plan check of the PR waits for the run of its head.
 
     Args:
         lights: each check of the head and what it says.
         draft: whether the PR is a draft.
-        sight: what of the PR is looked at.
 
     Returns:
-        ``RUN`` for a draft, read whole, with a check of its head running.
+        ``RUN`` for a draft with a check of its head running.
     """
-    waits = draft and sight is ft.Sight.WHOLE and bool(running_of(lights))
+    waits = draft and bool(running_of(lights))
     return ft.PlanWait.RUN if waits else ft.PlanWait.NONE
 
 

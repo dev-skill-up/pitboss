@@ -236,6 +236,7 @@ def add_ready(sub: "argparse._SubParsersAction[argparse.ArgumentParser]") -> Non
     check = sub.add_parser("check-ready")
     check.add_argument("repo")
     check.add_argument("pr", type=pull_number)
+    add_hold(check)
     again = sub.add_parser("recheck-ready")
     again.add_argument("repo")
     again.add_argument("number", type=int)

@@ -44,6 +44,22 @@ def read(options: argparse.Namespace, call: hub.Runner, repo: str) -> Pressing:
     return of_repo(call, repo, options.now(), options.hold)
 
 
+def gates_of(options: argparse.Namespace, call: hub.Runner, repo: str) -> seen.Gates:
+    """Read the gates of a repository's runners and the caller's hold.
+
+    ``check-ready`` and ``review-form`` read a PR under them, as ``act`` does.
+
+    Args:
+        options: the command line, whose ``--hold`` the gates take.
+        call: runs ``gh``.
+        repo: ``owner/name``.
+
+    Returns:
+        The gates.
+    """
+    return read(options, call, repo).gates
+
+
 def of_repo(
     call: hub.Runner, repo: str, now: datetime.datetime, hold: bool
 ) -> Pressing:
