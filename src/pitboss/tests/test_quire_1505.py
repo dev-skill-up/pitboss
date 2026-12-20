@@ -159,6 +159,7 @@ class TestQuire1505(unittest.TestCase):
         run = json.loads(ANSWERS[RUN])
         run[0]["event"] = "workflow_dispatch"
         dispatched = {RUN: json.dumps(run)}
+        assert_that(run_again(both(dispatched)), equal_to((True, "PUSH", False)))
         assert_that(both(dispatched), equal_to((FAILED_1505, FAILED_1505)))
 
     def test_the_answers_are_the_ticket_s(self) -> None:

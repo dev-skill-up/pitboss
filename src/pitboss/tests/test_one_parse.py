@@ -153,6 +153,8 @@ CROSSED = world.seen(
 QUEUE = pat.rules_of("deletion", "merge_queue")
 GATED = pat.requiring("adversarial-review")
 REQUIRING = pat.requiring("build")
+# before-tree: an early check-ready of an approved draft is no job to run first.
+EARLY_DRAFT = opw.Case(over={**opw.E2E, "checks": opw.own_run(world.STARTED)})
 # One PR for each tag the parser gives (keyword: one-parse), and the conditions
 # under which the two commands read a PR differently before pitboss#730.
 CASES: Sequence[tuple[Tag, opw.Case]] = [
@@ -249,11 +251,7 @@ CASES: Sequence[tuple[Tag, opw.Case]] = [
         ),
     ),
     (Tag.DRAFT_NEEDS_E2E, opw.Case(over=opw.E2E)),
-    # before-tree: an early check-ready of an approved draft is no job to run first.
-    (
-        Tag.DRAFT_NEEDS_E2E,
-        opw.Case(over={**opw.E2E, "checks": opw.own_run(world.STARTED)}),
-    ),
+    (Tag.DRAFT_NEEDS_E2E, EARLY_DRAFT),
     (Tag.CHECK_RED, opw.Case(over={**opw.E2E, "run": opw.RED})),
     (Tag.DRAFT_APPROVED, opw.Case(over=opw.DRAFT)),
     (
@@ -363,6 +361,10 @@ class TestEveryTag(unittest.TestCase):
             [(tag, act_state(case).tag) for tag, case in CASES],
             equal_to([(tag, tag) for tag, _ in CASES]),
         )
+
+    def test_an_early_check_ready_of_a_draft_is_dispatched(self) -> None:
+        """A draft's ``check-ready`` that failed before approval is no job to run."""
+        assert_that(act_state(EARLY_DRAFT).tag is Tag.DRAFT_NEEDS_E2E, equal_to(True))
 
     def test_check_ready_prints_the_line_of_act_s_state(self) -> None:
         """For each case, ``check-ready`` names the state and action ``act`` reads."""
