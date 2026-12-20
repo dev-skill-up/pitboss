@@ -352,7 +352,7 @@ PRESSURE_HOLDS = frozenset(
 
 
 # An idle slot's head is a worker's action, never a note (keyword: idle-slot).
-NOTES = frozenset({Verb.STALLED, Verb.IMPOSSIBLE, Verb.READ_REFUSED})
+NOTES = frozenset({Verb.STALLED, Verb.READ_REFUSED})
 
 
 def presses(state: Tagged | None) -> bool:
