@@ -5,12 +5,14 @@ blocked on three open items for longer than its bound, and the same run printed 
 ticket as STALLED: a note on a wait, which no worker can move.
 """
 
+import dataclasses
 import unittest
 from collections.abc import Sequence
 
 from hamcrest import assert_that, equal_to, starts_with
 
-from pitboss import cli
+from pitboss import cli, ranking
+from pitboss.kinds import Tag
 
 from .cliworld import ago, fake, issues, pull_row
 from .slotworld import idle_lines, ledger, ran, row
@@ -67,3 +69,23 @@ class IdleStalled(unittest.TestCase):
         said = idle_lines(following(self))
         assert_that(said[0], starts_with(f"{IDLE} o/r#3 -> ASSIGN"))
 
+
+class Worked(unittest.TestCase):
+    """Which states a worker acts on (keyword: idle-slot)."""
+
+    def test_a_note_a_wait_and_the_owner_are_not_worked(self) -> None:
+        """STALLED, READ_REFUSED, a wait and the owner's are not; MERGE is."""
+        tags = (Tag.OVERDUE, Tag.UNREAD, Tag.TICKET_BLOCKED, Tag.UNPRIORITIZED)
+        found = [ranking.worked(Tagged(tag=x)) for x in (*tags, Tag.MERGEABLE)]
+        assert_that(found, equal_to([False, False, False, False, True]))
+
+
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
+class Tagged:
+    """A state as the machine reads it: its tag alone.
+
+    Attributes:
+        tag: the tag.
+    """
+
+    tag: Tag

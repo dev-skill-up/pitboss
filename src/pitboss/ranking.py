@@ -201,18 +201,30 @@ def ordered(found: Sequence[Holding]) -> Sequence[Ranked]:
     return sorted([x for x in placed if x.order.priority is not Priority.LOW], key=key)
 
 
+def worked(state: machine.Tagged) -> bool:
+    """Say whether a worker acts on a state: its rule is an action that is no note.
+
+    Args:
+        state: the state; only its tag is read.
+
+    Returns:
+        Whether it does; a wait, the owner's and ``machine.NOTES`` do not.
+    """
+    do = machine.next_rule(state).do
+    return isinstance(do, kinds.Action) and do not in machine.NOTES
+
+
 def ready(items: Sequence[Ranked]) -> Sequence[str]:
-    """Say the items whose rule is an action, as a ledger of slots names them.
+    """Say the items a worker acts on, as a ledger of slots names them.
 
     Args:
         items: the order of work.
 
     Returns:
-        Each ``owner/name#number``, in the same order (keyword: idle-slot).
+        Each ``owner/name#number`` whose rule is an action that is no note, in the
+        same order (keyword: idle-slot).
     """
-    acting = [
-        x for x in items if isinstance(machine.next_rule(x.state).do, kinds.Action)
-    ]
+    acting = [x for x in items if worked(x.state)]
     return [f"{x.repo}#{numbered.number_of(x.state)}" for x in acting]
 
 
