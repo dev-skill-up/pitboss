@@ -23,7 +23,7 @@ def lines(options: argparse.Namespace, ready: collections.abc.Sequence[str]) -> 
 
     Args:
         options: the command line; ``slots`` is the ledger, empty for none.
-        ready: the items whose rule is an action, in the order of work
+        ready: the items a worker acts on, in the order of work
             (``ranking.ready``).
 
     Returns:

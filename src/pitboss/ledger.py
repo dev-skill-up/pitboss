@@ -152,7 +152,7 @@ def heads(book: Ledger, cwds: Cwds, ready: Cwds) -> collections.abc.Sequence[str
     Args:
         book: the ledger.
         cwds: the working directory of each process.
-        ready: the items whose rule is an action, in the order of work.
+        ready: the items a worker acts on, in the order of work.
 
     Returns:
         Them, in the same order.
@@ -170,7 +170,7 @@ def idle(
         book: the ledger.
         cwds: the working directory of each process.
         now: the time.
-        ready: the items whose rule is an action, in the order of work.
+        ready: the items a worker acts on, in the order of work.
 
     Returns:
         A state for each slot free for over ``FREE_MINUTES`` while a head is left.
