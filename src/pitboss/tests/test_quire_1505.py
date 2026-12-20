@@ -31,13 +31,16 @@ CALLED = (
     "repos/bats-lang/repository-prototype/contents/.github/workflows/"
     "canonical-files-check.yml?ref=f357d1a8c4f36f43ca294bd010fb4c6fd9212b68"
 )
-# The tools' checkout of the called workflow; without it, the PR's (before-tree).
+# The called workflow's tools checkout; without it, the PR's (keyword: before-tree).
 TOOLS = (
     "          repository: bats-lang/repository-prototype\n"
     "          ref: ${{ inputs.tools-ref }}\n"
 )
 # The job run again, as the end of both lines says it (keyword: before-tree).
 AGAIN_1505 = "run its job 155421822598 again\n"
+NOTES = f"repos/{QUIRE}/check-runs/155421822598/annotations"
+RUN = f"repos/{QUIRE}/actions/runs/50377889530"
+LOST = "The hosted runner lost communication with the server."
 FAILED_1505 = (
     "bats-lang/quire#1505: CHECK_RED -> PUSH: PR #1505: fix the failed checks "
     "canonical-files / canonical-files\n"
@@ -94,6 +97,20 @@ def both(changed: Mapping[str, str]) -> tuple[str, str]:
     return out.getvalue(), f"{census.line(QUIRE, state)}: {briefs.brief(state)}\n"
 
 
+def run_again(said: tuple[str, str]) -> tuple[bool, str, bool]:
+    """Say whether both lines are one, their action, and whether it is the job's.
+
+    Args:
+        said: what ``both`` gives.
+
+    Returns:
+        Whether the lines agree, the action and whether job 155421822598 is named.
+    """
+    printed, line = said
+    action = line.split(" -> ")[1].split(":")[0]
+    return printed == line, action, line.endswith(AGAIN_1505)
+
+
 class TestQuire1505(unittest.TestCase):
     """bats-lang/quire#1505, as GitHub answered every read on 2026-12-18T21:01Z.
 
@@ -105,10 +122,7 @@ class TestQuire1505(unittest.TestCase):
 
     def test_act_and_check_ready_print_one_line(self) -> None:
         """Both commands run the job again: its file checks out only the tools."""
-        printed, line = both({})
-        action = line.split(" -> ")[1].split(":")[0]
-        found = (printed == line, action, line.endswith(AGAIN_1505))
-        assert_that(found, equal_to((True, "RERUN_JOB", True)))
+        assert_that(run_again(both({})), equal_to((True, "RERUN_JOB", True)))
 
     def test_the_tree_checked_out_first_is_the_pr_s(self) -> None:
         """A checkout of the PR before ``Set up bats`` makes its failure the PR's."""
@@ -128,6 +142,24 @@ class TestQuire1505(unittest.TestCase):
         """A called workflow that cannot be read matches no job: CHECK_RED."""
         gone = {CALLED: "gh: Not Found (HTTP 404)"}
         assert_that(both(gone), equal_to((FAILED_1505, FAILED_1505)))
+
+    def test_a_lost_runner_on_the_draft_is_run_again(self) -> None:
+        """A lost runner of an approved draft's job is run again, not dispatched past.
+
+        The draft path passes over a job to run again for any cause that ends a run
+        with no verdict (keyword: before-tree), a lost runner (pitboss#595) too.
+        """
+        said = json.loads(ANSWERS[NOTES])
+        said[0].append({"message": LOST})
+        lost = {NOTES: json.dumps(said)}
+        assert_that(run_again(both(lost)), equal_to((True, "RERUN_JOB", True)))
+
+    def test_a_run_of_another_event_is_the_pr_s(self) -> None:
+        """Only a ``pull_request`` run is read by where its job failed: CHECK_RED."""
+        run = json.loads(ANSWERS[RUN])
+        run[0]["event"] = "workflow_dispatch"
+        dispatched = {RUN: json.dumps(run)}
+        assert_that(both(dispatched), equal_to((FAILED_1505, FAILED_1505)))
 
     def test_the_answers_are_the_ticket_s(self) -> None:
         """A draft; its canonical-files job failed at its setup; nothing dispatched."""

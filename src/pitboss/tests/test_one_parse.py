@@ -249,6 +249,11 @@ CASES: Sequence[tuple[Tag, opw.Case]] = [
         ),
     ),
     (Tag.DRAFT_NEEDS_E2E, opw.Case(over=opw.E2E)),
+    # before-tree: an early check-ready of an approved draft is no job to run first.
+    (
+        Tag.DRAFT_NEEDS_E2E,
+        opw.Case(over={**opw.E2E, "checks": opw.own_run(world.STARTED)}),
+    ),
     (Tag.CHECK_RED, opw.Case(over={**opw.E2E, "run": opw.RED})),
     (Tag.DRAFT_APPROVED, opw.Case(over=opw.DRAFT)),
     (
