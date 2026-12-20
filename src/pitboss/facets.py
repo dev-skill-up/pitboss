@@ -10,7 +10,7 @@ from collections.abc import Sequence
 from . import facet_types as ft
 from . import kinds, markup
 from .bodies import Opener, sections_kind
-from .handles import explained
+from .handles import Reds, explained
 from .lights import GATES, Light, checks_of, named
 from .seen import Dossier as Dossier, Seen
 from .states import CheckRed, ChecksPending, RecheckReady
@@ -276,9 +276,23 @@ def readiness_of(r: Seen) -> ft.Readiness:
     return ft.Readiness(
         e2e=ft.E2E.WANTED if r.flags.e2e else ft.E2E.NOT_WANTED,
         gate=gate_of(r),
-        checks=ft.Checks.RECHECK if r.flags.reds.recheck else red,
+        checks=rerun_of(r.flags.reds)
+        or (ft.Checks.RECHECK if r.flags.reds.recheck else red),
         hold=hold_of(r),
     )
+
+
+def rerun_of(reds: Reds) -> ft.Checks | None:
+    """Say whether the first job to run again ended with no verdict (before-tree).
+
+    Args:
+        reds: why the checks failed; the jobs of runs with no verdict come first.
+
+    Returns:
+        ``RERUN`` when that job is one, else none.
+    """
+    first = list(reds.recheck[:1])
+    return ft.Checks.RERUN if first and first[0] in reds.unfinished else None
 
 
 def reasons(c: Dossier) -> Sequence[str]:

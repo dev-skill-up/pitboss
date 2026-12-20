@@ -241,7 +241,9 @@ class Tag(enum.Enum):
         CHECKS_PENDING: approved and ready, a check is running.
         RECHECK_READY: approved and ready, and the newest run of a job at the head
             ended with no verdict on the PR as it is: ``check-ready`` ran before
-            the PR was ready, or a first attempt was cancelled or lost its runner.
+            the PR was ready, or a first attempt was cancelled, lost its runner or
+            failed before any step that may read the PR's tree; an approved draft
+            whose job ended so is here too.
         MERGEABLE: approved, ready, every check green.
         QUEUEABLE: mergeable, and the base requires a queue.
         QUEUED: the merge queue has the PR, or auto-merge is on and its base keeps one.

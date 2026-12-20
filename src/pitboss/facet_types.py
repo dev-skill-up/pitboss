@@ -231,11 +231,14 @@ class Checks(enum.Enum):
     Attributes:
         PENDING: a check is not green, and one is running or none is required.
         GREEN: every check is green.
-        RECHECK: the newest run of a job failed with no verdict on the PR as it is,
-            in a workflow run that is done: ``check-ready`` ran before the PR was
-            ready (keyword: check-ready), or a first attempt was cancelled or lost
-            its runner (pitboss#595); GitHub runs it again only on a push or by
+        RECHECK: the newest run of ``check-ready`` failed before the PR was ready
+            (keyword: check-ready), or for a PR bound for the merge queue, in a
+            workflow run that is done; GitHub runs it again only on a push or by
             hand.
+        RERUN: the newest run of a job ended with no verdict on the PR on its first
+            attempt, in a workflow run that is done: it was cancelled, lost its
+            runner (pitboss#595) or failed before any step that may read the PR's
+            tree (keyword: before-tree); a draft runs it before its e2e dispatch.
         READY_RED: the newest run of ``check-ready`` failed in a done workflow run
             that started after the newest trusted comment in a form: it read the PR
             as it is, so its failure stands.
@@ -246,6 +249,7 @@ class Checks(enum.Enum):
     PENDING = enum.auto()
     GREEN = enum.auto()
     RECHECK = enum.auto()
+    RERUN = enum.auto()
     READY_RED = enum.auto()
     MISSING = enum.auto()
 

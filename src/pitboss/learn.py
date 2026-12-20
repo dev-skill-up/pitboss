@@ -10,13 +10,12 @@ import dataclasses
 import functools
 from collections.abc import Callable, Sequence
 
-from . import causes
 from . import kinds
-from .handles import Failed, Input, Note
+from .handles import Failed, Files, FilesRead, FilesUnread, Input, Note
 from . import workflows
-from .fields import CHECK_TEXT, CHECK_TEXT_OR_EMPTY, RUN_TEXT, text_of, whole
+from .fields import CHECK_TEXT, RUN_TEXT, job_of, numbers_of, text_of, whole
 from .bad import Bad, Fields
-from .causes import JOB, job_of, wants_log
+from .ended import wants_log
 from .lights import red_runs
 from .reading import one
 from .runner import Runner, get as runner_get, text as runner_text
@@ -43,7 +42,7 @@ def file_at(get: Get, repo: str, path: str, ref: str) -> str:
     return base64.b64decode(text_of(kinds.Source.WORKFLOW, answer, "content")).decode()
 
 
-def files(get: Get, where: tuple[str, str, str], depth: int) -> Sequence[str]:
+def workflow_texts(get: Get, where: tuple[str, str, str], depth: int) -> Sequence[str]:
     """Read a workflow file and the workflows it calls.
 
     Args:
@@ -57,7 +56,7 @@ def files(get: Get, where: tuple[str, str, str], depth: int) -> Sequence[str]:
     repo, path, ref = where
     text = file_at(get, repo, path, ref)
     called = workflows.called(text, repo, ref) if depth else []
-    return [text, *[t for c in called for t in files(get, c, depth - 1)]]
+    return [text, *[t for c in called for t in workflow_texts(get, c, depth - 1)]]
 
 
 def floats(
@@ -75,7 +74,9 @@ def floats(
         The repository and the ref of each branch.
     """
     return [
-        f for text in files(get, where, depth) for f in workflows.floating(text, own)
+        f
+        for text in workflow_texts(get, where, depth)
+        for f in workflows.floating(text, own)
     ]
 
 
@@ -173,10 +174,10 @@ def floating_of(get: Get, repo: str, row: Fields) -> Sequence[tuple[str, str]]:
     Returns:
         The repository and the ref of each, none when the run is not a job of Actions.
     """
-    found = JOB.search(CHECK_TEXT_OR_EMPTY(row, "details_url"))
-    if found is None:
+    run = numbers_of(row)[0]
+    if not run:
         return []
-    return sorted(set(floats(get, repo, where_of(get, repo, found.group(1)), DEPTH)))
+    return sorted(set(floats(get, repo, where_of(get, repo, str(run)), DEPTH)))
 
 
 def where_of(get: Get, repo: str, run: str) -> tuple[str, str, str]:
@@ -190,11 +191,24 @@ def where_of(get: Get, repo: str, run: str) -> tuple[str, str, str]:
     Returns:
         The repository, the path and the head the run ran at.
     """
-    answer = one(kinds.Source.RUNS, get(f"repos/{repo}/actions/runs/{run}"))
-    return (repo, RUN_TEXT(answer, "path").split("@")[0], RUN_TEXT(answer, "head_sha"))
+    return where_in(repo, get(f"repos/{repo}/actions/runs/{run}"))
 
 
-def files_of(get: Get, repo: str, row: Fields) -> Sequence[str]:
+def where_in(repo: str, answer: str) -> tuple[str, str, str]:
+    """Read where the workflow file of a run is, from the answer for the run.
+
+    Args:
+        repo: ``owner/name`` of the PR.
+        answer: the answer for the run.
+
+    Returns:
+        The repository, the path and the head the run ran at.
+    """
+    run = one(kinds.Source.RUNS, answer)
+    return (repo, RUN_TEXT(run, "path").split("@")[0], RUN_TEXT(run, "head_sha"))
+
+
+def files_of(get: Get, repo: str, row: Fields) -> Files:
     """Read the workflow files a failed job's steps may come from (before-tree).
 
     Args:
@@ -203,21 +217,23 @@ def files_of(get: Get, repo: str, row: Fields) -> Sequence[str]:
         row: the failed check run, a job of Actions.
 
     Returns:
-        The run's file at its head and the files it calls; none when one cannot be
-        read, which matches no job.
+        The answer for the run, its file at its head and the files it calls; or
+        what the read said when one cannot be read.
     """
+    answer = get(f"repos/{repo}/actions/runs/{numbers_of(row)[0]}")
     try:
-        run = str(causes.numbers_of(row)[0])
-        return tuple(files(get, where_of(get, repo, run), DEPTH))
-    except (Bad, ValueError):
-        return ()
+        return FilesRead(
+            run=answer, files=workflow_texts(get, where_in(repo, answer), DEPTH)
+        )
+    except (Bad, ValueError) as refused:
+        return FilesUnread(why=str(refused))
 
 
 def note_of(get: Get, logs: Get, repo: str, row: Fields) -> Note:
     """Read what one failed check run says of its failed lines, and its job.
 
     The job's log is read only when nothing else can say the run lost its runner
-    (``causes.wants_log``): a later attempt, or a run cancelled or said lost, never
+    (``ended.wants_log``): a later attempt, or a run cancelled or said lost, never
     needs it.
 
     Args:

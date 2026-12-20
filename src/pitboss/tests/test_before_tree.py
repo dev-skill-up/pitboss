@@ -5,8 +5,8 @@ import unittest
 
 from hamcrest import assert_that, equal_to
 
-from pitboss import causes, workflows
-from pitboss.handles import Note
+from pitboss import ended, workflows
+from pitboss.handles import FilesRead, Note
 
 OWN = "o/r"
 FILE = """\
@@ -76,6 +76,10 @@ jobs:
 """
 
 
+# The files read for a pull_request run (keyword: before-tree).
+READ = FilesRead(run=json.dumps([{"event": "pull_request"}]), files=(TWO,))
+
+
 def before(*steps: tuple[str, str]) -> bool:
     """Say whether a job of ``TWO`` failed before the tree was read.
 
@@ -83,11 +87,11 @@ def before(*steps: tuple[str, str]) -> bool:
         *steps: each step's name and conclusion.
 
     Returns:
-        What ``causes.before_tree`` says.
+        What ``ended.before_tree`` says.
     """
     job = job_answer(*steps)
-    return causes.before_tree(
-        Note(check="c", text="[]", job=job, repo=OWN, workflows=(TWO,))
+    return ended.before_tree(
+        Note(check="c", text="[]", job=job, repo=OWN, workflows=READ)
     )
 
 

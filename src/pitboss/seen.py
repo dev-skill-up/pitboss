@@ -12,6 +12,7 @@ from .bodies import Sectioned, sections_of
 from .digests import plan_digests, text_digest
 from .bad import Fields
 from . import causes, pulls, ready_runs
+from . import ended as endings
 from .changes import added_of, files_of
 from .fields import PULL_TEXT, moment, text_or_empty, whole
 from .reading import joined, one
@@ -196,13 +197,13 @@ def reds_of(texts: Texts, pull: Fields) -> Reds:
     runs = red_runs(texts.checks)
     every = joined(kinds.Source.CHECKS, texts.checks)
     read = texts.failed
-    ended, lasting = causes.unfinished(runs, read.notes)
+    ended, lasting = endings.unfinished(runs, read.notes)
     found = causes.reds_of(lasting, read.learned, read.notes, author_of(pull))
     own = ready_runs.failures(every, lasting)
     early, late, queued = ready_split(texts, pull, own)
     return dataclasses.replace(
         found,
-        recheck=[*early, *ready_runs.rerun(every, ended)],
+        recheck=[*ready_runs.rerun(every, ended), *early],
         failed_ready=late,
         queued=queued,
         unfinished=ready_runs.jobs_of(ended),

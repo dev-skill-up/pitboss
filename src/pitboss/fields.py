@@ -1,6 +1,7 @@
 """The typed readers of one field of a decoded object."""
 
 import datetime
+import re
 import functools
 from collections.abc import Mapping, Sequence, Set
 
@@ -134,6 +135,8 @@ PULL_TEXT = functools.partial(text_of, Source.PULL)
 RUN_TEXT = functools.partial(text_of, Source.RUNS)
 COMMENT_TEXT = functools.partial(text_of, Source.COMMENTS)
 COMMENT_TEXT_OR_EMPTY = functools.partial(text_or_empty, Source.COMMENTS)
+# The workflow run and the job a check run of Actions is of (keyword: moved-input).
+JOB = re.compile(r"/actions/runs/(\d+)/job/(\d+)")
 
 
 def newest_by_id(
@@ -206,3 +209,28 @@ def current(found: Sequence[Fields]) -> Sequence[Fields]:
         if newer > older and held & holds
     }
     return [row for row in found if suite_of(row) not in replaced]
+
+
+def numbers_of(row: Fields) -> tuple[int, int]:
+    """Read the workflow run and the job a check run is of.
+
+    Args:
+        row: a check run.
+
+    Returns:
+        The run's number and the job's, 0 and 0 when it is not a job of Actions.
+    """
+    found = JOB.search(CHECK_TEXT_OR_EMPTY(row, "details_url"))
+    return (int(found.group(1)), int(found.group(2))) if found else (0, 0)
+
+
+def job_of(row: Fields) -> int:
+    """Read the job a check run is of.
+
+    Args:
+        row: a check run.
+
+    Returns:
+        The job's number, 0 when the run is not a job of Actions.
+    """
+    return numbers_of(row)[1]

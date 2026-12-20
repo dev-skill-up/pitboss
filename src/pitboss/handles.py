@@ -115,6 +115,33 @@ class Cause:
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
+class FilesRead:
+    """The workflow files of a failed run, read (keyword: before-tree).
+
+    Attributes:
+        run: the answer for the run, which names its event.
+        files: its workflow file at the head and each file it calls.
+    """
+
+    run: str
+    files: Sequence[str]
+
+
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
+class FilesUnread:
+    """The workflow files of a failed run, which could not be read.
+
+    Attributes:
+        why: what the read said.
+    """
+
+    why: str
+
+
+Files = FilesRead | FilesUnread
+
+
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
 class Note:
     """What a failed check run says of its failed lines, as the edge read it.
 
@@ -125,8 +152,8 @@ class Note:
             a run that is no job of Actions.
         log: the log of that job, as ``runner.text`` reads it; empty likewise.
         repo: ``owner/name`` of the PR.
-        workflows: the run's workflow file at the head and each file it calls, read
-            when the log is (keyword: before-tree).
+        workflows: the run's workflow files, read when the log is, or why they
+            could not be; none when the log was not wanted (keyword: before-tree).
     """
 
     check: str
@@ -134,7 +161,7 @@ class Note:
     job: str = ""
     log: str = ""
     repo: str = ""
-    workflows: Sequence[str] = ()
+    workflows: Files | None = None
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
@@ -175,16 +202,19 @@ class Reds:
         jobs: the failed jobs that started before an input they read changed.
         causes: the failures a file of another repository causes.
         secrets: the failures of a Dependabot PR for a secret its run is not given.
-        recheck: the job of the newest run of ``check-ready`` when it failed in a
-            done run that started before the newest trusted comment in a form: it
-            read the PR before it was ready (keyword: check-ready), or any failed
-            run of a PR with auto-merge on and no queue entry (pitboss#660).
+        recheck: the jobs to run again by themselves, in done workflow runs: first
+            those of ``unfinished`` (keyword: before-tree), then the job of the
+            newest run of ``check-ready`` when it failed in a done run that started
+            before the newest trusted comment in a form: it read the PR before it
+            was ready (keyword: check-ready), or any failed run of a PR with
+            auto-merge on and no queue entry (pitboss#660).
         failed_ready: that job when its run started after that comment: it read
             the PR as it is.
         queued: the failed runs of a PR bound for the merge queue, which
             ``check-ready`` reads of its own PR too (pitboss#660).
         unfinished: the jobs whose newest run ended with no verdict on the PR, on
-            their first attempt: cancelled, or their runner lost (pitboss#595).
+            their first attempt: cancelled, their runner lost (pitboss#595), or
+            failed before any step that may read the PR's tree (pitboss#733).
         again: the failed checks of the head's one dispatched run, which a draft
             that wants its e2e run is dispatched again for (keyword: dispatch-again).
     """
