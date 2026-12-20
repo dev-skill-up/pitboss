@@ -10,6 +10,7 @@ import dataclasses
 import functools
 from collections.abc import Callable, Sequence
 
+from . import causes
 from . import kinds
 from .handles import Failed, Input, Note
 from . import workflows
@@ -42,6 +43,23 @@ def file_at(get: Get, repo: str, path: str, ref: str) -> str:
     return base64.b64decode(text_of(kinds.Source.WORKFLOW, answer, "content")).decode()
 
 
+def files(get: Get, where: tuple[str, str, str], depth: int) -> Sequence[str]:
+    """Read a workflow file and the workflows it calls.
+
+    Args:
+        get: reads one REST path.
+        where: the repository, the path and the commit of the workflow file.
+        depth: how many levels of called workflows to follow.
+
+    Returns:
+        The text of each file, the first one first.
+    """
+    repo, path, ref = where
+    text = file_at(get, repo, path, ref)
+    called = workflows.called(text, repo, ref) if depth else []
+    return [text, *[t for c in called for t in files(get, c, depth - 1)]]
+
+
 def floats(
     get: Get, own: str, where: tuple[str, str, str], depth: int
 ) -> Sequence[tuple[str, str]]:
@@ -56,13 +74,9 @@ def floats(
     Returns:
         The repository and the ref of each branch.
     """
-    repo, path, ref = where
-    text = file_at(get, repo, path, ref)
-    found = list(workflows.floating(text, own))
-    if depth:
-        for called in workflows.called(text, repo, ref):
-            found.extend(floats(get, own, called, depth - 1))
-    return found
+    return [
+        f for text in files(get, where, depth) for f in workflows.floating(text, own)
+    ]
 
 
 def inputs(get: Get, repo: str, head: str, checks: str) -> Sequence[Input]:
@@ -162,10 +176,41 @@ def floating_of(get: Get, repo: str, row: Fields) -> Sequence[tuple[str, str]]:
     found = JOB.search(CHECK_TEXT_OR_EMPTY(row, "details_url"))
     if found is None:
         return []
-    run = one(kinds.Source.RUNS, get(f"repos/{repo}/actions/runs/{found.group(1)}"))
-    path = RUN_TEXT(run, "path").split("@")[0]
-    where = (repo, path, RUN_TEXT(run, "head_sha"))
-    return sorted(set(floats(get, repo, where, DEPTH)))
+    return sorted(set(floats(get, repo, where_of(get, repo, found.group(1)), DEPTH)))
+
+
+def where_of(get: Get, repo: str, run: str) -> tuple[str, str, str]:
+    """Read where the workflow file of a run is.
+
+    Args:
+        get: reads one REST path.
+        repo: ``owner/name`` of the PR.
+        run: the run's number.
+
+    Returns:
+        The repository, the path and the head the run ran at.
+    """
+    answer = one(kinds.Source.RUNS, get(f"repos/{repo}/actions/runs/{run}"))
+    return (repo, RUN_TEXT(answer, "path").split("@")[0], RUN_TEXT(answer, "head_sha"))
+
+
+def files_of(get: Get, repo: str, row: Fields) -> Sequence[str]:
+    """Read the workflow files a failed job's steps may come from (before-tree).
+
+    Args:
+        get: reads one REST path.
+        repo: ``owner/name`` of the PR.
+        row: the failed check run, a job of Actions.
+
+    Returns:
+        The run's file at its head and the files it calls; none when one cannot be
+        read, which matches no job.
+    """
+    try:
+        run = str(causes.numbers_of(row)[0])
+        return tuple(files(get, where_of(get, repo, run), DEPTH))
+    except (Bad, ValueError):
+        return ()
 
 
 def note_of(get: Get, logs: Get, repo: str, row: Fields) -> Note:
@@ -187,12 +232,30 @@ def note_of(get: Get, logs: Get, repo: str, row: Fields) -> Note:
     job = job_of(row)
     root = f"repos/{repo}/actions/jobs/{job}"
     read = Note(
+        repo=repo,
         check=CHECK_TEXT(row, "name"),
         text=annotations_of(get, repo, row),
         job=get(root) if job else "",
     )
     wanted = job and log_wanted(row, read)
-    return dataclasses.replace(read, log=logs(f"{root}/logs")) if wanted else read
+    return logged(get, logs, row, read) if wanted else read
+
+
+def logged(get: Get, logs: Get, row: Fields, read: Note) -> Note:
+    """Read a failed job's log and the workflow files its steps may come from.
+
+    Args:
+        get: reads one REST path.
+        logs: reads one REST path whose answer is text.
+        row: the failed check run, a job of Actions.
+        read: what was read of it before.
+
+    Returns:
+        The same, with its log, the PR's repository and the files (before-tree).
+    """
+    repo = read.repo
+    tail = logs(f"repos/{repo}/actions/jobs/{job_of(row)}/logs")
+    return dataclasses.replace(read, log=tail, workflows=files_of(get, repo, row))
 
 
 def log_wanted(row: Fields, read: Note) -> bool:

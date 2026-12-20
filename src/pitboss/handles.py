@@ -124,12 +124,17 @@ class Note:
         job: the answer for its job of Actions, which names its attempt; empty for
             a run that is no job of Actions.
         log: the log of that job, as ``runner.text`` reads it; empty likewise.
+        repo: ``owner/name`` of the PR.
+        workflows: the run's workflow file at the head and each file it calls, read
+            when the log is (keyword: before-tree).
     """
 
     check: str
     text: str
     job: str = ""
     log: str = ""
+    repo: str = ""
+    workflows: Sequence[str] = ()
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)

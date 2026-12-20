@@ -14,6 +14,13 @@ on the PR (pitboss#595): on its first attempt its job is run again by itself. A 
 attempt that ends the same way is a failure. A job or a log GitHub withholds (403,
 410) says nothing of a lost runner, so its run is a failure, as before the log was read.
 
+A job that failed, on its first attempt, before any step that may read the PR's
+tree ran (keyword: before-tree; bats-lang/quire#1505, whose runner could not reach
+github.com in ``Set up bats``) ended with no verdict on the PR the same way. Which
+steps may read it is the workflow file's at the head (``workflows.untouched``), never
+a step's name or a log line: a checkout of the PR's repository, an action of it or a
+``run:`` step.
+
 An approved draft that wants its e2e run is dispatched (``DRAFT_NEEDS_E2E``). A failed
 check of the one ``workflow_dispatch`` run of its head (keyword: dispatch-again;
 bats-lang/quire#1492, whose runners could not reach github.com) is not yet one the PR
@@ -30,6 +37,7 @@ from collections.abc import Sequence, Set
 
 from . import handles
 from . import kinds
+from . import workflows
 from .handles import Cause, Input, Note, Unsecreted
 from .bad import Fields
 from .fields import (
@@ -41,7 +49,7 @@ from .fields import (
     text_or_empty,
     whole,
 )
-from .reading import joined, object_of, one
+from .reading import items, joined, object_of, one
 
 JOB = re.compile(r"/actions/runs/(\d+)/job/(\d+)")
 LOST = (
@@ -343,7 +351,26 @@ def no_verdict(row: Fields, note: Note) -> bool:
     Returns:
         Whether, on its job's first attempt, it was cancelled or lost its runner.
     """
-    return first_attempt(note) and (said_lost(row, note) or logged_lost(note))
+    return first_attempt(note) and (
+        said_lost(row, note) or logged_lost(note) or before_tree(note)
+    )
+
+
+def before_tree(note: Note) -> bool:
+    """Say whether a job failed before any step that may read the PR's tree ran.
+
+    Args:
+        note: what was read of the run: its job and the workflow files.
+
+    Returns:
+        What ``workflows.untouched`` says of its steps (keyword: before-tree).
+    """
+    src = kinds.Source.RUNS
+    steps = items(src, "steps", one(src, note.job).get("steps", []))
+    ran = [
+        (text_of(src, s, "name"), text_or_empty(src, s, "conclusion")) for s in steps
+    ]
+    return workflows.untouched(note.workflows, note.repo, ran)
 
 
 def reds_of(

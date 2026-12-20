@@ -81,18 +81,22 @@ PLAN_EDITED: Final[Mapping[fc.Draft, Stage]] = {
         pr=pr_of(c), subject=subject_of(c), pinned=rd.pinned(c)
     ),
 }
+rechecking: Stage = lambda case: held_or(
+    case, "rerun", case.facets.readiness.hold, rd.rechecked(case)
+)
+dispatching: Stage = lambda c: held_or(
+    c, "dispatch", c.facets.readiness.hold, s.DraftNeedsE2E(pr=pr_of(c))
+)
+# before-tree: a job of a draft run again by itself is run before the e2e dispatch.
+DISPATCHED: Final[Mapping[fc.Checks, Stage]] = {fc.Checks.RECHECK: rechecking}
 DRAFTED: Final[Mapping[fc.E2E, Stage]] = {
-    fc.E2E.WANTED: lambda c: held_or(
-        c, "dispatch", c.facets.readiness.hold, s.DraftNeedsE2E(pr=pr_of(c))
-    ),
+    fc.E2E.WANTED: lambda c: DISPATCHED.get(c.facets.readiness.checks, dispatching)(c),
     fc.E2E.NOT_WANTED: rows.undrafting,
 }
 CHECKED: Final[Mapping[fc.Checks, Stage]] = {
     fc.Checks.PENDING: rd.pending,
     fc.Checks.GREEN: rows.merging,
-    fc.Checks.RECHECK: lambda case: held_or(
-        case, "rerun", case.facets.readiness.hold, rd.rechecked(case)
-    ),
+    fc.Checks.RECHECK: rechecking,
     fc.Checks.READY_RED: rd.ready_red,
     fc.Checks.MISSING: rd.missing,
 }

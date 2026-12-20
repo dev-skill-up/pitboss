@@ -23,6 +23,8 @@ DEPENDABOT: Mapping[str, object] = {"user": {"login": "dependabot[bot]"}}
 
 ANNOTATED = json.dumps([[dict(message=m) for m in ("Process completed.", LINE)]])
 LOG_88 = "the log at repos/o/r/actions/jobs/88/logs"
+# The note of a failed check run of o/r (keyword: before-tree).
+NOTED = Note(check="canonical-files", text=ANNOTATED, repo="o/r")
 FIRST = '[{"run_attempt": 1}]'
 FAILED_LOG = json.dumps([{"text": f"##[error]{LINE}\n"}])
 
@@ -116,11 +118,11 @@ class TestNoSecrets(unittest.TestCase):
 
         same(
             learn.notes(get, logs, "o/r", world.failed()),
-            [Note(check="canonical-files", text=ANNOTATED, job=job, log=LOG_88)],
+            [dataclasses.replace(NOTED, job=job, log=LOG_88)],
         )
         same(
             learn.notes(get, logs, "o/r", world.failed(None)),
-            [Note(check="canonical-files", text=ANNOTATED)],
+            [NOTED],
         )
         same(learn.notes(get, logs, "o/r", world.checks(*world.GREEN)), [])
 
