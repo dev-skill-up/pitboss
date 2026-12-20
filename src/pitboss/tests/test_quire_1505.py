@@ -1,44 +1,97 @@
 """bats-lang/quire#1505 read once by ``act`` and ``check-ready`` (keyword: one-parse).
 
 pitboss#732: the two commands printed two states and two actions for its answers.
+pitboss#733 (keyword: before-tree): its ``canonical-files`` job failed at ``Set up
+bats``, which its workflow runs before any step that reads the PR's tree, so the job
+is run again by itself, once. The same failure in a workflow that checks the PR's
+tree out first, as quire's own check.yml does before ``Set up bats``, is the PR's.
 """
 
 import argparse
+import base64
 import contextlib
 import io
 import json
 import unittest
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 
 from hamcrest import assert_that, equal_to
 
-from pitboss import briefs, census, cli, pressing, ready
+from pitboss import briefs, census, cli, pressing, ready, runner
 
 from .real import recorded
+from .shapes import answer
 from .workflow_answers import NOW
 
 QUIRE = "bats-lang/quire"
 ANSWERS = recorded(QUIRE, 1505)
 HEAD_1505 = "de83ae4c7a921ef8ef5a03ac8dd4f03173407eb9"
+JOB = f"repos/{QUIRE}/actions/jobs/155421822598"
+CALLED = (
+    "repos/bats-lang/repository-prototype/contents/.github/workflows/"
+    "canonical-files-check.yml?ref=f357d1a8c4f36f43ca294bd010fb4c6fd9212b68"
+)
+# The tools' checkout of the called workflow; without it, the PR's (before-tree).
+TOOLS = (
+    "          repository: bats-lang/repository-prototype\n"
+    "          ref: ${{ inputs.tools-ref }}\n"
+)
+# The job run again, as the end of both lines says it (keyword: before-tree).
+AGAIN_1505 = "run its job 155421822598 again\n"
 FAILED_1505 = (
     "bats-lang/quire#1505: CHECK_RED -> PUSH: PR #1505: fix the failed checks "
     "canonical-files / canonical-files\n"
 )
 
 
-def answered(args: Sequence[str]) -> str:
-    """Answer a call of ``gh`` as GitHub answered it for quire#1505.
-
-    The runners were not read with it: none waits for one.
+def answering(changed: Mapping[str, str]) -> runner.Runner:
+    """Answer ``gh`` as GitHub answered it for quire#1505, some answers changed.
 
     Args:
-        args: the arguments of ``gh``; the last is the path.
+        changed: the answers that replace the recorded ones, by path.
 
     Returns:
-        The recorded answer of the path, and no run of the runners.
+        A ``gh``; the runners were not read with the recording, none waits.
     """
-    path = args[-1]
-    return "[]" if "actions/runs?status=" in path else ANSWERS[path]
+    every = {**ANSWERS, **changed}
+
+    def answered(args: Sequence[str]) -> str:
+        """Answer one call.
+
+        Args:
+            args: the arguments of ``gh``; the last is the path.
+
+        Returns:
+            The recorded answer of the path, and no run of the runners.
+        """
+        path = args[-1]
+        return "[]" if "actions/runs?status=" in path else every[path]
+
+    return answered
+
+
+def both(changed: Mapping[str, str]) -> tuple[str, str]:
+    """Read quire#1505 with ``act``'s reading and with ``check-ready``.
+
+    Args:
+        changed: the answers that replace the recorded ones, by path.
+
+    Returns:
+        The line ``check-ready`` prints and the line of ``act``'s state.
+    """
+    answered = answering(changed)
+    gates = pressing.of_repo(answered, QUIRE, NOW, False).gates
+    state = cli.watched_pull(answered, QUIRE, 1505, gates)
+    options = argparse.Namespace(repo=QUIRE, pr=1505, hold=False, now=lambda: NOW)
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+        ready.check_ready_command(
+            getattr(cli.COMMANDS["check-ready"], "args")[0],
+            options,
+            answered,
+            answered,
+        )
+    return out.getvalue(), f"{census.line(QUIRE, state)}: {briefs.brief(state)}\n"
 
 
 class TestQuire1505(unittest.TestCase):
@@ -47,25 +100,34 @@ class TestQuire1505(unittest.TestCase):
     A draft approved for its e2e run, no run dispatched at its head, whose
     ``canonical-files`` run (50377889530) failed when its runner could not reach
     github.com. ``act`` read it as ``CHECK_RED`` and pushed; ``check-ready`` read it
-    as ``DRAFT_NEEDS_E2E`` and printed ``DISPATCH`` (pitboss#730, #732). Read once,
-    both print ``CHECK_RED -> PUSH``; an action that moves it is pitboss#733.
+    as ``DRAFT_NEEDS_E2E`` and printed ``DISPATCH`` (pitboss#730, #732).
     """
 
     def test_act_and_check_ready_print_one_line(self) -> None:
-        """``check-ready`` prints the state and action ``act`` reads."""
-        gates = pressing.of_repo(answered, QUIRE, NOW, False).gates
-        state = cli.watched_pull(answered, QUIRE, 1505, gates)
-        options = argparse.Namespace(repo=QUIRE, pr=1505, hold=False, now=lambda: NOW)
-        out = io.StringIO()
-        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
-            ready.check_ready_command(
-                getattr(cli.COMMANDS["check-ready"], "args")[0],
-                options,
-                answered,
-                answered,
-            )
-        line = f"{census.line(QUIRE, state)}: {briefs.brief(state)}\n"
-        assert_that((out.getvalue(), line), equal_to((line, FAILED_1505)))
+        """Both commands run the job again: its file checks out only the tools."""
+        printed, line = both({})
+        action = line.split(" -> ")[1].split(":")[0]
+        found = (printed == line, action, line.endswith(AGAIN_1505))
+        assert_that(found, equal_to((True, "RERUN_JOB", True)))
+
+    def test_the_tree_checked_out_first_is_the_pr_s(self) -> None:
+        """A checkout of the PR before ``Set up bats`` makes its failure the PR's."""
+        page = json.loads(ANSWERS[CALLED])
+        text = base64.b64decode(page[0]["content"]).decode()
+        assert_that(text.count(TOOLS), equal_to(1))
+        own = {CALLED: answer(text.replace(TOOLS, ""))}
+        assert_that(both(own), equal_to((FAILED_1505, FAILED_1505)))
+
+    def test_a_second_attempt_is_the_pr_s(self) -> None:
+        """Run again once: a second attempt that fails the same way is CHECK_RED."""
+        job = json.loads(ANSWERS[JOB])
+        job[0]["run_attempt"] = 2
+        assert_that(both({JOB: json.dumps(job)}), equal_to((FAILED_1505, FAILED_1505)))
+
+    def test_a_file_not_read_says_nothing(self) -> None:
+        """A called workflow that cannot be read matches no job: CHECK_RED."""
+        gone = {CALLED: "gh: Not Found (HTTP 404)"}
+        assert_that(both(gone), equal_to((FAILED_1505, FAILED_1505)))
 
     def test_the_answers_are_the_ticket_s(self) -> None:
         """A draft; its canonical-files job failed at its setup; nothing dispatched."""

@@ -1,6 +1,5 @@
 """A failure that a file of another repository causes, and the edge's reading of it."""
 
-import base64
 import json
 import unittest
 from collections.abc import Mapping
@@ -11,7 +10,7 @@ from pitboss import kinds
 from pitboss.kinds import Tag
 
 from . import world
-from .shapes import tree
+from .shapes import answer, tree
 from . import patterns as pat
 from .patterns import has, typed, same
 from .rulings import waits_on
@@ -20,18 +19,6 @@ LIST_PATH = "tools/pin-audit/allowlist.txt"
 
 
 WORKFLOW_PATH = ".github/workflows/check.yml"
-
-
-def answer(text: str) -> str:
-    """A contents answer that holds a file.
-
-    Args:
-        text: the file.
-
-    Returns:
-        The slurped answer.
-    """
-    return json.dumps([{"content": base64.b64encode(text.encode()).decode()}])
 
 
 RUN = [{"path": ".github/workflows/cf.yml@refs/heads/x", "head_sha": "s"}]

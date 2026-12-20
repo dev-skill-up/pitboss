@@ -1,5 +1,6 @@
 """Shared shapes of the parser's tests: build, read and say what came out."""
 
+import base64
 import dataclasses
 import functools
 import json
@@ -319,3 +320,15 @@ def tree(*paths: str) -> str:
         The slurped answer.
     """
     return json.dumps([{"tree": [{"path": p} for p in paths]}])
+
+
+def answer(text: str) -> str:
+    """A contents answer that holds a file.
+
+    Args:
+        text: the file.
+
+    Returns:
+        The slurped answer.
+    """
+    return json.dumps([{"content": base64.b64encode(text.encode()).decode()}])
