@@ -57,7 +57,9 @@ def of(
     Returns:
         The state.
     """
-    note = Note(check="canonical-files", text=said, job=FIRST, log=FAILED_LOG)
+    note = Note(
+        check="canonical-files", text=said, job=FIRST, log=FAILED_LOG, repo="o/r"
+    )
     texts = world.pull_texts(checks=world.failed(), **who)
     failed = dataclasses.replace(texts.failed, notes=[note])
     return parse.pull(dataclasses.replace(texts, failed=failed), "o/r", 3, gates)

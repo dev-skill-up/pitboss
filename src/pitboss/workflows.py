@@ -173,7 +173,7 @@ def value_of(said: Sequence[str]) -> str:
     """
     inline = COMMENT.sub("", said[0]).strip()
     rest = [line.strip() for line in said[1:] if line.strip()]
-    first = rest[0] if inline in BLOCK and rest else inline
+    first = rest[0] if inline in BLOCK else inline
     return plain(first)
 
 
@@ -287,7 +287,7 @@ def steps_in(rows: Sequence[str], own: str) -> Sequence[Step]:
         Its steps.
     """
     block = under(rows[1:], indent_of(rows[0]))
-    dash = min((indent_of(row) for row in block if not quiet(row)), default=0)
+    dash = min(indent_of(row) for row in block if not quiet(row))
     starts = [at for at, row in enumerate(block) if dashed(row, dash)]
     bounds = [*starts, len(block)]
     return [read_step(block[a:b], own) for a, b in itertools.pairwise(bounds)]

@@ -112,7 +112,11 @@ def unsecreted(texts: Texts) -> Texts:
     lines = ("Process completed.", "No KEYSTORE_BASE64 secret, and it is needed")
     said = json.dumps([[{"message": line} for line in lines]])
     note = handles.Note(
-        check="canonical-files", text=said, job=noted.FIRST, log=noted.FAILED_LOG
+        check="canonical-files",
+        text=said,
+        job=noted.FIRST,
+        log=noted.FAILED_LOG,
+        repo="o/r",
     )
     return noted.noted_as(texts, [note])
 

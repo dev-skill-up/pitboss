@@ -136,19 +136,19 @@ class Note:
     Attributes:
         check: the name of the failed check.
         text: the annotations of the check run.
+        repo: ``owner/name`` of the PR.
         job: the answer for its job of Actions, which names its attempt; empty for
             a run that is no job of Actions.
         log: the log of that job, as ``runner.text`` reads it; empty likewise.
-        repo: ``owner/name`` of the PR.
         workflows: the run's workflow files, read when the log is; none when the
             log was not wanted or one could not be read (keyword: before-tree).
     """
 
     check: str
     text: str
+    repo: str
     job: str = ""
     log: str = ""
-    repo: str = ""
     workflows: FilesRead | None = None
 
 

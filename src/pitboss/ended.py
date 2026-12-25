@@ -125,7 +125,7 @@ def unfinished(
         others.
     """
     said = {n.check: n for n in notes}
-    unread = Note(check="", text="[]")
+    unread = Note(check="", text="[]", repo="")
     ended = [
         row
         for row in reds

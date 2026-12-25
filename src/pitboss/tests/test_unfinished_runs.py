@@ -216,7 +216,7 @@ class TestAttemptUnread(unittest.TestCase):
 
     def test_it_is_unparseable(self) -> None:
         """Its attempt is unknown: the job's answer is named, not guessed."""
-        note = Note(check="recheck", text=saved(f"{CANCELLED}-annotations"))
+        note = Note(check="recheck", text=saved(f"{CANCELLED}-annotations"), repo="o/r")
         same(unread(note, CANCELLED), (kinds.Source.RUNS, "json"))
 
 
@@ -343,6 +343,7 @@ class TestLogUnread(unittest.TestCase):
             text=saved(f"{AGAIN}-annotations"),
             job=saved(str(LOST)),
             log="gh: Not Found (HTTP 404)",
+            repo="o/r",
         )
         same(unread(note, LOST), (kinds.Source.LOGS, "json"))
 
