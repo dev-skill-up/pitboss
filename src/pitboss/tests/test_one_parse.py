@@ -11,6 +11,7 @@ the one ``act``'s state is printed as.
 import argparse
 import contextlib
 import io
+import json
 import unittest
 from collections.abc import Mapping, Sequence
 
@@ -20,6 +21,7 @@ from pitboss import briefs, census, cli, machine, parse, pressing, ready
 from pitboss.any_state import State
 from pitboss.kinds import Tag
 from pitboss.seen import Texts
+from pitboss.states import RecheckReady
 
 from . import patterns as pat
 from . import shapes, world
@@ -153,8 +155,11 @@ CROSSED = world.seen(
 QUEUE = pat.rules_of("deletion", "merge_queue")
 GATED = pat.requiring("adversarial-review")
 REQUIRING = pat.requiring("build")
-# before-tree: an early check-ready of an approved draft is no job to run first.
+# An early check-ready of an approved draft is no job to run (keyword: before-tree).
 EARLY_DRAFT = opw.Case(over={**opw.E2E, "checks": opw.own_run(world.STARTED)})
+# A cancelled job of Actions (keyword: before-tree).
+JOB_7 = "https://github.com/o/r/actions/runs/5/job/7"
+CANCELLED = {"id": 3, "name": "e2e", "conclusion": "cancelled", "details_url": JOB_7}
 # One PR for each tag the parser gives (keyword: one-parse), and the conditions
 # under which the two commands read a PR differently before pitboss#730.
 CASES: Sequence[tuple[Tag, opw.Case]] = [
@@ -365,6 +370,13 @@ class TestEveryTag(unittest.TestCase):
     def test_an_early_check_ready_of_a_draft_is_dispatched(self) -> None:
         """A draft's ``check-ready`` that failed before approval is no job to run."""
         assert_that(act_state(EARLY_DRAFT).tag is Tag.DRAFT_NEEDS_E2E, equal_to(True))
+
+    def test_a_job_with_no_verdict_comes_first(self) -> None:
+        """Beside an early ``check-ready``, a cancelled job is the one run again."""
+        found = json.loads(opw.own_run(world.STARTED))
+        found[0]["check_runs"].append({**found[0]["check_runs"][1], **CANCELLED})
+        state = act_state(opw.Case(over={**opw.E2E, "checks": json.dumps(found)}))
+        assert_that(isinstance(state, RecheckReady) and state.job.name, equal_to("e2e"))
 
     def test_check_ready_prints_the_line_of_act_s_state(self) -> None:
         """For each case, ``check-ready`` names the state and action ``act`` reads."""

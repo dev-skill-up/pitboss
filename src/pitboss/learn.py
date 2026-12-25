@@ -232,9 +232,8 @@ def files_of(get: Get, repo: str, row: Fields) -> Files:
 def note_of(get: Get, logs: Get, repo: str, row: Fields) -> Note:
     """Read what one failed check run says of its failed lines, and its job.
 
-    The job's log is read only when nothing else can say the run lost its runner
-    (``ended.wants_log``): a later attempt, or a run cancelled or said lost, never
-    needs it.
+    The job's log and the workflow files are read only for a first attempt not
+    cancelled or said lost (``ended.wants_log``).
 
     Args:
         get: reads one REST path.
@@ -243,7 +242,8 @@ def note_of(get: Get, logs: Get, repo: str, row: Fields) -> Note:
         row: the failed check run.
 
     Returns:
-        Its name, annotations, its job of Actions (its attempt) and the job's log.
+        Its name, annotations, the PR's repository, its job of Actions (its
+        attempt), and the job's log and workflow files when they are read.
     """
     job = job_of(row)
     root = f"repos/{repo}/actions/jobs/{job}"
@@ -267,7 +267,7 @@ def logged(get: Get, logs: Get, row: Fields, read: Note) -> Note:
         read: what was read of it before.
 
     Returns:
-        The same, with its log, the PR's repository and the files (before-tree).
+        The same, with its log and the files (keyword: before-tree).
     """
     repo = read.repo
     tail = logs(f"repos/{repo}/actions/jobs/{job_of(row)}/logs")
@@ -282,8 +282,8 @@ def log_wanted(row: Fields, read: Note) -> bool:
         read: what was read of it, before the log.
 
     Returns:
-        Whether only the log can say it lost its runner; a job or annotations the
-        parser cannot read make it say so first, so no log is read.
+        Whether it is a first attempt not cancelled or said lost; a job or
+        annotations the parser cannot read make it say no, so no log is read.
     """
     try:
         return wants_log(row, read)

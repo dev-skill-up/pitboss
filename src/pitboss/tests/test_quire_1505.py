@@ -139,7 +139,7 @@ class TestQuire1505(unittest.TestCase):
         assert_that(both({JOB: json.dumps(job)}), equal_to((FAILED_1505, FAILED_1505)))
 
     def test_a_file_not_read_says_nothing(self) -> None:
-        """A called workflow that cannot be read matches no job: CHECK_RED."""
+        """A called workflow that cannot be read says nothing: CHECK_RED."""
         gone = {CALLED: "gh: Not Found (HTTP 404)"}
         assert_that(both(gone), equal_to((FAILED_1505, FAILED_1505)))
 

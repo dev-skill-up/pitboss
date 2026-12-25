@@ -215,11 +215,11 @@ class ChecksPending:
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
 class RecheckReady:
-    """Approved and ready, and the newest run of a job at the head has no verdict.
+    """Approved, and the newest run of a job at the head has no verdict.
 
-    ``check-ready``'s run read the PR before it was ready (keyword: check-ready), or
-    a first attempt was cancelled or lost its runner (pitboss#595); GitHub runs it
-    again only on a push or by hand, so its job is run again.
+    ``check-ready``'s run read the PR before it was ready (keyword: check-ready), or a
+    first attempt was cancelled, lost its runner or failed before the PR's tree was
+    read (keyword: before-tree); GitHub runs it again only on a push or by hand.
 
     Attributes:
         pr: the PR.

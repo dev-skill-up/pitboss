@@ -346,13 +346,13 @@ def missing(case: Dossier) -> ChecksPending:
 
 
 def rechecked(case: Dossier) -> RecheckReady:
-    """Name the state of an approved PR whose newest run of a job has no verdict.
+    """Name the state of an approved PR or draft whose newest job run has no verdict.
 
     It is read before the state the PR merges in, so a PR whose auto-merge is on
     is rechecked too (keyword: check-ready).
 
     Args:
-        case: the case, whose checks are ``RECHECK``.
+        case: the case, whose checks are ``RECHECK`` or ``RERUN``.
 
     Returns:
         ``RecheckReady`` with the job of that run.

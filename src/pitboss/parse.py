@@ -87,7 +87,7 @@ rechecking: Stage = lambda case: held_or(
 dispatching: Stage = lambda c: held_or(
     c, "dispatch", c.facets.readiness.hold, s.DraftNeedsE2E(pr=pr_of(c))
 )
-# before-tree: a job of a draft that ended with no verdict runs before the dispatch.
+# A draft runs a job that ended with no verdict first (keyword: before-tree).
 DISPATCHED: Final[Mapping[fc.Checks, Stage]] = {fc.Checks.RERUN: rechecking}
 DRAFTED: Final[Mapping[fc.E2E, Stage]] = {
     fc.E2E.WANTED: lambda c: DISPATCHED.get(c.facets.readiness.checks, dispatching)(c),

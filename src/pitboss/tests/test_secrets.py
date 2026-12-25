@@ -25,7 +25,8 @@ ANNOTATED = json.dumps([[dict(message=m) for m in ("Process completed.", LINE)]]
 LOG_88 = "the log at repos/o/r/actions/jobs/88/logs"
 # The note of a failed check run of o/r (keyword: before-tree).
 NOTED = Note(check="canonical-files", text=ANNOTATED, repo="o/r")
-UNREAD = FilesUnread(why="RUNS, 'object', '[]'")  # its run, answered [] (before-tree)
+# Its run, answered [] (keyword: before-tree).
+UNREAD = FilesUnread(why="RUNS, 'object', '[]'")
 FIRST = '[{"run_attempt": 1}]'
 FAILED_LOG = json.dumps([{"text": f"##[error]{LINE}\n"}])
 

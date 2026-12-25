@@ -20,7 +20,7 @@ from . import kinds
 from . import workflows
 from .bad import Fields
 from .fields import CHECK_TEXT, job_of, text_of, text_or_empty, whole
-from .handles import FilesRead, Note
+from .handles import FilesUnread, Note
 from .reading import items, joined, one
 
 LOST = (
@@ -31,7 +31,7 @@ SHUTDOWN = re.compile(
     r"^\S+ ##\[error\]The runner has received a shutdown signal\.", re.MULTILINE
 )
 WITHHELD = re.compile(r"^gh: .*\(HTTP (?:403|410)\)$", re.MULTILINE)
-PULL = "pull_request"  # the one event read by where its jobs failed (before-tree)
+PULL = "pull_request"  # the one event read where its jobs failed (keyword: before-tree)
 
 
 def said_lost(row: Fields, note: Note) -> bool:
@@ -160,17 +160,45 @@ def before_tree(note: Note) -> bool:
 
     Returns:
         Whether it is a ``pull_request`` run whose files were read and of whose
-        steps ``workflows.untouched`` says so; files that could not be read, or
-        were not asked for, say nothing of where it failed.
+        steps ``workflows.untouched`` says so; files not read, or not asked for,
+        say nothing of where it failed (``unread_files`` says why).
+    """
+    files = note.workflows
+    if isinstance(files, FilesUnread) or files is None:
+        return False
+    src = kinds.Source.RUNS
+    pulled = text_of(src, one(src, files.run), "event") == PULL
+    return pulled and workflows.untouched(files.files, note.repo, steps_of(note.job))
+
+
+def unread_files(notes: Sequence[Note]) -> Sequence[str]:
+    """Say each failed check whose workflow files could not be read, and why.
+
+    Args:
+        notes: what each failed check run says.
+
+    Returns:
+        One line for each such check: where its job failed is not known.
+    """
+    return [
+        f"{n.check}: its workflow files were not read, so where its job failed is "
+        f"not known: {n.workflows.why}"
+        for n in notes
+        if isinstance(n.workflows, FilesUnread)
+    ]
+
+
+def steps_of(job: str) -> Sequence[tuple[str, str]]:
+    """Read the name and the conclusion of each step of a job.
+
+    Args:
+        job: the answer for the job.
+
+    Returns:
+        Each step's name and conclusion, in order.
     """
     src = kinds.Source.RUNS
-    steps = items(src, "steps", one(src, note.job).get("steps", []))
-    ran = [
+    steps = items(src, "steps", one(src, job).get("steps"))
+    return [
         (text_of(src, s, "name"), text_or_empty(src, s, "conclusion")) for s in steps
     ]
-    match note.workflows:
-        case FilesRead(run=run, files=found):
-            pulled = text_of(src, one(src, run), "event") == PULL
-            return pulled and workflows.untouched(found, note.repo, ran)
-        case _:
-            return False

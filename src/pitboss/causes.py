@@ -10,13 +10,6 @@ lines name a file of another repository that the PR does not have is that file's
 
 A run that ended with no verdict on the PR is ``ended``'s (pitboss#595, #733).
 
-A job that failed, on its first attempt, before any step that may read the PR's
-tree ran (keyword: before-tree; bats-lang/quire#1505, whose runner could not reach
-github.com in ``Set up bats``) ended with no verdict on the PR the same way. Which
-steps may read it is the workflow file's at the head (``workflows.untouched``), never
-a step's name or a log line: a checkout of the PR's repository, an action of it or a
-``run:`` step.
-
 An approved draft that wants its e2e run is dispatched (``DRAFT_NEEDS_E2E``). A failed
 check of the one ``workflow_dispatch`` run of its head (keyword: dispatch-again;
 bats-lang/quire#1492, whose runners could not reach github.com) is not yet one the PR

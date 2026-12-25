@@ -6,7 +6,8 @@ import unittest
 from hamcrest import assert_that, equal_to
 
 from pitboss import ended, workflows
-from pitboss.handles import FilesRead, Note
+from pitboss.bad import Bad
+from pitboss.handles import FilesRead, FilesUnread, Note
 
 OWN = "o/r"
 FILE = """\
@@ -78,6 +79,7 @@ jobs:
 
 # The files read for a pull_request run (keyword: before-tree).
 READ = FilesRead(run=json.dumps([{"event": "pull_request"}]), files=(TWO,))
+NOTE = Note(check="d", text="[]")  # no files asked for (keyword: before-tree)
 
 
 def before(*steps: tuple[str, str]) -> bool:
@@ -134,3 +136,20 @@ class TestBeforeTree(unittest.TestCase):
         """A job with no failed step says nothing of where it failed."""
         steps = [("Set up job", "success"), (SHOWN[0], ""), (SHOWN[1], "")]
         assert_that(before(*steps), equal_to(False))
+
+    def test_a_job_with_no_steps_field_is_bad(self) -> None:
+        """A job answer with no ``steps`` is not read as no failed step."""
+        note = Note(check="c", text="[]", job="[{}]", repo=OWN, workflows=READ)
+        with self.assertRaises(Bad):
+            ended.before_tree(note)
+
+
+class TestUnread(unittest.TestCase):
+    """Workflow files that could not be read say nothing, and say why."""
+
+    def test_unread_files_are_said(self) -> None:
+        """The check's line names what the read said; its job is not run again."""
+        note = Note(check="c", text="[]", job="[{}]", workflows=FilesUnread(why="gone"))
+        said = (ended.before_tree(note), ended.unread_files([note, NOTE]))
+        assert_that(said[0], equal_to(False))
+        assert_that([line.endswith(": gone") for line in said[1]], equal_to([True]))
