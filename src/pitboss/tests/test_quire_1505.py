@@ -40,6 +40,7 @@ TOOLS = (
 AGAIN_1505 = "run its job 155421822598 again\n"
 NOTES = f"repos/{QUIRE}/check-runs/155421822598/annotations"
 RUN = f"repos/{QUIRE}/actions/runs/50377889530"
+FILES = f"repos/{QUIRE}/pulls/1505/files"
 LOST = "The hosted runner lost communication with the server."
 FAILED_1505 = (
     "bats-lang/quire#1505: CHECK_RED -> PUSH: PR #1505: fix the failed checks "
@@ -161,6 +162,15 @@ class TestQuire1505(unittest.TestCase):
         dispatched = {RUN: json.dumps(run)}
         assert_that(run_again(both(dispatched)), equal_to((True, "PUSH", False)))
         assert_that(both(dispatched), equal_to((FAILED_1505, FAILED_1505)))
+
+    def test_a_pr_that_edits_its_workflow_is_the_pr_s(self) -> None:
+        """A PR that changes its workflow file may break ``Set up bats``: CHECK_RED."""
+        pages = json.loads(ANSWERS[FILES])
+        edited = {**pages[0][0], "filename": ".github/workflows/canonical-files.yml"}
+        pages[0].append(edited)
+        own = {FILES: json.dumps(pages)}
+        assert_that(run_again(both(own)), equal_to((True, "PUSH", False)))
+        assert_that(both(own), equal_to((FAILED_1505, FAILED_1505)))
 
     def test_the_answers_are_the_ticket_s(self) -> None:
         """A draft; its canonical-files job failed at its setup; nothing dispatched."""

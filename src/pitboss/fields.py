@@ -234,3 +234,16 @@ def job_of(row: Fields) -> int:
         The job's number, 0 when the run is not a job of Actions.
     """
     return numbers_of(row)[1]
+
+
+def touches(files: Sequence[str], prefix: str) -> bool:
+    """Say whether a PR changes a file under a directory.
+
+    Args:
+        files: the files it changes.
+        prefix: the directory, with its slash.
+
+    Returns:
+        Whether one of them is under it.
+    """
+    return any(name.startswith(prefix) for name in files)

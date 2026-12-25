@@ -218,15 +218,15 @@ def files_of(get: Get, repo: str, row: Fields) -> Files:
 
     Returns:
         The answer for the run, its file at its head and the files it calls; or
-        what the read said when one cannot be read.
+        that one cannot be read.
     """
     answer = get(f"repos/{repo}/actions/runs/{numbers_of(row)[0]}")
     try:
         return FilesRead(
             run=answer, files=workflow_texts(get, where_in(repo, answer), DEPTH)
         )
-    except (Bad, ValueError) as refused:
-        return FilesUnread(why=str(refused))
+    except (Bad, ValueError):
+        return FilesUnread.UNREAD
 
 
 def note_of(get: Get, logs: Get, repo: str, row: Fields) -> Note:

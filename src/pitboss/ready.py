@@ -29,7 +29,6 @@ from . import (
     asks,
     briefs,
     census,
-    ended,
     hub,
     learn,
     machine,
@@ -88,10 +87,9 @@ def read_as_act(
     """
     gates = by.gated(options, call, options.repo)
     texts = hub.fetch(call, options.repo, number)
-    for line in [
-        *vouching.trust_log(texts.commented.comments, texts.commented.permissions),
-        *ended.unread_files(texts.failed.notes),
-    ]:
+    for line in vouching.trust_log(
+        texts.commented.comments, texts.commented.permissions
+    ):
         print(line, file=sys.stderr)
     return by.read(texts, options.repo, number, gates)
 

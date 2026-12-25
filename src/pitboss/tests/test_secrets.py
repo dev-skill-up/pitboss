@@ -26,7 +26,7 @@ LOG_88 = "the log at repos/o/r/actions/jobs/88/logs"
 # The note of a failed check run of o/r (keyword: before-tree).
 NOTED = Note(check="canonical-files", text=ANNOTATED, repo="o/r")
 # Its run, answered [] (keyword: before-tree).
-UNREAD = FilesUnread(why="RUNS, 'object', '[]'")
+UNREAD = FilesUnread.UNREAD
 FIRST = '[{"run_attempt": 1}]'
 FAILED_LOG = json.dumps([{"text": f"##[error]{LINE}\n"}])
 

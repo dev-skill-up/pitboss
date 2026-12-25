@@ -19,7 +19,7 @@ from collections.abc import Sequence
 from . import kinds
 from . import workflows
 from .bad import Fields
-from .fields import CHECK_TEXT, job_of, text_of, text_or_empty, whole
+from .fields import CHECK_TEXT, job_of, text_of, text_or_empty, touches, whole
 from .handles import FilesUnread, Note
 from .reading import items, joined, one
 
@@ -31,6 +31,9 @@ SHUTDOWN = re.compile(
     r"^\S+ ##\[error\]The runner has received a shutdown signal\.", re.MULTILINE
 )
 WITHHELD = re.compile(r"^gh: .*\(HTTP (?:403|410)\)$", re.MULTILINE)
+# A PR's own workflow file names its steps' inputs, as quire's canonical-files.yml
+# gives tools-ref to the checkout and Set up bats (keyword: before-tree).
+WORKFLOWS = ".github/workflows/"
 PULL = "pull_request"  # the one event read where its jobs failed (keyword: before-tree)
 
 
@@ -80,7 +83,7 @@ def first_attempt(note: Note) -> bool:
 
 
 def wants_log(row: Fields, note: Note) -> bool:
-    """Say whether only its job's log can say a failed run lost its runner.
+    """Say whether its job's log and its workflow files are to be read.
 
     Args:
         row: the check run.
@@ -108,7 +111,7 @@ def logged_lost(note: Note) -> bool:
 
 
 def unfinished(
-    reds: Sequence[Fields], notes: Sequence[Note]
+    reds: Sequence[Fields], notes: Sequence[Note], changed: Sequence[str]
 ) -> tuple[Sequence[Fields], Sequence[Fields]]:
     """Split the failed runs by whether they ended with no verdict on the PR.
 
@@ -117,6 +120,7 @@ def unfinished(
     Args:
         reds: the newest run of each failed check.
         notes: what each failed check run says, and its job.
+        changed: the files the PR changes.
 
     Returns:
         The runs that, on their job's first attempt, were cancelled, lost their
@@ -128,12 +132,13 @@ def unfinished(
     ended = [
         row
         for row in reds
-        if job_of(row) and no_verdict(row, said.get(CHECK_TEXT(row, "name"), unread))
+        if job_of(row)
+        and no_verdict(row, said.get(CHECK_TEXT(row, "name"), unread), changed)
     ]
     return ended, [row for row in reds if row not in ended]
 
 
-def no_verdict(row: Fields, note: Note) -> bool:
+def no_verdict(row: Fields, note: Note, changed: Sequence[str]) -> bool:
     """Say whether a failed run of a job ended with no verdict, on a first attempt.
 
     The attempt is read first, so a later attempt never needs its log.
@@ -142,50 +147,38 @@ def no_verdict(row: Fields, note: Note) -> bool:
         row: the check run.
         note: what it says, its job and its job's log; a job or a log that was
             not read, and not withheld, cannot be read.
+        changed: the files the PR changes.
 
     Returns:
         Whether, on its job's first attempt, it was cancelled, lost its runner or
         failed before any step that may read the PR's tree.
     """
     return first_attempt(note) and (
-        said_lost(row, note) or logged_lost(note) or before_tree(note)
+        said_lost(row, note) or logged_lost(note) or before_tree(note, changed)
     )
 
 
-def before_tree(note: Note) -> bool:
+def before_tree(note: Note, changed: Sequence[str]) -> bool:
     """Say whether a job failed before any step that may read the PR's tree ran.
 
     Args:
         note: what was read of the run: its job and the workflow files.
+        changed: the files the PR changes; one of its workflow files makes the
+            steps its own.
 
     Returns:
-        Whether it is a ``pull_request`` run whose files were read and of whose
-        steps ``workflows.untouched`` says so; files not read, or not asked for,
-        say nothing of where it failed (``unread_files`` says why).
+        Whether it is a ``pull_request`` run whose files were read, that changes
+        none of its workflow files, and of whose steps ``workflows.untouched`` says
+        so; files not read, or not asked for, say nothing of where it failed.
     """
     files = note.workflows
     if isinstance(files, FilesUnread) or files is None:
         return False
+    if touches(changed, WORKFLOWS):
+        return False
     src = kinds.Source.RUNS
     pulled = text_of(src, one(src, files.run), "event") == PULL
     return pulled and workflows.untouched(files.files, note.repo, steps_of(note.job))
-
-
-def unread_files(notes: Sequence[Note]) -> Sequence[str]:
-    """Say each failed check whose workflow files could not be read, and why.
-
-    Args:
-        notes: what each failed check run says.
-
-    Returns:
-        One line for each such check: where its job failed is not known.
-    """
-    return [
-        f"{n.check}: its workflow files were not read, so where its job failed is "
-        f"not known: {n.workflows.why}"
-        for n in notes
-        if isinstance(n.workflows, FilesUnread)
-    ]
 
 
 def steps_of(job: str) -> Sequence[tuple[str, str]]:

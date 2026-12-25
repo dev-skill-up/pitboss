@@ -88,9 +88,16 @@ dispatching: Stage = lambda c: held_or(
     c, "dispatch", c.facets.readiness.hold, s.DraftNeedsE2E(pr=pr_of(c))
 )
 # A draft runs a job that ended with no verdict first (keyword: before-tree).
-DISPATCHED: Final[Mapping[fc.Checks, Stage]] = {fc.Checks.RERUN: rechecking}
+DISPATCHED: Final[Mapping[fc.Checks, Stage]] = {
+    fc.Checks.PENDING: dispatching,
+    fc.Checks.GREEN: dispatching,
+    fc.Checks.RECHECK: dispatching,
+    fc.Checks.RERUN: rechecking,
+    fc.Checks.READY_RED: dispatching,
+    fc.Checks.MISSING: dispatching,
+}
 DRAFTED: Final[Mapping[fc.E2E, Stage]] = {
-    fc.E2E.WANTED: lambda c: DISPATCHED.get(c.facets.readiness.checks, dispatching)(c),
+    fc.E2E.WANTED: lambda c: DISPATCHED[c.facets.readiness.checks](c),
     fc.E2E.NOT_WANTED: rows.undrafting,
 }
 CHECKED: Final[Mapping[fc.Checks, Stage]] = {
@@ -258,6 +265,7 @@ TOTAL: Final[Sequence[tuple[Set[enum.Enum], type[enum.Enum]]]] = [
     (GATED.keys(), fc.Gate),
     (CHECKED.keys(), fc.Checks),
     (RELOCKED.keys(), fc.Checks),
+    (DISPATCHED.keys(), fc.Checks),
 ]
 
 

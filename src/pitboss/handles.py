@@ -1,6 +1,7 @@
 """What names a PR, and what a review records of it."""
 
 import dataclasses
+import enum
 
 import types
 from collections.abc import Mapping, Sequence, Set
@@ -127,15 +128,14 @@ class FilesRead:
     files: Sequence[str]
 
 
-@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
-class FilesUnread:
+class FilesUnread(enum.Enum):
     """The workflow files of a failed run, which could not be read.
 
     Attributes:
-        why: what the read said.
+        UNREAD: one of them could not be read.
     """
 
-    why: str
+    UNREAD = enum.auto()
 
 
 Files = FilesRead | FilesUnread
