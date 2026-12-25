@@ -32,10 +32,10 @@ from .fields import (
     CHECK_MOMENT,
     CHECK_TEXT,
     moment,
+    numbers_of,
     text_of,
     text_or_empty,
     whole,
-    numbers_of,
 )
 from .reading import joined, object_of
 

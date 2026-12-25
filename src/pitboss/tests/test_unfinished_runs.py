@@ -18,7 +18,7 @@ from typing import Protocol
 from pitboss import cli, hub, kinds, outcomes, parse, runner
 from pitboss.handles import Note
 
-from . import world
+from . import noted, world
 from .cliworld import fake, run, run_next
 from .doubles import Answering, Table
 from .patterns import has, same
@@ -154,6 +154,7 @@ def own_of(job: int, notes: int, answer: str, log: str) -> Asked:
         f"check-runs/{job}/annotations": saved(f"{notes}-annotations"),
         f"actions/jobs/{job}/logs": log,
         f"actions/jobs/{job}": answer,
+        **noted.READABLE,
     }
     return Own(answers=own, rest=fake(runs={"check-runs": head_of(job)}))
 
@@ -322,10 +323,8 @@ class TestLogWithheld(unittest.TestCase):
     def test_a_refused_job_is_a_failure(self) -> None:
         """The token may not read the job (403): its attempt is unknown, PUSH."""
         own = own_of(CANCELLED, CANCELLED, REFUSED, GONE)
-        has(
-            run_next(cli.main, own)[1],
-            "PUSH: PR #3: fix the failed checks",
-        )
+        out = run_next(cli.main, own)[1]
+        has(out, "PUSH: PR #3: fix the failed checks")
 
     def test_check_ready_reads_past_a_refused_job(self) -> None:
         """check-ready's token has no ``actions: read``: its verdict reads past it."""

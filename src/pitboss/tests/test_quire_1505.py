@@ -15,9 +15,10 @@ import json
 import unittest
 from collections.abc import Mapping, Sequence
 
-from hamcrest import assert_that, equal_to
+from hamcrest import assert_that, contains_string, equal_to
 
 from pitboss import briefs, census, cli, pressing, ready, runner
+from pitboss.bad import failed
 
 from .real import recorded
 from .shapes import answer
@@ -38,6 +39,9 @@ TOOLS = (
 )
 # The job run again, as the end of both lines says it (keyword: before-tree).
 AGAIN_1505 = "run its job 155421822598 again\n"
+# The steps of that job as GitHub answered them, each name and conclusion.
+STEPS = [(s["name"], s["conclusion"]) for s in json.loads(ANSWERS[JOB])[0]["steps"]]
+GONE = "Not Found (HTTP 404)"
 NOTES = f"repos/{QUIRE}/check-runs/155421822598/annotations"
 RUN = f"repos/{QUIRE}/actions/runs/50377889530"
 FILES = f"repos/{QUIRE}/pulls/1505/files"
@@ -112,6 +116,47 @@ def run_again(said: tuple[str, str]) -> tuple[bool, str, bool]:
     return printed == line, action, line.endswith(AGAIN_1505)
 
 
+def changing(path: str, **fields: object) -> Mapping[str, str]:
+    """Change some fields of an object GitHub answered for quire#1505.
+
+    Args:
+        path: its path.
+        **fields: the fields' values.
+
+    Returns:
+        The answer, by path.
+    """
+    return {path: json.dumps([{**json.loads(ANSWERS[path])[0], **fields}])}
+
+
+def stepped(steps: Sequence[tuple[str, str]]) -> Mapping[str, str]:
+    """Give the failed job of quire#1505 other steps.
+
+    Args:
+        steps: each name and conclusion, in order.
+
+    Returns:
+        The answer for the job, by path.
+    """
+    rows = [{"name": name, "conclusion": said} for name, said in steps]
+    return changing(JOB, steps=rows)
+
+
+def recalled(there: str, wanted: str) -> Mapping[str, str]:
+    """Change one place of the workflow quire#1505's run calls.
+
+    Args:
+        there: the text, which the file has once.
+        wanted: what is in its place.
+
+    Returns:
+        The answer for the file, by path.
+    """
+    text = base64.b64decode(json.loads(ANSWERS[CALLED])[0]["content"]).decode()
+    assert_that(text.count(there), equal_to(1))
+    return {CALLED: answer(text.replace(there, wanted))}
+
+
 def edited(name: str) -> Mapping[str, str]:
     """Add a file to the files quire#1505 changes.
 
@@ -141,22 +186,49 @@ class TestQuire1505(unittest.TestCase):
 
     def test_the_tree_checked_out_first_is_the_pr_s(self) -> None:
         """A checkout of the PR before ``Set up bats`` makes its failure the PR's."""
-        page = json.loads(ANSWERS[CALLED])
-        text = base64.b64decode(page[0]["content"]).decode()
-        assert_that(text.count(TOOLS), equal_to(1))
-        own = {CALLED: answer(text.replace(TOOLS, ""))}
+        own = recalled(TOOLS, "")
         assert_that(both(own), equal_to((FAILED_1505, FAILED_1505)))
 
     def test_a_second_attempt_is_the_pr_s(self) -> None:
         """Run again once: a second attempt that fails the same way is CHECK_RED."""
-        job = json.loads(ANSWERS[JOB])
-        job[0]["run_attempt"] = 2
-        assert_that(both({JOB: json.dumps(job)}), equal_to((FAILED_1505, FAILED_1505)))
+        second = changing(JOB, run_attempt=2)
+        assert_that(both(second), equal_to((FAILED_1505, FAILED_1505)))
 
-    def test_a_file_not_read_says_nothing(self) -> None:
-        """A called workflow that cannot be read says nothing: CHECK_RED."""
-        gone = {CALLED: "gh: Not Found (HTTP 404)"}
-        assert_that(both(gone), equal_to((FAILED_1505, FAILED_1505)))
+    def test_a_file_not_read_is_not_the_pr_s(self) -> None:
+        """A run or a workflow file gh refused to read: said as unread, no PUSH."""
+        for path, said in ((RUN, "Bad Gateway (HTTP 502)"), (CALLED, GONE)):
+            with self.subTest(path):
+                found = both({path: failed(path, f"gh: {said}")})
+                action = run_again(found)[:2]
+                assert_that(action, equal_to((True, "READ_REFUSED")))
+                assert_that(found[1], contains_string(f"path={path}, said={said}"))
+
+    def test_a_file_that_is_no_text_is_not_the_pr_s(self) -> None:
+        """A workflow file whose content is not base64 cannot be read: no PUSH."""
+        found = both({CALLED: json.dumps([{"content": "a"}])})
+        assert_that(run_again(found)[:2], equal_to((True, "FILE_BUG")))
+        assert_that(found[1], contains_string("source=WORKFLOW, field=content"))
+
+    def test_a_job_that_failed_as_it_was_set_up_is_run_again(self) -> None:
+        """The answer with only ``Set up job``, failed, and ``Complete job``."""
+        only = stepped([("Set up job", "failure"), ("Complete job", "success")])
+        assert_that(run_again(both(only)), equal_to((True, "RERUN_JOB", True)))
+
+    def test_a_hook_of_the_tools_that_failed_is_run_again(self) -> None:
+        """``Pre Set up bats`` failed, so no step of the file ran."""
+        rest = [(name, "skipped") for name, _ in STEPS[1:-2]]
+        hook = [STEPS[0], ("Pre Set up bats", "failure"), *rest, *STEPS[-2:]]
+        assert_that(run_again(both(stepped(hook))), equal_to((True, "RERUN_JOB", True)))
+
+    def test_a_step_skipped_before_the_failure_did_not_run(self) -> None:
+        """A ``run:`` step before the checkout: skipped, run again; run, the PR's."""
+        steps = "    steps:\n"
+        file = recalled(steps, f"{steps}      - name: Plan\n        run: ./plan\n")
+        for said, wanted in (("skipped", "RERUN_JOB"), ("success", "PUSH")):
+            with self.subTest(said):
+                ran = stepped([STEPS[0], ("Plan", said), *STEPS[1:]])
+                found = run_again(both({**file, **ran}))
+                assert_that(found[:2], equal_to((True, wanted)))
 
     def test_a_lost_runner_on_the_draft_is_run_again(self) -> None:
         """A lost runner of an approved draft's job is run again, not dispatched past.
@@ -171,9 +243,7 @@ class TestQuire1505(unittest.TestCase):
 
     def test_a_run_of_another_event_is_the_pr_s(self) -> None:
         """Only a ``pull_request`` run is read by where its job failed: CHECK_RED."""
-        run = json.loads(ANSWERS[RUN])
-        run[0]["event"] = "workflow_dispatch"
-        dispatched = {RUN: json.dumps(run)}
+        dispatched = changing(RUN, event="workflow_dispatch")
         assert_that(run_again(both(dispatched)), equal_to((True, "PUSH", False)))
         assert_that(both(dispatched), equal_to((FAILED_1505, FAILED_1505)))
 

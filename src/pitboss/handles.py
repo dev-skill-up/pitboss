@@ -130,6 +130,17 @@ class FilesRead:
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
+class FilesUnread:
+    """The workflow files of a failed run, one of which was not read (before-tree).
+
+    Attributes:
+        why: what the parser says of it, the arguments of its ``bad.Bad``.
+    """
+
+    why: Sequence[object]
+
+
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
 class Note:
     """What a failed check run says of its failed lines, as the edge read it.
 
@@ -140,8 +151,8 @@ class Note:
         job: the answer for its job of Actions, which names its attempt; empty for
             a run that is no job of Actions.
         log: the log of that job, as ``runner.text`` reads it; empty likewise.
-        workflows: the run's workflow files, read when the log is; none when the
-            log was not wanted or one could not be read (keyword: before-tree).
+        workflows: the run's workflow files, asked for when its log is, or why one
+            was not read; none when they were not asked for (keyword: before-tree).
     """
 
     check: str
@@ -149,7 +160,7 @@ class Note:
     repo: str
     job: str = ""
     log: str = ""
-    workflows: FilesRead | None = None
+    workflows: FilesRead | FilesUnread | None = None
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)

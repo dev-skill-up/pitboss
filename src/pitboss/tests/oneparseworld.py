@@ -117,6 +117,7 @@ def unsecreted(texts: Texts) -> Texts:
         job=noted.FIRST,
         log=noted.FAILED_LOG,
         repo="o/r",
+        workflows=noted.FILES,
     )
     return noted.noted_as(texts, [note])
 

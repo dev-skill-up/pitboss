@@ -10,7 +10,7 @@ from pitboss import states as s
 from pitboss.handles import Note
 from pitboss.kinds import Action as Verb, Tag
 
-from . import world
+from . import noted, world
 from . import patterns as pat
 from .cliworld import one_issue, run_next
 from .doubles import Answering, Table
@@ -25,7 +25,10 @@ ANNOTATED = json.dumps([[dict(message=m) for m in ("Process completed.", LINE)]]
 LOG_88 = "the log at repos/o/r/actions/jobs/88/logs"
 # The note of a failed check run of o/r (keyword: before-tree).
 NOTED = Note(check="canonical-files", text=ANNOTATED, repo="o/r")
-FIRST = '[{"run_attempt": 1}]'
+# The same of a job of Actions, job 88, on its first attempt.
+NOTED_88 = dataclasses.replace(
+    NOTED, job=noted.FIRST, log=LOG_88, workflows=noted.FILES
+)
 FAILED_LOG = json.dumps([{"text": f"##[error]{LINE}\n"}])
 
 
@@ -58,7 +61,12 @@ def of(
         The state.
     """
     note = Note(
-        check="canonical-files", text=said, job=FIRST, log=FAILED_LOG, repo="o/r"
+        check="canonical-files",
+        text=said,
+        job=noted.FIRST,
+        log=FAILED_LOG,
+        repo="o/r",
+        workflows=noted.FILES,
     )
     texts = world.pull_texts(checks=world.failed(), **who)
     failed = dataclasses.replace(texts.failed, notes=[note])
@@ -104,8 +112,7 @@ class TestNoSecrets(unittest.TestCase):
 
         A green check has none; a failed run with no job of Actions has no job.
         """
-        job = FIRST
-        answers = {"/check-runs/1/annotations": ANNOTATED, "/actions/jobs/88": job}
+        answers = {"/check-runs/1/annotations": ANNOTATED, **noted.READABLE}
 
         def get(path: str) -> str:
             """Answer the annotations and the job of the one failed check run.
@@ -116,11 +123,11 @@ class TestNoSecrets(unittest.TestCase):
             Returns:
                 The answer.
             """
-            return next((v for k, v in answers.items() if path.endswith(k)), "[]")
+            return next((v for k, v in answers.items() if k in path), "[]")
 
         same(
             learn.notes(get, logs, "o/r", world.failed()),
-            [dataclasses.replace(NOTED, job=job, log=LOG_88, workflows=None)],
+            [NOTED_88],
         )
         same(
             learn.notes(get, logs, "o/r", world.failed(None)),

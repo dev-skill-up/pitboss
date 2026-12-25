@@ -11,7 +11,7 @@ import functools
 from collections.abc import Callable, Sequence
 
 from . import kinds
-from .handles import Failed, FilesRead, Input, Note
+from .handles import Failed, FilesRead, FilesUnread, Input, Note
 from . import workflows
 from .fields import CHECK_TEXT, RUN_TEXT, job_of, numbers_of, text_of, whole
 from .bad import Bad, Fields
@@ -227,7 +227,7 @@ def where_in(repo: str, answer: str) -> tuple[str, str, str]:
     return (repo, RUN_TEXT(run, "path").split("@")[0], RUN_TEXT(run, "head_sha"))
 
 
-def files_of(get: Get, repo: str, row: Fields) -> FilesRead | None:
+def files_of(get: Get, repo: str, row: Fields) -> FilesRead | FilesUnread:
     """Read the workflow files a failed job's steps may come from (before-tree).
 
     Args:
@@ -237,13 +237,15 @@ def files_of(get: Get, repo: str, row: Fields) -> FilesRead | None:
 
     Returns:
         The answer for the run, its file at its head, the files it calls and the
-        paths of those in the PR's repository; none when one cannot be read.
+        paths of those in the PR's repository; or which of them was not read.
     """
     answer = get(f"repos/{repo}/actions/runs/{numbers_of(row)[0]}")
     try:
         read = workflow_files(get, where_in(repo, answer), DEPTH)
-    except (Bad, ValueError):
-        return None
+    except Bad as bad:
+        return FilesUnread(why=bad.args)
+    except ValueError as bad:
+        return FilesUnread(why=(kinds.Source.WORKFLOW, "content", str(bad)))
     return FilesRead(
         run=answer,
         files=[text for _, text in read],

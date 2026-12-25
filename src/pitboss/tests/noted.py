@@ -1,15 +1,31 @@
 """The notes the edge reads of a PR's failed check runs, for the tests."""
 
+import base64
 import dataclasses
+import json
 from collections.abc import Sequence
 
 from pitboss import learn
-from pitboss.handles import Note
+from pitboss.handles import FilesRead, Note
 from pitboss.seen import Texts
 
 # The log of a failed job, as ``runner.text`` reads it: its one line is the failure.
 FAILED_LOG = '[{"text": "##[error]Process completed with exit code 1.\\n"}]'
-FIRST = '[{"run_attempt": 1}]'  # the answer for a job on its first attempt
+# The answer for a job on its first attempt, none of whose steps failed.
+FIRST = '[{"run_attempt": 1, "steps": []}]'
+# The answers for its run and its workflow file, which names no step (before-tree).
+WORKFLOW = "jobs:\n"
+CONTENT = base64.b64encode(WORKFLOW.encode()).decode()
+READABLE = {
+    "/actions/jobs/": FIRST,
+    "/actions/runs/": json.dumps(
+        [{"event": "pull_request", "path": ".github/workflows/c.yml", "head_sha": "h"}]
+    ),
+    "/contents/": json.dumps([{"content": CONTENT}]),
+}
+FILES = FilesRead(
+    run=READABLE["/actions/runs/"], files=[WORKFLOW], own=[".github/workflows/c.yml"]
+)
 
 
 def with_notes(texts: Texts) -> Texts:
@@ -43,12 +59,12 @@ def noted_as(texts: Texts, notes: Sequence[Note]) -> Texts:
 
 
 def answer(path: str) -> str:
-    """Answer a read of a failed run: its job's, else none.
+    """Answer a read of a failed run: its job's, its run's and its file's, else none.
 
     Args:
         path: the path.
 
     Returns:
-        ``FIRST`` for a job, ``[]`` for anything else.
+        The one of ``READABLE``, ``[]`` for anything else.
     """
-    return FIRST if "/actions/jobs/" in path else "[]"
+    return next((said for part, said in READABLE.items() if part in path), "[]")

@@ -18,9 +18,9 @@ from collections.abc import Sequence
 
 from . import kinds
 from . import workflows
-from .bad import Fields
+from .bad import Bad, Fields
 from .fields import CHECK_TEXT, job_of, text_of, text_or_empty, whole
-from .handles import Note
+from .handles import FilesUnread, Note
 from .reading import items, joined, one
 
 LOST = (
@@ -142,8 +142,8 @@ def no_verdict(row: Fields, note: Note, changed: Sequence[str]) -> bool:
 
     Args:
         row: the check run.
-        note: what it says, its job and its job's log; a job or a log that was
-            not read, and not withheld, cannot be read.
+        note: what it says, its job, its job's log and its workflow files; a job
+            or a log not read, and not withheld, cannot be read, nor a file not read.
         changed: the files the PR changes.
 
     Returns:
@@ -167,13 +167,20 @@ def before_tree(note: Note, changed: Sequence[str]) -> bool:
 
     Returns:
         Whether it is a ``pull_request`` run whose files were read, none of them
-        changed by the PR, and of whose steps ``workflows.untouched`` says so;
-        files not read, or not asked for, say nothing of where it failed.
+        changed by the PR, and of whose steps ``workflows.untouched`` says so.
+
+    Raises:
+        Bad: when its files were not asked for, or one was not read: where it
+            failed is unknown, not the PR's.
     """
     files = note.workflows
-    if files is None or set(files.own) & set(changed):
-        return False
     src = kinds.Source.RUNS
+    if files is None:
+        raise Bad(src, "workflows", files)
+    if isinstance(files, FilesUnread):
+        raise Bad(*files.why)
+    if set(files.own) & set(changed):
+        return False
     pulled = text_of(src, one(src, files.run), "event") == PULL
     return pulled and workflows.untouched(files.files, note.repo, steps_of(note.job))
 

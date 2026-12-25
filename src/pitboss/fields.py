@@ -1,8 +1,8 @@
 """The typed readers of one field of a decoded object."""
 
 import datetime
-import re
 import functools
+import re
 from collections.abc import Mapping, Sequence, Set
 
 from .bad import Bad, Fields
