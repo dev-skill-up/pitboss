@@ -296,8 +296,7 @@ def steps_in(rows: Sequence[str], own: str) -> Sequence[Step]:
 def untouched(files: Sequence[str], own: str, ran: Sequence[tuple[str, str]]) -> bool:
     """Say whether a job failed before any step that may read the PR's tree ran.
 
-    Its steps are matched, name for name, with a job of the files. A checkout of
-    the PR's repository, an action of it and a ``run:`` step may read the tree.
+    Its steps are matched, name for name, with a job of the files.
 
     Args:
         files: the run's workflow file at the head and the files it calls.

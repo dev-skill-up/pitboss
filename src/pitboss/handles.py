@@ -126,7 +126,7 @@ class FilesRead:
 
     run: str
     files: Sequence[str]
-    own: Sequence[str] = ()
+    own: Sequence[str]
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)

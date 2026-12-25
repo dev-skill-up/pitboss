@@ -78,7 +78,7 @@ jobs:
 
 
 # The files read for a pull_request run (keyword: before-tree).
-READ = FilesRead(run=json.dumps([{"event": "pull_request"}]), files=(TWO,))
+READ = FilesRead(run=json.dumps([{"event": "pull_request"}]), files=(TWO,), own=())
 
 
 def before(*steps: tuple[str, str]) -> bool:
