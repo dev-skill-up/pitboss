@@ -7,7 +7,7 @@ from collections.abc import Mapping
 
 from pitboss import actions, briefs, cli, learn, parse
 from pitboss import states as s
-from pitboss.handles import FilesUnread, Note
+from pitboss.handles import Note
 from pitboss.kinds import Action as Verb, Tag
 
 from . import world
@@ -25,8 +25,6 @@ ANNOTATED = json.dumps([[dict(message=m) for m in ("Process completed.", LINE)]]
 LOG_88 = "the log at repos/o/r/actions/jobs/88/logs"
 # The note of a failed check run of o/r (keyword: before-tree).
 NOTED = Note(check="canonical-files", text=ANNOTATED, repo="o/r")
-# Its run, answered [] (keyword: before-tree).
-UNREAD = FilesUnread.UNREAD
 FIRST = '[{"run_attempt": 1}]'
 FAILED_LOG = json.dumps([{"text": f"##[error]{LINE}\n"}])
 
@@ -120,7 +118,7 @@ class TestNoSecrets(unittest.TestCase):
 
         same(
             learn.notes(get, logs, "o/r", world.failed()),
-            [dataclasses.replace(NOTED, job=job, log=LOG_88, workflows=UNREAD)],
+            [dataclasses.replace(NOTED, job=job, log=LOG_88, workflows=None)],
         )
         same(
             learn.notes(get, logs, "o/r", world.failed(None)),

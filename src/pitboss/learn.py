@@ -11,7 +11,7 @@ import functools
 from collections.abc import Callable, Sequence
 
 from . import kinds
-from .handles import Failed, Files, FilesRead, FilesUnread, Input, Note
+from .handles import Failed, FilesRead, Input, Note
 from . import workflows
 from .fields import CHECK_TEXT, RUN_TEXT, job_of, numbers_of, text_of, whole
 from .bad import Bad, Fields
@@ -53,10 +53,29 @@ def workflow_texts(get: Get, where: tuple[str, str, str], depth: int) -> Sequenc
     Returns:
         The text of each file, the first one first.
     """
+    return [text for _, text in workflow_files(get, where, depth)]
+
+
+def workflow_files(
+    get: Get, where: tuple[str, str, str], depth: int
+) -> Sequence[tuple[tuple[str, str, str], str]]:
+    """Read a workflow file and the workflows it calls, each with where it is.
+
+    Args:
+        get: reads one REST path.
+        where: the repository, the path and the commit of the workflow file.
+        depth: how many levels of called workflows to follow.
+
+    Returns:
+        Where each file is and its text, the first one first.
+    """
     repo, path, ref = where
     text = file_at(get, repo, path, ref)
     called = workflows.called(text, repo, ref) if depth else []
-    return [text, *[t for c in called for t in workflow_texts(get, c, depth - 1)]]
+    return [
+        (where, text),
+        *[f for c in called for f in workflow_files(get, c, depth - 1)],
+    ]
 
 
 def floats(
@@ -208,7 +227,7 @@ def where_in(repo: str, answer: str) -> tuple[str, str, str]:
     return (repo, RUN_TEXT(run, "path").split("@")[0], RUN_TEXT(run, "head_sha"))
 
 
-def files_of(get: Get, repo: str, row: Fields) -> Files:
+def files_of(get: Get, repo: str, row: Fields) -> FilesRead | None:
     """Read the workflow files a failed job's steps may come from (before-tree).
 
     Args:
@@ -217,16 +236,19 @@ def files_of(get: Get, repo: str, row: Fields) -> Files:
         row: the failed check run, a job of Actions.
 
     Returns:
-        The answer for the run, its file at its head and the files it calls; or
-        that one cannot be read.
+        The answer for the run, its file at its head, the files it calls and the
+        paths of those in the PR's repository; none when one cannot be read.
     """
     answer = get(f"repos/{repo}/actions/runs/{numbers_of(row)[0]}")
     try:
-        return FilesRead(
-            run=answer, files=workflow_texts(get, where_in(repo, answer), DEPTH)
-        )
+        read = workflow_files(get, where_in(repo, answer), DEPTH)
     except (Bad, ValueError):
-        return FilesUnread.UNREAD
+        return None
+    return FilesRead(
+        run=answer,
+        files=[text for _, text in read],
+        own=[path for (at, path, _), _ in read if at.lower() == repo.lower()],
+    )
 
 
 def note_of(get: Get, logs: Get, repo: str, row: Fields) -> Note:

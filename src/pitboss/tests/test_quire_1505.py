@@ -112,6 +112,20 @@ def run_again(said: tuple[str, str]) -> tuple[bool, str, bool]:
     return printed == line, action, line.endswith(AGAIN_1505)
 
 
+def edited(name: str) -> Mapping[str, str]:
+    """Add a file to the files quire#1505 changes.
+
+    Args:
+        name: the file.
+
+    Returns:
+        The answer for its files, by path.
+    """
+    pages = json.loads(ANSWERS[FILES])
+    pages[0].append({**pages[0][0], "filename": name})
+    return {FILES: json.dumps(pages)}
+
+
 class TestQuire1505(unittest.TestCase):
     """bats-lang/quire#1505, as GitHub answered every read on 2026-12-18T21:01Z.
 
@@ -165,12 +179,14 @@ class TestQuire1505(unittest.TestCase):
 
     def test_a_pr_that_edits_its_workflow_is_the_pr_s(self) -> None:
         """A PR that changes its workflow file may break ``Set up bats``: CHECK_RED."""
-        pages = json.loads(ANSWERS[FILES])
-        edited = {**pages[0][0], "filename": ".github/workflows/canonical-files.yml"}
-        pages[0].append(edited)
-        own = {FILES: json.dumps(pages)}
+        own = edited(".github/workflows/canonical-files.yml")
         assert_that(run_again(both(own)), equal_to((True, "PUSH", False)))
         assert_that(both(own), equal_to((FAILED_1505, FAILED_1505)))
+
+    def test_an_edit_of_another_workflow_is_run_again(self) -> None:
+        """A workflow file the run did not read cannot break it: run again."""
+        own = edited(".github/workflows/check.yml")
+        assert_that(run_again(both(own)), equal_to((True, "RERUN_JOB", True)))
 
     def test_the_answers_are_the_ticket_s(self) -> None:
         """A draft; its canonical-files job failed at its setup; nothing dispatched."""

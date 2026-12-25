@@ -1,7 +1,6 @@
 """What names a PR, and what a review records of it."""
 
 import dataclasses
-import enum
 
 import types
 from collections.abc import Mapping, Sequence, Set
@@ -122,23 +121,12 @@ class FilesRead:
     Attributes:
         run: the answer for the run, which names its event.
         files: its workflow file at the head and each file it calls.
+        own: the paths of those that are in the PR's repository.
     """
 
     run: str
     files: Sequence[str]
-
-
-class FilesUnread(enum.Enum):
-    """The workflow files of a failed run, which could not be read.
-
-    Attributes:
-        UNREAD: one of them could not be read.
-    """
-
-    UNREAD = enum.auto()
-
-
-Files = FilesRead | FilesUnread
+    own: Sequence[str] = ()
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
@@ -152,8 +140,8 @@ class Note:
             a run that is no job of Actions.
         log: the log of that job, as ``runner.text`` reads it; empty likewise.
         repo: ``owner/name`` of the PR.
-        workflows: the run's workflow files, read when the log is, or why they
-            could not be; none when the log was not wanted (keyword: before-tree).
+        workflows: the run's workflow files, read when the log is; none when the
+            log was not wanted or one could not be read (keyword: before-tree).
     """
 
     check: str
@@ -161,7 +149,7 @@ class Note:
     job: str = ""
     log: str = ""
     repo: str = ""
-    workflows: Files | None = None
+    workflows: FilesRead | None = None
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)

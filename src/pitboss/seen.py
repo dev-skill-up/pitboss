@@ -14,7 +14,7 @@ from .bad import Fields
 from . import causes, pulls, ready_runs
 from . import ended as endings
 from .changes import added_of, files_of
-from .fields import PULL_TEXT, moment, text_or_empty, touches, whole
+from .fields import PULL_TEXT, moment, text_or_empty, whole
 from .reading import joined, one
 from .blocking import still_open
 from .gates import Gates as Gates, holder
@@ -176,7 +176,7 @@ def needs_e2e(files: Sequence[str], labels: Set[str], checks: str) -> bool:
     Returns:
         Whether an e2e run is wanted.
     """
-    changes = touches(files, "e2e/")
+    changes = any(f.startswith("e2e/") for f in files)
     return changes and "e2e" not in labels and not e2e_succeeded(checks)
 
 

@@ -19,8 +19,8 @@ from collections.abc import Sequence
 from . import kinds
 from . import workflows
 from .bad import Fields
-from .fields import CHECK_TEXT, job_of, text_of, text_or_empty, touches, whole
-from .handles import FilesUnread, Note
+from .fields import CHECK_TEXT, job_of, text_of, text_or_empty, whole
+from .handles import Note
 from .reading import items, joined, one
 
 LOST = (
@@ -31,9 +31,6 @@ SHUTDOWN = re.compile(
     r"^\S+ ##\[error\]The runner has received a shutdown signal\.", re.MULTILINE
 )
 WITHHELD = re.compile(r"^gh: .*\(HTTP (?:403|410)\)$", re.MULTILINE)
-# A PR's own workflow file names its steps' inputs, as quire's canonical-files.yml
-# gives tools-ref to the checkout and Set up bats (keyword: before-tree).
-WORKFLOWS = ".github/workflows/"
 PULL = "pull_request"  # the one event read where its jobs failed (keyword: before-tree)
 
 
@@ -163,18 +160,18 @@ def before_tree(note: Note, changed: Sequence[str]) -> bool:
 
     Args:
         note: what was read of the run: its job and the workflow files.
-        changed: the files the PR changes; one of its workflow files makes the
-            steps its own.
+        changed: the files the PR changes; a workflow file of the run in the PR's
+            repository among them names the steps' inputs, as quire's
+            ``canonical-files.yml`` gives ``tools-ref`` to the checkout and to
+            ``Set up bats``, so the steps are its own.
 
     Returns:
-        Whether it is a ``pull_request`` run whose files were read, that changes
-        none of its workflow files, and of whose steps ``workflows.untouched`` says
-        so; files not read, or not asked for, say nothing of where it failed.
+        Whether it is a ``pull_request`` run whose files were read, none of them
+        changed by the PR, and of whose steps ``workflows.untouched`` says so;
+        files not read, or not asked for, say nothing of where it failed.
     """
     files = note.workflows
-    if isinstance(files, FilesUnread) or files is None:
-        return False
-    if touches(changed, WORKFLOWS):
+    if files is None or set(files.own) & set(changed):
         return False
     src = kinds.Source.RUNS
     pulled = text_of(src, one(src, files.run), "event") == PULL
