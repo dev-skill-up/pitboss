@@ -4,12 +4,15 @@ The keyword is check-ready.
 
 ``check-ready`` reads the trusted comments in a form (the plan check, the review),
 so a run that started before the newest of them read the PR as it was: its job is
-run again by itself. It reads the other checks too, so a run that started before the
-newest of them turned green, with none of them red now, is run again as well
-(pitboss#742). A run that started after both read the PR as it is, and its
-failure stands: run again, it would fail again on every sweep. GitHub runs a job
-again only once its workflow run (its check suite) is done, so a failed run of a
-workflow run still going is neither.
+run again by itself. Another check's failure fails it only on the daily relock's PR;
+its verdict on any other PR sets the CI's failures aside (``verdicts.py``). On
+either, a run that started before the newest other check passed, with none of them
+red now, is run again as well (pitboss#742). A skipped check passed nothing: a
+job that needs ``check-ready`` is skipped again after each failure of it, so read as
+passed it would have the job run again on every sweep. A run that started after both
+read the PR as it is, and its failure stands. GitHub runs a job again only once its
+workflow run (its check suite) is done, so a failed run of a workflow run still going
+is neither.
 """
 
 import datetime
@@ -89,18 +92,20 @@ def failures(runs: Sequence[Fields], reds: Sequence[Fields]) -> Sequence[Fields]
 
 
 def greened_at(checks: str, reds: Sequence[Fields]) -> datetime.datetime:
-    """Say when the newest check that ``check-ready`` reads turned green.
+    """Say when the newest check other than ``check-ready`` passed.
 
-    While another check is red, ``check-ready`` run again would read it red again,
-    so no time is given: that check is fixed or run again first. With none red, the
-    newest run of every other check that finished is green.
+    While another check is red no time is given: that check is fixed or run again
+    first. With none red, every other finished check passed or was skipped, and a
+    skipped one gives none either. GitHub lists only the newest run of a
+    check, which does not say whether an earlier one was red, so a check that was
+    still running when ``check-ready`` read the PR counts as one that was red.
 
     Args:
         checks: the check runs of the head, as read.
         reds: the newest run of each failed check.
 
     Returns:
-        When the newest green one finished, the epoch with none or with one red.
+        When the newest passed one finished, the epoch with none or with one red.
     """
     if any(CHECK_TEXT(run, "name") != OWN for run in reds):
         return EPOCH
@@ -108,7 +113,9 @@ def greened_at(checks: str, reds: Sequence[Fields]) -> datetime.datetime:
     done = [
         CHECK_MOMENT(run, "completed_at")
         for run in newest_by_id(Source.CHECKS, runs, "name")
-        if CHECK_TEXT(run, "name") != OWN and CHECK_TEXT_OR_EMPTY(run, "completed_at")
+        if CHECK_TEXT(run, "name") != OWN
+        and CHECK_TEXT_OR_EMPTY(run, "completed_at")
+        and CHECK_TEXT_OR_EMPTY(run, "conclusion") != "skipped"
     ]
     return max(done, default=EPOCH)
 
@@ -144,7 +151,7 @@ def read_until(since: datetime.datetime, bound: bool) -> datetime.datetime:
 
     Args:
         since: when what it reads last changed: the newest trusted comment in a form
-            written, or the newest other check turned green.
+            written, or the newest other check passed.
         bound: whether the PR is bound for the merge queue.
 
     Returns:

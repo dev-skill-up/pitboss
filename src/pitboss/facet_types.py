@@ -238,7 +238,7 @@ class Checks(enum.Enum):
             hand.
         READY_RED: the newest run of ``check-ready`` failed in a done workflow run
             that started after the newest trusted comment in a form and after the
-            newest other check turned green, or with another check red: its failure
+            newest other check passed, or with another check red: its failure
             stands.
         MISSING: no check is running and a check the base requires has no run
             or status at the head (pitboss#595).

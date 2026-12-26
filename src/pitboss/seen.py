@@ -222,7 +222,7 @@ def ready_split(
 
     Returns:
         The jobs that started before the newest trusted comment in a form, written
-        or edited, or before the newest check they read turned green (pitboss#742),
+        or edited, or before the newest other check passed (pitboss#742),
         and the others; every job is the first for a PR bound for the merge queue
         (pitboss#660); and the jobs of a PR bound for it.
     """

@@ -172,7 +172,7 @@ class Reds:
         secrets: the failures of a Dependabot PR for a secret its run is not given.
         recheck: the job of the newest run of ``check-ready`` when it failed in a
             done run that started before the newest trusted comment in a form, or
-            before the newest other check turned green with none red (pitboss#742):
+            before the newest other check passed with none red (pitboss#742):
             it read the PR before it was ready (keyword: check-ready), or any failed
             run of a PR with auto-merge on and no queue entry (pitboss#660).
         failed_ready: that job in any other case: it read the PR as it is, or
