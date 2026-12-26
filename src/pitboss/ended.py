@@ -20,7 +20,7 @@ from . import kinds
 from . import workflows
 from .bad import Bad, Fields
 from .fields import CHECK_TEXT, job_of, text_of, text_or_empty, whole
-from .handles import FilesUnread, Note
+from .handles import FilesRead, FilesUnread, Note
 from .reading import items, joined, one
 
 LOST = (
@@ -169,20 +169,37 @@ def before_tree(note: Note, changed: Sequence[str]) -> bool:
         Whether it is a ``pull_request`` run whose files were read, none of them
         changed by the PR, and of whose steps ``workflows.untouched`` says so.
 
+    """
+    files = pulled(note.workflows)
+    if files is None or set(files.own) & set(changed):
+        return False
+    return workflows.untouched(files.files, note.repo, steps_of(note.job))
+
+
+def pulled(files: FilesRead | FilesUnread | None) -> FilesRead | None:
+    """Take the workflow files of a ``pull_request`` run.
+
+    The event is read first: a run of another event, as Dependabot's own, whose
+    workflow is no file to read, does not need them.
+
+    Args:
+        files: what the edge read, none when it was not asked to.
+
+    Returns:
+        The files, none for a run of another event.
+
     Raises:
-        Bad: when its files were not asked for, or one was not read: where it
+        Bad: when they were not asked for, or one was not read: where the run
             failed is unknown, not the PR's.
     """
-    files = note.workflows
     src = kinds.Source.RUNS
     if files is None:
         raise Bad(src, "workflows", files)
+    if text_of(src, one(src, files.run), "event") != PULL:
+        return None
     if isinstance(files, FilesUnread):
         raise Bad(*files.why)
-    if set(files.own) & set(changed):
-        return False
-    pulled = text_of(src, one(src, files.run), "event") == PULL
-    return pulled and workflows.untouched(files.files, note.repo, steps_of(note.job))
+    return files
 
 
 def steps_of(job: str) -> Sequence[tuple[str, str]]:

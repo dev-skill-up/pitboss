@@ -5,7 +5,7 @@ import dataclasses
 import json
 from collections.abc import Sequence
 
-from pitboss import learn
+from pitboss import learn, workflows
 from pitboss.handles import FilesRead, Note
 from pitboss.seen import Texts
 
@@ -26,6 +26,19 @@ READABLE = {
 FILES = FilesRead(
     run=READABLE["/actions/runs/"], files=[WORKFLOW], own=[".github/workflows/c.yml"]
 )
+
+
+def jobs_in(items: str) -> Sequence[Sequence[workflows.Step]]:
+    """Read the jobs of a workflow file of one job, of a PR of o/r.
+
+    Args:
+        items: the items under its ``steps:``, their dashes at the first column.
+
+    Returns:
+        The steps of each job read.
+    """
+    rows = "".join(f"      {row}\n" for row in items.splitlines())
+    return workflows.jobs_of(f"--- # c\njobs:\n  one:\n    steps:\n{rows}", "o/r")
 
 
 def with_notes(texts: Texts) -> Texts:

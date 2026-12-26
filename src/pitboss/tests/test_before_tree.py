@@ -9,8 +9,10 @@ from hamcrest import assert_that, equal_to
 
 from pitboss import ended, learn, workflows
 from pitboss.bad import Bad
-from pitboss.handles import FilesRead, Note
+from pitboss.handles import FilesRead, FilesUnread, Note
 from pitboss.kinds import Source
+
+from . import noted
 
 OWN = "o/r"
 FILE = """\
@@ -62,7 +64,7 @@ def job_answer(*steps: tuple[str, str]) -> str:
 EACH = [
     ("Run actions/setup-python@v5", False),
     ("Fetch tools", False),
-    ("", False),
+    ("Build ${{ matrix.x }}", False),
     ("Run make", True),
     ("Theirs", True),
     ("Own action", True),
@@ -91,8 +93,19 @@ jobs:
       - uses: other/tools@v1
       - run: make
 """
+# A job in a container, whose last step has the name of a hook.
+CONTAINED = """\
+jobs:
+  contained:
+    container: alpine:3
+    steps:
+      - uses: docker://alpine:3
+      - name: Post it
+        run: make
+"""
+ENDED = [("Stop containers", "success"), ("Complete job", "success")]
 # A job of an action of another repository and one of the PR's own.
-HOOKED = "steps:\n- uses: other/tools@v1\n- uses: o/r/x@v1\n"
+HOOKED = "jobs:\n one:\n  steps:\n  - uses: other/tools@v1\n  - uses: o/r/x@v1\n"
 # Steps whose own words do not say that they leave the PR's tree alone, each under
 # ``steps:`` (keyword: before-tree).
 UNSAID = {
@@ -101,7 +114,6 @@ UNSAID = {
     "a merged mapping": "- <<: *tools\n  uses: other/tools@v1",
     "a mapping on one line": "- {uses: other/tools@v1}",
     "no key": "-",
-    "a value on the next line": "- uses:\n    other/tools@v1",
     "an expression": "- uses: ${{ matrix.tool }}",
     "a local action with a ref": "- uses: ./.github/actions/x@v1",
     "a checkout of a repository by an alias": (
@@ -121,6 +133,7 @@ SAID = {
     "more spaces after the dash": "-   uses: other/tools@v1",
     "a comment first": "- # why\n  uses: other/tools@v1",
     "a quoted value": "- uses: 'other/tools@v1'  # a pin",
+    "a value on the next line": "- uses:\n    other/tools@v1",
 }
 # A script that writes a workflow: its text is no step (keyword: before-tree).
 SCRIPT = """\
@@ -154,9 +167,7 @@ def steps_in(items: str) -> Sequence[tuple[str, bool]]:
     Returns:
         The name GitHub shows for each and whether it may read the PR's tree.
     """
-    rows = "".join(f"      {row}\n" for row in items.splitlines())
-    jobs = workflows.jobs_of(f"jobs:\n  one:\n    steps:\n{rows}", OWN)
-    return [(step.shown, step.reads) for job in jobs for step in job]
+    return [(step.shown, step.reads) for job in noted.jobs_in(items) for step in job]
 
 
 def before(*steps: tuple[str, str], file: str = TWO) -> bool:
@@ -174,6 +185,20 @@ def before(*steps: tuple[str, str], file: str = TWO) -> bool:
     return ended.before_tree(
         Note(check="c", text="[]", job=job, repo=OWN, workflows=read), ()
     )
+
+
+def unread(event: str) -> FilesRead | FilesUnread:
+    """Read the files of a run of an event, whose workflow file cannot be read.
+
+    Args:
+        event: the event.
+
+    Returns:
+        What the edge keeps.
+    """
+    run = json.dumps([{"event": event, "path": "w.yml", "head_sha": "h"}])
+    row = {"details_url": "https://github.com/o/r/actions/runs/7/job/8"}
+    return learn.files_of(lambda path: run if "/runs/" in path else "x", OWN, row)
 
 
 class TestSteps(unittest.TestCase):
@@ -216,10 +241,10 @@ class TestSteps(unittest.TestCase):
                 assert_that(found, equal_to(wanted))
 
     def test_a_steps_key_with_nothing_under_it_has_no_step(self) -> None:
-        """``steps:`` with no item is a job of no step, not an error."""
-        for text in ("steps:", "steps:\n", "  steps:\n\n# why\nname: x"):
+        """``steps:`` with no item is no job to match, not an error."""
+        for text in ("", "jobs:", "jobs:\n a:\n  steps:", "jobs:\n a:\n  steps: *b"):
             with self.subTest(text):
-                assert_that(workflows.jobs_of(text, OWN), equal_to([[]]))
+                assert_that(workflows.jobs_of(text, OWN), equal_to([]))
 
     def test_a_called_workflow_in_a_script_is_not_called(self) -> None:
         """A ``uses:`` line of a script names no workflow to read."""
@@ -267,6 +292,40 @@ class TestBeforeTree(unittest.TestCase):
                 steps = [(hook, "failure"), *rest]
                 assert_that(before(*steps, file=HOOKED), equal_to(wanted))
 
+    def test_github_s_own_steps_are_none_of_the_file_s(self) -> None:
+        """What GitHub runs before a job's steps reads no tree, but for its image."""
+        rest = [("Run alpine:3", "skipped"), ("Post it", "skipped"), *ENDED]
+        for name, wanted in (
+            ("Initialize containers", True),
+            ("Pull alpine:3", True),
+            ("Build other/tools/sub@v1", True),
+            ("Build o/r/sub@v1", False),
+            ("Build the audit", False),
+        ):
+            with self.subTest(name):
+                steps = [("Set up job", "success"), (name, "failure"), *rest]
+                assert_that(before(*steps, file=CONTAINED), equal_to(wanted))
+
+    def test_a_step_named_as_a_hook_is_the_file_s(self) -> None:
+        """A file's ``Post it`` is matched, and is a step like any other."""
+        image = ("Run docker://alpine:3", "failure")
+        for steps, wanted in (
+            ([image, ("Post it", "skipped"), *ENDED], True),
+            ([image, *ENDED], False),
+            ([("Run alpine:3", "success"), ("Post it", "failure"), *ENDED], False),
+        ):
+            with self.subTest(steps[1]):
+                assert_that(before(*steps, file=CONTAINED), equal_to(wanted))
+
+    def test_a_name_with_an_expression_is_any_text(self) -> None:
+        """A matrix job's step is matched by what is written around it."""
+        file = PLANNED.replace("name: Plan", "name: Plan ${{ matrix.x }} it")
+        tail = [("Run other/tools@v1", "failure"), ("Run make", "skipped")]
+        for name, wanted in (("Plan 3 it", True), ("Plan 3", False)):
+            with self.subTest(name):
+                found = before((name, "skipped"), *tail, file=file)
+                assert_that(found, equal_to(wanted))
+
     def test_a_run_step_failed(self) -> None:
         """A ``run:`` step may read the tree, so its failure is the PR's."""
         steps = [(SHOWN[0], "success"), (SHOWN[1], "failure"), ("Post x", "success")]
@@ -283,17 +342,20 @@ class TestBeforeTree(unittest.TestCase):
 
     def test_files_not_read_are_bad(self) -> None:
         """Files not asked for, or not read, do not say that the PR failed it."""
-        row = {"details_url": "https://github.com/o/r/actions/runs/7/job/8"}
-        unread = learn.files_of(lambda path: "x", OWN, row)
         for files, said in (
             (None, (Source.RUNS, "workflows", None)),
-            (unread, (Source.RUNS, "json", "x")),
+            (unread("pull_request"), (Source.WORKFLOW, "json", "x")),
         ):
             with self.subTest(said[1]):
                 note = Note(check="c", text="[]", repo=OWN, workflows=files)
                 with self.assertRaises(Bad) as caught:
                     ended.before_tree(note, ())
                 assert_that(caught.exception.args, equal_to(said))
+
+    def test_files_of_another_event_are_not_needed(self) -> None:
+        """A run of another event is the PR's failure, its files read or not."""
+        note = Note(check="c", text="[]", repo=OWN, workflows=unread("dynamic"))
+        assert_that(ended.before_tree(note, ()), equal_to(False))
 
     def test_a_job_with_no_steps_field_is_bad(self) -> None:
         """A job answer with no ``steps`` is not read as no failed step."""

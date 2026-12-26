@@ -134,9 +134,11 @@ class FilesUnread:
     """The workflow files of a failed run, one of which was not read (before-tree).
 
     Attributes:
+        run: the answer for the run, which names its event.
         why: what the parser says of it, the arguments of its ``bad.Bad``.
     """
 
+    run: str
     why: Sequence[object]
 
 

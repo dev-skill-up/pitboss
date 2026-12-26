@@ -243,9 +243,10 @@ def files_of(get: Get, repo: str, row: Fields) -> FilesRead | FilesUnread:
     try:
         read = workflow_files(get, where_in(repo, answer), DEPTH)
     except Bad as bad:
-        return FilesUnread(why=bad.args)
+        return FilesUnread(run=answer, why=bad.args)
     except ValueError as bad:
-        return FilesUnread(why=(kinds.Source.WORKFLOW, "content", str(bad)))
+        why = (kinds.Source.WORKFLOW, "content", str(bad))
+        return FilesUnread(run=answer, why=why)
     return FilesRead(
         run=answer,
         files=[text for _, text in read],
@@ -316,9 +317,9 @@ def log_wanted(row: Fields, read: Note) -> bool:
 
 
 def notes(get: Get, logs: Get, repo: str, checks: str) -> Sequence[Note]:
-    """Read what each failed check run says of its failed lines.
+    """Read each failed check run: its annotations, its job, its log and its files.
 
-    A check that cannot be read says nothing, so the check is left as it is.
+    Check runs that cannot be read have no notes, so they are left as they are.
 
     Args:
         get: reads one REST path.
@@ -327,7 +328,7 @@ def notes(get: Get, logs: Get, repo: str, checks: str) -> Sequence[Note]:
         checks: the check runs of its head.
 
     Returns:
-        Each failed check's name, annotations, job and log.
+        Each failed check's note (``note_of``), which names the repository.
     """
     try:
         return [note_of(get, logs, repo, row) for row in red_runs(checks)]

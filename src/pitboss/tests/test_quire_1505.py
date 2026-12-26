@@ -116,17 +116,17 @@ def run_again(said: tuple[str, str]) -> tuple[bool, str, bool]:
     return printed == line, action, line.endswith(AGAIN_1505)
 
 
-def changing(path: str, **fields: object) -> Mapping[str, str]:
+def changing(at: str, **fields: object) -> Mapping[str, str]:
     """Change some fields of an object GitHub answered for quire#1505.
 
     Args:
-        path: its path.
+        at: its path.
         **fields: the fields' values.
 
     Returns:
         The answer, by path.
     """
-    return {path: json.dumps([{**json.loads(ANSWERS[path])[0], **fields}])}
+    return {at: json.dumps([{**json.loads(ANSWERS[at])[0], **fields}])}
 
 
 def stepped(steps: Sequence[tuple[str, str]]) -> Mapping[str, str]:
@@ -246,6 +246,16 @@ class TestQuire1505(unittest.TestCase):
         dispatched = changing(RUN, event="workflow_dispatch")
         assert_that(run_again(both(dispatched)), equal_to((True, "PUSH", False)))
         assert_that(both(dispatched), equal_to((FAILED_1505, FAILED_1505)))
+
+    def test_a_file_not_read_of_another_event_is_the_pr_s(self) -> None:
+        """Dependabot's own run has no workflow file to read (404): CHECK_RED."""
+        path = "dynamic/dependabot/dependabot-updates"
+        at = f"repos/{QUIRE}/contents/{path}?ref={HEAD_1505}"
+        gone = {at: failed(at, f"gh: {GONE}")}
+        for event in ("dynamic", "workflow_dispatch"):
+            with self.subTest(event):
+                run = changing(RUN, event=event, path=path)
+                assert_that(both({**run, **gone}), equal_to((FAILED_1505, FAILED_1505)))
 
     def test_a_pr_that_edits_its_workflow_is_the_pr_s(self) -> None:
         """A PR that changes its workflow file may break ``Set up bats``: CHECK_RED."""
