@@ -58,6 +58,17 @@ CANCELLED = {"conclusion": "cancelled"}
 GOING = {"status": "in_progress", "conclusion": None, "completed_at": None}
 # A run of check-ready again, after canonical-files turned green, that failed.
 AGAIN = {"started_at": "2026-12-26T14:12:00Z", "completed_at": "2026-12-26T14:13:00Z"}
+SKIPPED = "play-internal"
+# play-internal as a job that needs check-ready: that run's failure skips it again.
+SKIPPED_AGAIN = {
+    "started_at": "2026-12-26T14:13:02Z",
+    "completed_at": "2026-12-26T14:13:02Z",
+}
+# canonical-files green before check-ready started, so no check it read was red.
+GREEN_BEFORE = {
+    "started_at": "2026-12-26T12:46:31Z",
+    "completed_at": "2026-12-26T12:48:03Z",
+}
 
 
 def checks(changes: Changes) -> str:
@@ -135,6 +146,17 @@ class TestReadyTurnedGreen(unittest.TestCase):
         """A run started after the newest green check read the PR as it is: red."""
         found = [line(case, {OWN: AGAIN}) for case in (RELOCK, REVIEWED)]
         assert_that(found, equal_to(["CHECK_RED -> PUSH"] * 2))
+
+    def test_failed_again_and_skipped_a_job(self) -> None:
+        """A job skipped since turned no light green: run again, it never ends."""
+        changes = {OWN: AGAIN, SKIPPED: SKIPPED_AGAIN}
+        found = [line(case, changes) for case in (RELOCK, REVIEWED)]
+        assert_that(found, equal_to(["CHECK_RED -> PUSH"] * 2))
+
+    def test_a_check_it_read_running_passed(self) -> None:
+        """A check still running when it read the PR and green since counts."""
+        found = [line(case, {CANONICAL: GREEN_BEFORE}) for case in (RELOCK, REVIEWED)]
+        assert_that(found, equal_to(["RECHECK_READY -> RERUN_JOB"] * 2))
 
     def test_another_check_still_red(self) -> None:
         """With canonical-files red, that check is the failure, not check-ready."""
