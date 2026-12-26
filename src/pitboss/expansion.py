@@ -6,7 +6,9 @@ and what it printed, in a fence whose opening line carries the digest the parser
 
 The pull request API stores some texts as others, and the digest would no longer be
 the block's: a character of each is written by its code in an output, and a command
-that holds one is refused (keyword: stored-as-is).
+that holds one is refused (keyword: stored-as-is). A control character an output
+writes out (a backslash, ``u001b``) is stored as printed: only ``gh`` reads it as
+another text, and the digest is the same for both (``digests``, keyword: gh-caret).
 """
 
 import io
