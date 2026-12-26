@@ -19,9 +19,11 @@ REWRITTEN = (
     (re.compile("<link"), "`` &lt;link ``"),
     (re.compile("<Source\\.COMMENTS: 3>"), "`` &lt;Source.COMMENTS: 3&gt; ``"),
     (re.compile("^r(?=echeck\\b)", re.MULTILINE), "\u00b7r\u00b7"),
-    (re.compile("@d(ependabot r)(?=ebase)"), "\u00b7@\u00b7d\u00b7\\1\u00b7"),
+    (re.compile("@d(ependabot r)(?=ebase|ecreate)"), "\u00b7@\u00b7d\u00b7\\1\u00b7"),
     (re.compile("https?://\\S{124,}"), "`` \\g<0> ``"),
 )
+# An address of 124 characters until its tags are written by their code.
+GROWN = f"https://a.b/{'c' * 100}/<img/<img/x\n"
 # What it stored for each character it changed.
 STORED = {0x1B: "^[", 0xA0: " ", 0xFEFF: None}
 
@@ -140,14 +142,20 @@ class TestExpand(unittest.TestCase):
             "a colour code": "\x1b[32m.\x1b[0m\n",
             "a mark of order": "build\t\ufeff2026-12-12T03:17:41Z shell\n",
             "recheck": "text-lint / lint queued\nrecheck queued\n",
-            "a command to a bot": "comment `@dependabot rebase`\n",
+            "a command to a bot": "`@dependabot rebase` or `@dependabot recreate`\n",
             "a long address": f'{{"url":"https://api.github.com/{"a" * 240}"}}\n',
+            "an address with a tag": GROWN,
             "one address in another": f'http://a.b/"{"https://c.d/" * 30}\n',
         }
         for name, output in cases.items():
             with self.subTest(name):
                 body = stored(made("cat x", output))
                 assert_that(says_command(body, "cat x"), equal_to(True))
+
+    def test_a_stored_text_is_not_written_again(self) -> None:
+        """A text written for the API holds nothing the API changes."""
+        once = expansion.storable(GROWN)
+        assert_that(expansion.storable(once), equal_to(once))
 
     def test_a_changed_character_is_written_by_its_code(self) -> None:
         """The block names what it did; an output with none is written as it is."""
@@ -175,6 +183,17 @@ class TestExpand(unittest.TestCase):
         text = expansion.expand("text\n$ ls\nafter\n", said("a\n"), HEAD)
         assert_that(text.startswith("text\n```"), equal_to(True))
         assert_that(text.endswith("```\nafter\n"), equal_to(True))
+
+    def test_only_a_line_feed_starts_a_line(self) -> None:
+        """A prompt after another line break is text: it is neither read nor run."""
+        for apart in "\x0b\x0c\x1c\x85\u2028":
+            with self.subTest(repr(apart)):
+                asked: list[str] = []
+                text = f"note{apart}$ grep '<link' x\n"
+                assert_that(
+                    [expansion.expand(text, keeping(asked), HEAD), asked],
+                    equal_to([text, []]),
+                )
 
     def test_each_command_runs_once_as_written(self) -> None:
         """The shell is asked for each command, as written after the prompt."""
