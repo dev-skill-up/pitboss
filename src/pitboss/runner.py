@@ -26,6 +26,9 @@ class Runner(Protocol):
 # A command of the command line: its options, and what runs ``gh`` and ``git``.
 Command = Callable[[argparse.Namespace, Runner, Runner], int]
 
+# The flag ``gh api`` names when it refuses to print a text with escape sequences.
+ALLOW = "--allow-escape-sequences"
+
 
 def answered(run: Runner, args: Sequence[str], path: str) -> str:
     """Run ``gh`` on one REST path, saying a failure as the parser reads it.
@@ -58,6 +61,30 @@ def get(run: Runner, path: str) -> str:
     return answered(run, ["api", "--paginate", "--slurp", path], path)
 
 
+def whole(run: Runner, args: Sequence[str]) -> str:
+    """Run ``gh api`` for a text that may hold terminal escape sequences.
+
+    The flag is given only when ``gh`` names it: a ``gh`` from before it printed such
+    a text as it is, and fails on a flag it does not know (pitboss#743).
+
+    Args:
+        run: runs ``gh``.
+        args: the arguments of ``gh``, the path last.
+
+    Returns:
+        What ``gh`` printed, escape sequences included.
+
+    Raises:
+        outcomes.Failure: ``gh`` failed, and not for an escape sequence.
+    """
+    try:
+        return run(args)
+    except outcomes.Failure as failure:
+        if ALLOW not in failure.message:
+            raise
+    return run([*args[:-1], ALLOW, args[-1]])
+
+
 def text(run: Runner, path: str) -> str:
     """Read one REST path whose answer is text, not JSON (a job's log).
 
@@ -66,7 +93,10 @@ def text(run: Runner, path: str) -> str:
         path: the path under the API root.
 
     Returns:
-        The text as one object ``{"text": ...}``, slurped as ``get`` answers, or
-        what ``gh`` said when it failed (``answered``).
+        The text, escape sequences included (``whole``), as one object
+        ``{"text": ...}``, slurped as ``get`` answers, or what ``gh`` said when it
+        failed (``answered``).
     """
-    return answered(lambda args: json.dumps([{"text": run(args)}]), ["api", path], path)
+    return answered(
+        lambda args: json.dumps([{"text": whole(run, args)}]), ["api", path], path
+    )
