@@ -4,7 +4,9 @@ The keyword is check-ready.
 
 ``check-ready`` reads the trusted comments in a form (the plan check, the review),
 so a run that started before the newest of them read the PR as it was: its job is
-run again by itself. A run that started after it read the PR as it is, and its
+run again by itself. It reads the other checks too, so a run that started before the
+newest of them turned green, with none of them red now, is run again as well
+(pitboss#742). A run that started after both read the PR as it is, and its
 failure stands: run again, it would fail again on every sweep. GitHub runs a job
 again only once its workflow run (its check suite) is done, so a failed run of a
 workflow run still going is neither.
@@ -14,9 +16,18 @@ import datetime
 from collections.abc import Sequence
 
 from .bad import Fields
-from .fields import CHECK_MOMENT, CHECK_TEXT, suite_of, whole
+from .fields import (
+    CHECK_MOMENT,
+    CHECK_TEXT,
+    CHECK_TEXT_OR_EMPTY,
+    current,
+    newest_by_id,
+    suite_of,
+    whole,
+)
 from .handles import Job
-from .kinds import Source
+from .kinds import EPOCH, Source
+from .reading import joined
 
 OWN = "check-ready"
 # A PR bound for the merge queue has every run read as it was: none is after this.
@@ -77,6 +88,31 @@ def failures(runs: Sequence[Fields], reds: Sequence[Fields]) -> Sequence[Fields]
     return [run for run in settled(runs, reds) if CHECK_TEXT(run, "name") == OWN]
 
 
+def greened_at(checks: str, reds: Sequence[Fields]) -> datetime.datetime:
+    """Say when the newest check that ``check-ready`` reads turned green.
+
+    While another check is red, ``check-ready`` run again would read it red again,
+    so no time is given: that check is fixed or run again first. With none red, the
+    newest run of every other check that finished is green.
+
+    Args:
+        checks: the check runs of the head, as read.
+        reds: the newest run of each failed check.
+
+    Returns:
+        When the newest green one finished, the epoch with none or with one red.
+    """
+    if any(CHECK_TEXT(run, "name") != OWN for run in reds):
+        return EPOCH
+    runs = current(joined(Source.CHECKS, checks))
+    done = [
+        CHECK_MOMENT(run, "completed_at")
+        for run in newest_by_id(Source.CHECKS, runs, "name")
+        if CHECK_TEXT(run, "name") != OWN and CHECK_TEXT_OR_EMPTY(run, "completed_at")
+    ]
+    return max(done, default=EPOCH)
+
+
 def started_before(
     own: Sequence[Fields], since: datetime.datetime, before: bool
 ) -> Sequence[Job]:
@@ -86,7 +122,7 @@ def started_before(
 
     Args:
         own: the failed runs.
-        since: when the newest trusted comment in a form was written.
+        since: when what they read last changed.
         before: whether to name the runs that started before it, or the others.
 
     Returns:
@@ -107,7 +143,8 @@ def read_until(since: datetime.datetime, bound: bool) -> datetime.datetime:
     only a run of the job again can turn it green (pitboss#660).
 
     Args:
-        since: when the newest trusted comment in a form was written.
+        since: when what it reads last changed: the newest trusted comment in a form
+            written, or the newest other check turned green.
         bound: whether the PR is bound for the merge queue.
 
     Returns:

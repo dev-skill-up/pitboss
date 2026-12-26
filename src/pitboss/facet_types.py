@@ -237,8 +237,9 @@ class Checks(enum.Enum):
             its runner (pitboss#595); GitHub runs it again only on a push or by
             hand.
         READY_RED: the newest run of ``check-ready`` failed in a done workflow run
-            that started after the newest trusted comment in a form: it read the PR
-            as it is, so its failure stands.
+            that started after the newest trusted comment in a form and after the
+            newest other check turned green, or with another check red: its failure
+            stands.
         MISSING: no check is running and a check the base requires has no run
             or status at the head (pitboss#595).
     """

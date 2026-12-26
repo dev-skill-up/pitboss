@@ -222,11 +222,13 @@ def ready_split(
 
     Returns:
         The jobs that started before the newest trusted comment in a form, written
-        or edited, and the others; every job is the first for a PR bound for the
-        merge queue (pitboss#660); and the jobs of a PR bound for it.
+        or edited, or before the newest check they read turned green (pitboss#742),
+        and the others; every job is the first for a PR bound for the merge queue
+        (pitboss#660); and the jobs of a PR bound for it.
     """
+    greened = ready_runs.greened_at(texts.checks, red_runs(texts.checks))
     bound = pulls.bound_for_queue(texts.base, pull)
-    since = ready_runs.read_until(formed_at(texts.commented), bound)
+    since = ready_runs.read_until(max(formed_at(texts.commented), greened), bound)
     return (
         ready_runs.started_before(own, since, True),
         ready_runs.started_before(own, since, False),
