@@ -9,9 +9,10 @@ the block's: a character of each is written by its code in an output, and a comm
 that holds one is refused (keyword: stored-as-is).
 """
 
+import io
 import re
 import unicodedata
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 
 from .digests import text_digest
 from .outcomes import Refusal
@@ -28,16 +29,17 @@ HEAD = re.compile(r"[0-9a-f]{40}")
 UNSEEN = {"Cc", "Cf", "Zs", "Zl", "Zp"}
 SEEN = " \t\n\r"
 # It was seen to change ``<link`` and ``<Source`` (every tag that loads a resource is
-# taken as they are), an address with 132 characters or more before a space (one of 156
-# stayed), a line that starts with ``recheck`` and ``@dependabot`` with a command. The
-# last character of a match is the one written by its code.
+# taken as they are), a line that starts with ``recheck`` and ``@dependabot`` with a
+# command. The last character of a match is the one written by its code.
 CHANGED = re.compile(
     r"<(?=(?:link|source|img|image|video|audio|track|iframe|embed|object|input)\b)"
-    r"|https?:(?=//\S{122})"
     r"|^[ \t]*r(?=echeck\b)"
     r"|@(?=dependabot\b)",
     re.IGNORECASE | re.MULTILINE,
 )
+# It was seen to change an address with 132 characters or more before a space (one of
+# 156 stayed). It is matched after the others are coded: a code makes it longer.
+ADDRESS = re.compile(r"https?:(?=//\S{122})", re.IGNORECASE)
 
 Shell = Callable[[str], str]
 
@@ -67,6 +69,18 @@ def coded(character: str) -> str:
     return f"\\u{{{ord(character):x}}}"
 
 
+def coded_last(found: re.Match[str]) -> str:
+    """Write the last character of a match by its code.
+
+    Args:
+        found: the match.
+
+    Returns:
+        The match, its last character written by its code.
+    """
+    return found[0][:-1] + coded(found[0][-1])
+
+
 def storable(text: str) -> str:
     """Write a text so that the pull request API stores it as written.
 
@@ -76,11 +90,11 @@ def storable(text: str) -> str:
     Returns:
         The text, each character the API changes written by its code.
     """
-    shown = (
+    shown = "".join(
         c if c in SEEN or unicodedata.category(c) not in UNSEEN else coded(c)
         for c in text
     )
-    return CHANGED.sub(lambda m: m[0][:-1] + coded(m[0][-1]), "".join(shown))
+    return ADDRESS.sub(coded_last, CHANGED.sub(coded_last, shown))
 
 
 def block(command: str, output: str, head: str) -> str:
@@ -114,6 +128,18 @@ def command_of(line: str) -> str:
     return line.removeprefix(PROMPT).rstrip("\n")
 
 
+def lines_of(template: str) -> Iterable[str]:
+    """Split a template where the parser does, at a line feed alone.
+
+    Args:
+        template: the text.
+
+    Returns:
+        Its lines, each with its line feed.
+    """
+    return io.StringIO(template, newline="\n")
+
+
 def check(template: str) -> None:
     """Refuse a template whose blocks the API would not store as written.
 
@@ -123,7 +149,7 @@ def check(template: str) -> None:
     Raises:
         Refusal: a command holds what the pull request API changes.
     """
-    for line in template.split("\n"):
+    for line in lines_of(template):
         if line.startswith(PROMPT) and storable(line) != line:
             raise Refusal(
                 "a command holds what the pull request API changes, a character of"
@@ -146,7 +172,7 @@ def expand(template: str, shell: Shell, head: str) -> str:
     """
     check(template)
     out: list[str] = []
-    for line in template.splitlines(keepends=True):
+    for line in lines_of(template):
         command = command_of(line)
         out.append(
             block(command, shell(command), head) if line.startswith(PROMPT) else line
