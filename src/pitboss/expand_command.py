@@ -2,8 +2,9 @@
 
 import argparse
 import pathlib
+import sys
 
-from . import expansion, hub
+from . import expansion, hub, outcomes
 
 
 def expand_command(
@@ -17,9 +18,13 @@ def expand_command(
         git: runs ``git``, for the commit the commands ran at.
 
     Returns:
-        The exit status.
+        The exit status, 1 when a command is refused.
     """
     text = pathlib.Path(options.template).read_text()
     head = git(["rev-parse", "HEAD"]).strip()
-    print(expansion.expand(text, options.shell, head), end="")
+    try:
+        print(expansion.expand(text, options.shell, head), end="")
+    except outcomes.Refusal as refusal:
+        print(f"expand: refused: {refusal}", file=sys.stderr)
+        return 1
     return 0
