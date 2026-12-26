@@ -6,7 +6,7 @@ import pathlib
 import re
 import tempfile
 import unittest
-from collections.abc import Callable
+from collections.abc import Callable, MutableSequence
 
 from hamcrest import assert_that, contains_string, equal_to
 
@@ -30,6 +30,23 @@ def said(output: str) -> Callable[[str], str]:
         The shell.
     """
     return lambda command: output
+
+
+def keeping(asked: MutableSequence[str]) -> Callable[[str], str]:
+    """A shell that keeps each command it is asked for.
+
+    Args:
+        asked: where it keeps them.
+
+    Returns:
+        The shell.
+    """
+
+    def shell(command: str) -> str:
+        asked.append(command)
+        return "x\n"
+
+    return shell
 
 
 def says_command(made: str, command: str) -> bool:
@@ -118,6 +135,17 @@ class TestExpand(unittest.TestCase):
                 body = stored(made("cat x", output))
                 assert_that(says_command(body, "cat x"), equal_to(True))
 
+    def test_a_changed_character_is_written_by_its_code(self) -> None:
+        """The block names what it did; an output with none is written as it is."""
+        assert_that(
+            made("cat x", "a\xa0b <LINK c <div> \u200b\n"),
+            contains_string(
+                "\na\\u{a0}b \\u{3c}LINK c <div> \\u{200b}\n" + expansion.CODED + "```"
+            ),
+        )
+        plain = "\ta <linked> \u00b7 \u203a\n"
+        assert_that(made("cat x", plain), contains_string(f"\n{plain}```"))
+
     def test_the_marker_for_output_without_a_newline(self) -> None:
         """The block is closed by the marker, not by the end of the output."""
         assert_that(made("printf a", "a"), contains_string(expansion.NO_NEWLINE))
@@ -137,12 +165,7 @@ class TestExpand(unittest.TestCase):
     def test_each_command_runs_once_as_written(self) -> None:
         """The shell is asked for each command, as written after the prompt."""
         asked: list[str] = []
-
-        def shell(command: str) -> str:
-            asked.append(command)
-            return "x\n"
-
-        expansion.expand("$ one\n$ two  \nplain\n", shell, HEAD)
+        expansion.expand("$ one\n$ two  \nplain\n", keeping(asked), HEAD)
         assert_that(asked, equal_to(["one", "two  "]))
 
     def test_an_edited_block_stays(self) -> None:
@@ -151,27 +174,51 @@ class TestExpand(unittest.TestCase):
         assert_that(says_command(edited, "ls"), equal_to(False))
 
 
+def run(template: str, shell: Callable[[str], str]) -> tuple[int, str]:
+    """Run ``expand`` on a template.
+
+    Args:
+        template: the text.
+        shell: runs its commands.
+
+    Returns:
+        The exit status and what it printed on either stream.
+    """
+    out = io.StringIO()
+    with contextlib.ExitStack() as stack:
+        where = stack.enter_context(tempfile.TemporaryDirectory())
+        stack.enter_context(contextlib.redirect_stdout(out))
+        stack.enter_context(contextlib.redirect_stderr(out))
+        path = pathlib.Path(where) / "t.md"
+        path.write_text(template)
+        code = cli.main(
+            ["expand", str(path)],
+            git=lambda a: HEAD + "\n",
+            ambient=ambients.Ambient(shell=shell),
+        )
+    return code, out.getvalue()
+
+
 class TestExpandCommand(unittest.TestCase):
     """The command line."""
 
     def test_expand_prints_the_blocks(self) -> None:
         """``expand`` reads a file, runs it at the checkout's head and prints."""
-        out = io.StringIO()
-        with contextlib.ExitStack() as stack:
-            where = stack.enter_context(tempfile.TemporaryDirectory())
-            stack.enter_context(contextlib.redirect_stdout(out))
-            path = pathlib.Path(where) / "t.md"
-            path.write_text("$ echo hi\n")
-            code = cli.main(
-                ["expand", str(path)],
-                git=lambda a: HEAD + "\n",
-                ambient=ambients.Ambient(shell=said("hi\n")),
-            )
+        code, out = run("$ echo hi\n", said("hi\n"))
         assert_that(code, equal_to(0))
-        assert_that(
-            out.getvalue(), contains_string(f" head={HEAD}\n$ echo hi\nhi\n```")
+        assert_that(out, contains_string(f" head={HEAD}\n$ echo hi\nhi\n```"))
+        assert_that(says_command(out, "echo hi"), equal_to(True))
+
+    def test_a_command_the_api_changes_is_refused(self) -> None:
+        """Its reason is said, and no command of the template ran."""
+        asked: list[str] = []
+        code, out = run("$ ls\n$ grep '<link ' x\n", keeping(asked))
+        assert_that([code, asked], equal_to([1, []]))
+        said_why = (
+            "expand: refused: a command holds a character the pull request API"
+            " changes, written here by its code: grep '\\u{3c}link ' x\n"
         )
-        assert_that(says_command(out.getvalue(), "echo hi"), equal_to(True))
+        assert_that(out, equal_to(said_why))
 
     def test_call_shell_gives_both_streams(self) -> None:
         """The real shell: standard output and error together, whatever the status."""
