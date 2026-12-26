@@ -157,7 +157,7 @@ class TestExpand(unittest.TestCase):
                 "\na\\u{a0}b \\u{3c}LINK c <div> \\u{200b}\n" + expansion.CODED + "```"
             ),
         )
-        plain = "\ta <linked> \u00b7 \u203a\n"
+        plain = f"\ta <linked> \u00b7 \u203a a recheck\nhttps://a.b/{'c' * 100}\n"
         assert_that(made("cat x", plain), contains_string(f"\n{plain}```"))
 
     def test_the_marker_for_output_without_a_newline(self) -> None:
@@ -229,8 +229,9 @@ class TestExpandCommand(unittest.TestCase):
         code, out = run("$ ls\n$ grep '<link ' x\n", keeping(asked))
         assert_that([code, asked], equal_to([1, []]))
         said_why = (
-            "expand: refused: a command holds a character the pull request API"
-            " changes, written here by its code: grep '\\u{3c}link ' x\n"
+            "expand: refused: a command holds what the pull request API changes, a"
+            " character of it written here by its code: grep '\\u{3c}link ' x (a"
+            " redirect is kept with a space after its <)\n"
         )
         assert_that(out, equal_to(said_why))
 

@@ -4,9 +4,9 @@ A line that starts with ``$ `` is a command. Its block is the command as written
 and what it printed, in a fence whose opening line carries the digest the parser
 (``digests.collapse``) checks, so a block a person typed is told from one made here.
 
-The pull request API stores some characters as others, and the digest would no longer
-be the block's: an output's are written by their code, and a command that holds one
-is refused (keyword: stored-as-is).
+The pull request API stores some texts as others, and the digest would no longer be
+the block's: a character of each is written by its code in an output, and a command
+that holds one is refused (keyword: stored-as-is).
 """
 
 import re
@@ -19,18 +19,24 @@ from .outcomes import Refusal
 MARK = "pitboss-expand"
 PROMPT = "$ "
 NO_NEWLINE = "\\ No newline at end of output\n"
-CODED = "\\ Written as \\u{code}: characters the pull request API changes\n"
+CODED = "\\ Written as \\u{code}: the pull request API changes it\n"
 MIN_FENCE = 3
 TICKS = re.compile(r"`+")
 HEAD = re.compile(r"[0-9a-f]{40}")
-# The API was seen to change U+00A0, U+001B, ``<link`` and ``<Source``. Every white
-# space but the space and a line's own, every control character and every tag that
-# loads a resource is taken as they are.
+# The API was seen to change U+00A0, U+001B and U+FEFF: every white space but the
+# space and a line's own and every control or format character is taken as they are.
 UNSEEN = {"Cc", "Cf", "Zs", "Zl", "Zp"}
 SEEN = " \t\n\r"
-LOADING = re.compile(
-    r"<(?=(?:link|source|img|image|video|audio|track|iframe|embed|object|input)\b)",
-    re.IGNORECASE,
+# It was seen to change ``<link`` and ``<Source`` (every tag that loads a resource is
+# taken as they are), an address with 132 characters or more before a space (one of 156
+# stayed), a line that starts with ``recheck`` and ``@dependabot`` with a command. The
+# last character of a match is the one written by its code.
+CHANGED = re.compile(
+    r"<(?=(?:link|source|img|image|video|audio|track|iframe|embed|object|input)\b)"
+    r"|https?:(?=//\S{122})"
+    r"|^[ \t]*r(?=echeck\b)"
+    r"|@(?=dependabot\b)",
+    re.IGNORECASE | re.MULTILINE,
 )
 
 Shell = Callable[[str], str]
@@ -74,7 +80,7 @@ def storable(text: str) -> str:
         c if c in SEEN or unicodedata.category(c) not in UNSEEN else coded(c)
         for c in text
     )
-    return coded("<").join(LOADING.split("".join(shown)))
+    return CHANGED.sub(lambda m: m[0][:-1] + coded(m[0][-1]), "".join(shown))
 
 
 def block(command: str, output: str, head: str) -> str:
@@ -115,13 +121,14 @@ def check(template: str) -> None:
         template: the text.
 
     Raises:
-        Refusal: a command holds a character the pull request API changes.
+        Refusal: a command holds what the pull request API changes.
     """
     for line in template.split("\n"):
         if line.startswith(PROMPT) and storable(line) != line:
             raise Refusal(
-                "a command holds a character the pull request API changes, written"
-                f" here by its code: {storable(command_of(line))}"
+                "a command holds what the pull request API changes, a character of"
+                f" it written here by its code: {storable(command_of(line))}"
+                " (a redirect is kept with a space after its <)"
             )
 
 
