@@ -3,6 +3,7 @@
 import contextlib
 import io
 import pathlib
+import re
 import tempfile
 import unittest
 from collections.abc import Callable
@@ -13,6 +14,10 @@ from pitboss import ambients, cli, digests, expansion, hub
 
 HEAD = "c" * 40
 PLAN = "## Plan\n"
+# A tag the pull request API rewrote inside a fence, up to what it changed.
+TAG = re.compile(r"<(link |Source\.COMMENTS: 3>)")
+# What it stored for each character it changed.
+STORED = {0x1B: "^[", 0xA0: " "}
 
 
 def said(output: str) -> Callable[[str], str]:
@@ -40,6 +45,22 @@ def says_command(made: str, command: str) -> bool:
     return digests.plan_digests(PLAN + made) == digests.plan_digests(
         f"{PLAN}$ {command}\n"
     )
+
+
+def stored(body: str) -> str:
+    """Store a body as the pull request API stored these (keyword: stored-as-is).
+
+    U+00A0 is quire#1512's, ``<link `` is quire#1506's (its escaped form is as
+    quire#1356 holds it), the enum's repr and U+001B are pitboss#707's.
+
+    Args:
+        body: the body written.
+
+    Returns:
+        The body read back.
+    """
+    tags = TAG.sub(lambda tag: f"`` &lt;{tag[1].replace('>', '&gt;')} ``", body)
+    return tags.translate(STORED)
 
 
 def made(command: str, output: str, head: str = HEAD) -> str:
@@ -83,6 +104,19 @@ class TestExpand(unittest.TestCase):
                 assert_that(
                     says_command(made(command, output), command), equal_to(True)
                 )
+
+    def test_a_stored_block_has_its_digest(self) -> None:
+        """What the API changes in a body is not written as it is (pitboss#734)."""
+        cases = {
+            "U+00A0": "Chapter\xa01 \u00b7 page\xa01 of 1 in chapter\n",
+            "a link": '      <link rel="icon" href="icon-...\n',
+            "an enum": "comments not read for trust: (<Source.COMMENTS: 3>, 'x')\n",
+            "a colour code": "\x1b[32m.\x1b[0m\n",
+        }
+        for name, output in cases.items():
+            with self.subTest(name):
+                body = stored(made("cat x", output))
+                assert_that(says_command(body, "cat x"), equal_to(True))
 
     def test_the_marker_for_output_without_a_newline(self) -> None:
         """The block is closed by the marker, not by the end of the output."""
