@@ -171,11 +171,12 @@ class Reds:
         causes: the failures a file of another repository causes.
         secrets: the failures of a Dependabot PR for a secret its run is not given.
         recheck: the job of the newest run of ``check-ready`` when it failed in a
-            done run that started before the newest trusted comment in a form: it
-            read the PR before it was ready (keyword: check-ready), or any failed
+            done run that started before the newest trusted comment in a form, or
+            before the newest other check passed with none red (pitboss#742):
+            it read the PR as it was (keyword: check-ready), or any failed
             run of a PR with auto-merge on and no queue entry (pitboss#660).
-        failed_ready: that job when its run started after that comment: it read
-            the PR as it is.
+        failed_ready: that job in any other case: it read the PR as it is, or
+            another check is still red.
         queued: the failed runs of a PR bound for the merge queue, which
             ``check-ready`` reads of its own PR too (pitboss#660).
         unfinished: the jobs whose newest run ended with no verdict on the PR, on

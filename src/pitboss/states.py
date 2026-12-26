@@ -217,9 +217,9 @@ class ChecksPending:
 class RecheckReady:
     """Approved and ready, and the newest run of a job at the head has no verdict.
 
-    ``check-ready``'s run read the PR before it was ready (keyword: check-ready), or
-    a first attempt was cancelled or lost its runner (pitboss#595); GitHub runs it
-    again only on a push or by hand, so its job is run again.
+    ``check-ready`` started before the PR was ready (keyword: check-ready) or another
+    check passed, none red now (pitboss#742), or a first attempt was cancelled or lost
+    its runner (pitboss#595). GitHub reruns it only on a push or by hand: we rerun it.
 
     Attributes:
         pr: the PR.
