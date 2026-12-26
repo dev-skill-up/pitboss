@@ -232,8 +232,9 @@ class Checks(enum.Enum):
         PENDING: a check is not green, and one is running or none is required.
         GREEN: every check is green.
         RECHECK: the newest run of a job failed with no verdict on the PR as it is,
-            in a workflow run that is done: ``check-ready`` ran before the PR was
-            ready (keyword: check-ready), or a first attempt was cancelled or lost
+            in a workflow run that is done: ``check-ready`` started before the PR
+            was ready (keyword: check-ready) or before another check passed, with
+            none red now (pitboss#742), or a first attempt was cancelled or lost
             its runner (pitboss#595); GitHub runs it again only on a push or by
             hand.
         READY_RED: the newest run of ``check-ready`` failed in a done workflow run
