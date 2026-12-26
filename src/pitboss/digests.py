@@ -4,6 +4,8 @@ import hashlib
 import re
 from collections.abc import Sequence
 
+from . import prose
+
 PLAN_SECTION = re.compile(r"^## Plan\n.*?(?=^## |\Z)", re.M | re.S)
 
 
@@ -51,6 +53,8 @@ def collapse(block: re.Match[str]) -> str:
 def plan_digests(body: str) -> Sequence[str]:
     """Digest the Plan section of a PR body, the heading included.
 
+    It ends at the next heading; a line of a fenced block is none (``prose``).
+
     Args:
         body: the PR body.
 
@@ -59,10 +63,10 @@ def plan_digests(body: str) -> Sequence[str]:
         run and job ids of Actions addresses dropped, then the same with the ids
         kept. Empty when the body has no Plan section.
     """
-    found = PLAN_SECTION.search(body)
+    found = PLAN_SECTION.search(prose.blanked(body, [prose.FENCE]))
     if found is None:
         return []
-    collapsed = EXPANDED.sub(collapse, found.group(0))
+    collapsed = EXPANDED.sub(collapse, body[slice(*found.span())])
     return [
         text_digest(RUN_ADDRESS.sub(r"\1/actions/runs", collapsed)),
         text_digest(collapsed),
