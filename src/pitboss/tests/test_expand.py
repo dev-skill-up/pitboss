@@ -133,6 +133,15 @@ class TestExpand(unittest.TestCase):
                     says_command(made(command, output), command), equal_to(True)
                 )
 
+    def test_a_heading_in_a_block_ends_no_plan(self) -> None:
+        """The rows after an output's line that starts ``## `` count (pitboss#738)."""
+        want = digests.plan_digests(f"{PLAN}$ cat x\n$ ls\n")
+        for line in ("x Plan", "## Plan", "## Execution"):
+            with self.subTest(line):
+                rows = made("cat x", f"{line}\n") + made("ls", "a\n")
+                body = f"{PLAN}{rows}## Execution\ndone\n"
+                assert_that(digests.plan_digests(body), equal_to(want))
+
     def test_a_stored_block_has_its_digest(self) -> None:
         """What the API changes in a body is not written as it is (pitboss#734)."""
         cases = {
