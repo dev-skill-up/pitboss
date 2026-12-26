@@ -20,9 +20,30 @@ RUN_ADDRESS = re.compile(
     r"(https://github\.com/[\w.-]+/[\w.-]+)/actions/runs/\d+(?:/job/\d+)?"
 )
 
+# A control character written out as JSON writes it (keyword: gh-caret). ``gh api``
+# changes it in every JSON answer it reads, to caret notation: ``\u001b`` is read
+# as ``\^[``, though GitHub stores it as written. Tab, line feed, vertical tab and
+# carriage return are left.
+WRITTEN_OUT = re.compile(r"\\u00((?i:0[0-8cef]|[189][0-9a-f]))")
+
+
+def caret(found: re.Match[str]) -> str:
+    """Say a written-out control character as ``gh`` reads it.
+
+    Args:
+        found: a match of ``WRITTEN_OUT``.
+
+    Returns:
+        A backslash and its caret notation.
+    """
+    return f"\\^{chr(ord('@') + int(found[1], 16) % 32)}"
+
 
 def text_digest(text: str) -> str:
     """Digest a text: line endings as ``\\n``, no trailing white space.
+
+    A text has the digest of what ``gh`` reads of it (keyword: gh-caret), so one
+    digest checks it as it was written, as it is stored and as it is read.
 
     Args:
         text: the text.
@@ -30,7 +51,7 @@ def text_digest(text: str) -> str:
     Returns:
         The first 16 hex digits of its SHA-256.
     """
-    plain = re.sub(r"\r\n?", "\n", text).rstrip()
+    plain = WRITTEN_OUT.sub(caret, re.sub(r"\r\n?", "\n", text)).rstrip()
     return hashlib.sha256(plain.encode()).hexdigest()[:16]
 
 
