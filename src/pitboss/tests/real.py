@@ -9,7 +9,8 @@ the body fixes, and ``permissions/<login>`` for a commenter's permission on the
 repository (keyword: trust): ``.json`` for an answer, ``.txt`` for what
 ``hub.get`` gives when gh fails (its error line).
 A test names its own check runs; ``check-runs`` (of the head) is kept where a
-test reads them as GitHub gave them (quire#1239 and quire#1348, pitboss#595).
+test reads them as GitHub gave them (quire#1239 and quire#1348, pitboss#595;
+quire#1447 at 51c175d on 2026-12-26, its PR read at a later head, pitboss#742).
 """
 
 import dataclasses
