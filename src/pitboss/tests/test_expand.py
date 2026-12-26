@@ -14,10 +14,16 @@ from pitboss import ambients, cli, digests, expansion, hub
 
 HEAD = "c" * 40
 PLAN = "## Plan\n"
-# A tag the pull request API rewrote inside a fence, up to what it changed.
-TAG = re.compile(r"<(link |Source\.COMMENTS: 3>)")
+# What the pull request API stored for what it matches, inside a fence.
+REWRITTEN = (
+    (re.compile("<link"), "`` &lt;link ``"),
+    (re.compile("<Source\\.COMMENTS: 3>"), "`` &lt;Source.COMMENTS: 3&gt; ``"),
+    (re.compile("^r(?=echeck\\b)", re.MULTILINE), "\u00b7r\u00b7"),
+    (re.compile("@d(ependabot r)(?=ebase)"), "\u00b7@\u00b7d\u00b7\\1\u00b7"),
+    (re.compile("https?://\\S{124,}"), "`` \\g<0> ``"),
+)
 # What it stored for each character it changed.
-STORED = {0x1B: "^[", 0xA0: " "}
+STORED = {0x1B: "^[", 0xA0: " ", 0xFEFF: None}
 
 
 def said(output: str) -> Callable[[str], str]:
@@ -67,8 +73,10 @@ def says_command(made: str, command: str) -> bool:
 def stored(body: str) -> str:
     """Store a body as the pull request API stored these (keyword: stored-as-is).
 
-    U+00A0 is quire#1512's, ``<link `` is quire#1506's (its escaped form is as
-    quire#1356 holds it), the enum's repr and U+001B are pitboss#707's.
+    U+00A0 is quire#1512's and ``<link`` quire#1506's (its escaped form as
+    quire#1356 holds it), the enum's repr and U+001B pitboss#707's, ``recheck`` and
+    the long run from an address quire#1429's, U+FEFF bats#792's and the command to
+    Dependabot quire#1381's.
 
     Args:
         body: the body written.
@@ -76,8 +84,9 @@ def stored(body: str) -> str:
     Returns:
         The body read back.
     """
-    tags = TAG.sub(lambda tag: f"`` &lt;{tag[1].replace('>', '&gt;')} ``", body)
-    return tags.translate(STORED)
+    for changed, form in REWRITTEN:
+        body = changed.sub(form, body)
+    return body.translate(STORED)
 
 
 def made(command: str, output: str, head: str = HEAD) -> str:
@@ -129,6 +138,11 @@ class TestExpand(unittest.TestCase):
             "a link": '      <link rel="icon" href="icon-...\n',
             "an enum": "comments not read for trust: (<Source.COMMENTS: 3>, 'x')\n",
             "a colour code": "\x1b[32m.\x1b[0m\n",
+            "a mark of order": "build\t\ufeff2026-12-12T03:17:41Z shell\n",
+            "recheck": "text-lint / lint queued\nrecheck queued\n",
+            "a command to a bot": "comment `@dependabot rebase`\n",
+            "a long address": f'{{"url":"https://api.github.com/{"a" * 240}"}}\n',
+            "one address in another": f'http://a.b/"{"https://c.d/" * 30}\n',
         }
         for name, output in cases.items():
             with self.subTest(name):
