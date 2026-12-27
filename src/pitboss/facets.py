@@ -5,6 +5,7 @@ The parser reads a PR into a ``Facets``; the parser's tables are a total functio
 exactly one state by construction.
 """
 
+import dataclasses
 from collections.abc import Sequence
 
 from . import facet_types as ft
@@ -230,19 +231,6 @@ def gate_of(r: Seen) -> ft.Gate:
     return ft.Gate.MISSING if on else ft.Gate.OPEN
 
 
-def hold_of(r: Seen) -> ft.Hold:
-    """Read what withholds the writes of the PR.
-
-    Args:
-        r: what was read.
-
-    Returns:
-        The facet.
-    """
-    held = {"hold label": ft.Hold.LABEL, "hold": ft.Hold.HOLD}
-    return held.get(r.flags.held, ft.Hold.PRESSURE if r.flags.pressed else ft.Hold.NONE)
-
-
 def standing_of(r: Seen) -> ft.Standing:
     """Read where a PR stands in its repository.
 
@@ -277,7 +265,8 @@ def readiness_of(r: Seen) -> ft.Readiness:
         e2e=ft.E2E.WANTED if r.flags.e2e else ft.E2E.NOT_WANTED,
         gate=gate_of(r),
         checks=ft.Checks.RECHECK if r.flags.reds.recheck else red,
-        hold=hold_of(r),
+        hold=r.flags.hold,
+        arming=r.flags.arming,
     )
 
 
@@ -316,6 +305,18 @@ def pending(case: Dossier) -> ChecksPending:
     """
     names = [n for n, x in case.seen.lights if x is not Light.GREEN]
     return ChecksPending(pr=case.seen.pr, pending=names)
+
+
+def unarmed(case: Dossier) -> ChecksPending:
+    """Name the state of an approved PR whose checks run and whose auto-merge is off.
+
+    Args:
+        case: the case.
+
+    Returns:
+        ``UNARMED`` with the checks that are not green.
+    """
+    return dataclasses.replace(pending(case), tag=kinds.Tag.UNARMED)
 
 
 def missing(case: Dossier) -> ChecksPending:

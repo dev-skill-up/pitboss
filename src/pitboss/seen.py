@@ -88,8 +88,7 @@ class Flags:
     Attributes:
         draft: whether it is a draft.
         conflict: whether it conflicts.
-        held: what holds its writes, empty with nothing.
-        pressed: whether the runner pressure withholds its writes but the undraft.
+        hold: what holds its writes; the runner pressure does not hold the undraft.
         e2e: whether it changes e2e files, has no e2e label and no e2e run of the
             head succeeded.
         sections: the sections the body has, and whether it is the relock's.
@@ -98,18 +97,19 @@ class Flags:
             behind, and whether the merge queue leaves it so (pitboss#716).
         gate: what the gate statuses of the head say, empty with none.
         reds: why the failed checks failed, by what their workflows read.
+        arming: whether its auto-merge is on.
     """
 
     draft: bool
     conflict: bool
-    held: str
-    pressed: bool
+    hold: fc.Hold
     e2e: bool
     sections: Sectioned
     digests: Sequence[str]
     base: fc.Base
     gate: str
     reds: Reds
+    arming: fc.Arming
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
@@ -289,14 +289,14 @@ def flags_of(texts: Texts, pull: Fields, repo: str, gates: Gates) -> Flags:
     return Flags(
         draft=pulls.is_draft(pull),
         conflict=conflict,
-        held=holder(labels, gates),
-        pressed=gates.pressure,
+        hold=holder(labels, gates),
         e2e=needs_e2e(files_of(texts.files), labels, texts.checks),
         sections=sections_of(body, digests, pulls.own_branch(pull, repo)),
         digests=digests,
         base=base,
         gate=gates_of(texts.statuses),
         reds=reds_of(texts, pull),
+        arming=pulls.arming_of(texts.base, pull),
     )
 
 

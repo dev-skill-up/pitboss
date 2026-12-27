@@ -273,6 +273,10 @@ CASES: Sequence[tuple[Tag, opw.Case]] = [
     ),
     (Tag.RELOCK_RED, opw.Case(over={**opw.RELOCK, "run": opw.RED})),
     (Tag.CHECKS_PENDING, opw.Case(over={"run": opw.RUNNING})),
+    (
+        Tag.UNARMED,
+        opw.Case(over={"run": opw.RUNNING, "mergeable_state": "blocked"}),
+    ),
     (Tag.RECHECK_MISSING, opw.Case(over={"rules": REQUIRING})),
     (Tag.RECHECK_READY, opw.Case(over={"checks": opw.own_run(world.STARTED)})),
     (Tag.MERGEABLE, opw.Case()),

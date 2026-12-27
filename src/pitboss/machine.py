@@ -192,8 +192,10 @@ RULES: Mapping[Tag, Rule] = {
         Verb.DISPATCH, Tag.DRAFT_APPROVED, Tag.DRAFT_NEEDS_E2E
     ),
     Tag.DRAFT_APPROVED: then_do(
-        Verb.UNDRAFT, Tag.CHECKS_PENDING, Tag.MERGEABLE, Tag.QUEUEABLE
+        Verb.UNDRAFT, Tag.UNARMED, Tag.CHECKS_PENDING, Tag.MERGEABLE, Tag.QUEUEABLE
     ),
+    # keyword: undraft-arms, pitboss#748
+    Tag.UNARMED: then_do(Verb.ENQUEUE, Tag.CHECKS_PENDING),
     Tag.CHECKS_PENDING: waits(
         Awaited.CHECK_RUN,
         CHECK_RUN_HOURS,
@@ -306,6 +308,7 @@ MERGE_READY: Mapping[Tag, bool] = {
     Tag.RELOCK_UNGATED: False,
     Tag.RELOCK_RED: False,
     Tag.CHECKS_PENDING: True,
+    Tag.UNARMED: True,
     Tag.RECHECK_MISSING: True,
     Tag.RECHECK_READY: True,
     Tag.MERGEABLE: True,

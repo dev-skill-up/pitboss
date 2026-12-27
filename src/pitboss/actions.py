@@ -16,17 +16,17 @@ from .writes import Write as Write
 from .writes import written as written
 from .outcomes import Done as Done
 from .outcomes import Outcome as Outcome
+from .outcomes import unless_mergeable
 from .kinds import Action as Verb
 
 # The states each action is written for (``dispatch`` guards them).
 Branching = s.Plain | s.Behind
+Arming = s.Plain | s.Queueable | s.ChecksPending
 Pushing = s.CheckRed | s.Rejected
 Reviewing = composed.Reviewable
 PlanChecking = s.Subjected | s.PlanRefused
 # The write that lands a relock, by how its base takes a PR (pitboss#709).
 LANDS = {kinds.Tag.RELOCK: Verb.MERGE, kinds.Tag.RELOCK_QUEUEABLE: Verb.ENQUEUE}
-# Ready for review, then auto-merge (keyword: undraft-arms).
-UNDRAFT_WRITES = (Verb.UNDRAFT, Verb.ENQUEUE)
 
 
 def merge_at_head(pr: Handle, hub: Hub) -> Outcome:
@@ -71,8 +71,8 @@ def merge(state: s.Plain, ask: Ask, hub: Hub) -> Outcome:
     return merge_at_head(state.pr, hub)
 
 
-def enqueue(state: s.Queueable, ask: Ask, hub: Hub) -> Outcome:
-    """Enable auto-merge on the PR, so the merge queue takes it.
+def enqueue(state: Arming, ask: Ask, hub: Hub) -> Outcome:
+    """Enable auto-merge on the PR, so it merges, or the queue takes it, on green.
 
     Args:
         state: the PR.
@@ -88,8 +88,9 @@ def enqueue(state: s.Queueable, ask: Ask, hub: Hub) -> Outcome:
 def undraft(state: s.Plain, ask: Ask, hub: Hub) -> Outcome:
     """Mark the PR ready, then enable its auto-merge, so it merges on green.
 
-    GitHub arms no draft and no PR already green, so this is the moment
-    (keyword: undraft-arms, pitboss#667).
+    GitHub arms no draft and no PR it could merge now, which a draft with skipped
+    checks is until its run begins: then the next parse says ``UNARMED``
+    (keyword: undraft-arms, pitboss#667, #748).
 
     Args:
         state: the PR.
@@ -99,8 +100,9 @@ def undraft(state: s.Plain, ask: Ask, hub: Hub) -> Outcome:
     Returns:
         ``Done``.
     """
-    [written(hub, Write(do=d, number=state.pr.number)) for d in UNDRAFT_WRITES]
-    return Done(do=Verb.UNDRAFT)
+    done = written(hub, Write(do=Verb.UNDRAFT, number=state.pr.number))
+    unless_mergeable(lambda: enqueue(state, ask, hub))
+    return done
 
 
 def update_branch(state: Branching, ask: Ask, hub: Hub) -> Outcome:

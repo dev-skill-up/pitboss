@@ -198,9 +198,8 @@ class ChecksPending:
     Attributes:
         pr: the PR.
         pending: the names of the checks waited for.
-        tag: ``CHECKS_PENDING``: a check of an approved PR runs; ``RECHECK_MISSING``:
-            a required check has no run (#595); ``DRAFT_CHECKS_PENDING``: a draft's
-            check runs (#604); ``BODY_REFUSED``: the lint refused the body (#681).
+        tag: a check of an approved PR runs (``UNARMED``: its auto-merge is off, #748)
+            or is missing (#595), a draft's runs (#604), the lint refused it (#681).
     """
 
     pr: Handle
@@ -210,6 +209,7 @@ class ChecksPending:
         Tag.RECHECK_MISSING,
         Tag.DRAFT_CHECKS_PENDING,
         Tag.BODY_REFUSED,
+        Tag.UNARMED,
     ] = Tag.CHECKS_PENDING
 
 
