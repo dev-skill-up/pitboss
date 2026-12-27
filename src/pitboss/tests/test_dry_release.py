@@ -6,13 +6,14 @@ raw.githubusercontent.com) must have no say in them.
 
 import pathlib
 import runpy
+import subprocess
 import types
 import unittest
 import urllib.error
 import urllib.request
-from collections.abc import MutableSequence
+from collections.abc import Callable, MutableSequence
 
-from hamcrest import assert_that, matches_regexp
+from hamcrest import assert_that, equal_to, matches_regexp
 
 from .worktreeworld import scratch
 
@@ -54,6 +55,19 @@ def session_in(
     )
 
 
+def holding(path: str, text: str) -> Callable[[str, str], str]:
+    """Make a reader of a commit that holds one file.
+
+    Args:
+        path: the file.
+        text: what it holds.
+
+    Returns:
+        The reader.
+    """
+    return lambda sha, asked: {("a" * 40, path): text}[sha, asked]
+
+
 class TestDryRelease(unittest.TestCase):
     """The session, with no network."""
 
@@ -70,3 +84,25 @@ class TestDryRelease(unittest.TestCase):
         session = session_in(scratch(self), installed)
         NOXFILE["dry_release"](session)
         assert_that(installed[0], matches_regexp(r"^build twine==\d+\.\d+\.\d+$"))
+
+
+class TestPublishAction(unittest.TestCase):
+    """What the session takes from the pinned action."""
+
+    def test_another_python_in_the_dockerfile_is_refused(self) -> None:
+        """The pinned action uploads on another Python than PUBLISH_PYTHON."""
+        verify = NOXFILE["_verify_publish_python"]
+        with self.assertRaisesRegex(ValueError, "uploads on Python 3.9, but"):
+            verify("a" * 40, holding("Dockerfile", "FROM python:3.9-slim\n"))
+
+    def test_twine_is_the_one_the_action_requires(self) -> None:
+        """The requirement is the line of the action's requirements/runtime.txt."""
+        twine = NOXFILE["_publish_twine_requirement"]
+        files = holding("requirements/runtime.txt", "id==1\ntwine==9.8.7\n")
+        assert_that(twine("a" * 40, files), equal_to("twine==9.8.7"))
+
+    def test_a_commit_the_pack_does_not_hold_is_an_error(self) -> None:
+        """A pin that moved without its pack is not answered by the old files."""
+        read_file = NOXFILE["_publish_action_file"]
+        with self.assertRaises(subprocess.CalledProcessError):
+            read_file("a" * 40, "Dockerfile")

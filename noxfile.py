@@ -1,7 +1,8 @@
 import functools
 import os
 import re
-import urllib.request
+import subprocess
+import tempfile
 
 import nox
 
@@ -17,6 +18,12 @@ PUBLISH_ACTION = "pypa/gh-action-pypi-publish"
 # silently drift. The dry_release row in pr-main.yml must use this version
 # too, or nox's --python filter fails the job.
 PUBLISH_PYTHON = "3.13"
+# The git objects that lead from the pinned commit to PUBLISH_FILES, so they are
+# read with no network. Git names an object by its content's hash, so what is found
+# under the pinned sha is what that commit holds. When the pin in release.yml moves,
+# run `nox -s refresh_publish_action` and commit the pack.
+PUBLISH_PACK = os.path.join(os.path.dirname(__file__), ".github", "publish-action.pack")
+PUBLISH_FILES = ["Dockerfile", "requirements/runtime.txt"]
 
 
 def _publish_action_sha():
@@ -29,14 +36,21 @@ def _publish_action_sha():
     return match.group(1)
 
 
+def _git(store, *args, **kwargs):
+    command = ["git", "--git-dir", store, *args]
+    return subprocess.run(command, check=True, **kwargs).stdout
+
+
 def _publish_action_file(sha, path):
-    url = f"https://raw.githubusercontent.com/{PUBLISH_ACTION}/{sha}/{path}"
-    with urllib.request.urlopen(url) as response:
-        return response.read().decode()
+    with tempfile.TemporaryDirectory() as store, open(PUBLISH_PACK, "rb") as pack:
+        _git(store, "init", "--quiet", "--bare")
+        _git(store, "unpack-objects", "-q", stdin=pack)
+        blob = _git(store, "cat-file", "blob", f"{sha}:{path}", stdout=subprocess.PIPE)
+    return blob.decode()
 
 
-def _verify_publish_python(sha):
-    dockerfile = _publish_action_file(sha, "Dockerfile")
+def _verify_publish_python(sha, read_file):
+    dockerfile = read_file(sha, "Dockerfile")
     match = re.search(r"^FROM python:(\d+\.\d+)", dockerfile, re.MULTILINE)
     found = match.group(1) if match else None
     if found != PUBLISH_PYTHON:
@@ -47,8 +61,8 @@ def _verify_publish_python(sha):
         )
 
 
-def _publish_twine_requirement(sha):
-    runtime = _publish_action_file(sha, "requirements/runtime.txt")
+def _publish_twine_requirement(sha, read_file):
+    runtime = read_file(sha, "requirements/runtime.txt")
     return re.search(r"^twine==\S+", runtime, re.MULTILINE).group(0)
 
 
@@ -93,9 +107,10 @@ def dry_release(session):
     with, so anything the real upload would reject fails here first.
     """
     sha = _publish_action_sha()
-    _verify_publish_python(sha)
+    _verify_publish_python(sha, _publish_action_file)
     output = os.path.abspath(os.path.join(session.create_tmp(), "dist"))
-    session.install("build", _publish_twine_requirement(sha))
+    twine = _publish_twine_requirement(sha, _publish_action_file)
+    session.install("build", twine)
     session.run("python", "-m", "build", "--outdir", output)
     files = sorted(os.path.join(output, name) for name in os.listdir(output))
     session.run("twine", "check", "--strict", *files)
@@ -163,6 +178,19 @@ def refresh_deps(session):
             "--output-file",
             f"requirements-{deps}.txt",
         )
+
+
+@nox.session(venv_backend="none")
+def refresh_publish_action(session):
+    """Write the pack of the publish action's files at the commit release.yml pins."""
+    sha = _publish_action_sha()
+    url = f"https://github.com/{PUBLISH_ACTION}"
+    listing = ["rev-list", "--objects", "--no-object-names", "--no-walk", sha, "--"]
+    with tempfile.TemporaryDirectory() as store, open(PUBLISH_PACK, "wb") as pack:
+        _git(store, "init", "--quiet", "--bare")
+        _git(store, "fetch", "--quiet", "--depth=1", url, sha)
+        names = _git(store, *listing, *PUBLISH_FILES, stdout=subprocess.PIPE)
+        _git(store, "pack-objects", "--quiet", "--stdout", input=names, stdout=pack)
 
 
 @nox.session(python=VERSIONS[-1])
