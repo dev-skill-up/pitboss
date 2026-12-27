@@ -14,6 +14,9 @@ from .lights import Light
 from .ready_runs import OWN
 from .seen import Seen
 
+# No run of the check at the head: it is missing, or its newest run ran no job.
+ABSENT = {Light.MISSING, Light.UNRUN}
+
 
 def kept(r: Seen, lights: Set[Light]) -> Sequence[tuple[str, Light]]:
     """Keep the lights of some kinds, and of ``check-ready`` only its absence.
@@ -25,9 +28,7 @@ def kept(r: Seen, lights: Set[Light]) -> Sequence[tuple[str, Light]]:
     Returns:
         The lights kept.
     """
-    return [
-        (n, x) for n, x in r.lights if x in lights and (n != OWN or x is Light.MISSING)
-    ]
+    return [(n, x) for n, x in r.lights if x in lights and (n != OWN or x in ABSENT)]
 
 
 def unowned(r: Seen) -> Seen:

@@ -2,7 +2,7 @@
 
 import datetime
 import functools
-from collections.abc import Mapping, Sequence, Set
+from collections.abc import Callable, Mapping, Sequence, Set
 
 from .bad import Bad, Fields
 from .kinds import Source
@@ -206,3 +206,45 @@ def current(found: Sequence[Fields]) -> Sequence[Fields]:
         if newer > older and held & holds
     }
     return [row for row in found if suite_of(row) not in replaced]
+
+
+# The field that names a row, and the rows read: of the runs, those not replaced.
+NEWEST: Mapping[Source, tuple[str, Callable[[Sequence[Fields]], Sequence[Fields]]]] = {
+    Source.CHECKS: ("name", current),
+    Source.STATUSES: ("context", list),
+}
+
+
+def newest_of(source: Source, found: Sequence[Fields]) -> Sequence[Fields]:
+    """Keep the newest row of each check, or of each status, of a head.
+
+    Args:
+        source: the check runs or the commit statuses.
+        found: the rows.
+
+    Returns:
+        One row for each name; a check's is of the newest workflow run holding it.
+    """
+    name, kept = NEWEST[source]
+    return newest_by_id(source, kept(found), name)
+
+
+def unrun_of(newest: Sequence[Fields]) -> Set[str]:
+    """Name the checks whose newest workflow run ran no job (keyword: unrun).
+
+    A workflow that runs no job for a draft leaves every job of its run skipped, and
+    GitHub counts a skipped required check as passed, so a PR just marked ready reads
+    as green until its new run is there (pitboss#749). A check skipped on purpose
+    shares its check suite with the job that decided the skip. No time is compared:
+    a draft's run may skip its jobs after the PR was marked ready. Its one limit: a
+    run that skips every job of a ready PR reads as not run.
+
+    Args:
+        newest: the newest run of each check, of the suites no newer one replaced.
+
+    Returns:
+        The names of those in a suite where every one is skipped.
+    """
+    skipped = [CHECK_TEXT_OR_EMPTY(row, "conclusion") == "skipped" for row in newest]
+    ran = {suite_of(row) for row, off in zip(newest, skipped, strict=True) if not off}
+    return {CHECK_TEXT(row, "name") for row in newest if suite_of(row) not in ran}
