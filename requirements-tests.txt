@@ -4,17 +4,50 @@
 #
 #    pip-compile --extra=tests --output-file=requirements-tests.txt pyproject.toml
 #
+argcomplete==3.9.3
+    # via nox
 attrs==26.1.0
-    # via virtue
+    # via
+    #   nox
+    #   virtue
 click==8.5.1
     # via virtue
 colorama==0.4.6
     # via virtue
+colorlog==6.12.0
+    # via nox
 coverage==7.17.5
     # via pitboss (pyproject.toml)
+dependency-groups==1.3.2
+    # via nox
+distlib==0.4.5
+    # via virtualenv
+filelock==4.7.0
+    # via
+    #   python-discovery
+    #   virtualenv
+humanize==4.17.0
+    # via nox
+nox==2026.12.24
+    # via pitboss (pyproject.toml)
+packaging==26.4
+    # via
+    #   dependency-groups
+    #   nox
+    #   virtualenv
+platformdirs==4.16.0
+    # via
+    #   nox
+    #   virtualenv
 pyhamcrest==2.1.0
     # via pitboss (pyproject.toml)
 pyrsistent==0.20.0
     # via virtue
+python-discovery==1.9.16
+    # via
+    #   nox
+    #   virtualenv
+virtualenv==21.19.0
+    # via nox
 virtue==2026.11.2
     # via pitboss (pyproject.toml)

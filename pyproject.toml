@@ -16,7 +16,7 @@ authors = [{name = "Moshe Zadka", email = "moshez@zadka.club"}]
 pitboss = "pitboss.cli:main"
 
 [project.optional-dependencies]
-tests = ["virtue", "pyhamcrest", "coverage"]
+tests = ["virtue", "pyhamcrest", "coverage", "nox"]
 mypy = ["mypy"]
 lint = ["flake8", "black", "stolid", "placard", "pydoclint"]
 docs = ["sphinx"]
