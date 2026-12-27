@@ -28,10 +28,10 @@ from .bodies import Opener
 from .lights import Light, checks_of
 from .seen import Seen
 
-# What the verdict reads of the lights: green, running, missing and the lint's refusal
-# of a body, and of the daily relock's PR its failures too (pitboss#702).
+# What the verdict reads of the lights: green, running, missing, not run and the
+# lint's refusal of a body, and of the daily relock's PR its failures too (pitboss#702).
 UNFAILED: Final = frozenset(
-    {Light.GREEN, Light.PENDING, Light.MISSING, Light.BODY_REFUSED}
+    {Light.GREEN, Light.PENDING, Light.MISSING, Light.UNRUN, Light.BODY_REFUSED}
 )
 KEPT: Final[Mapping[Opener, Set[Light]]] = {Opener.RELOCK: UNFAILED | {Light.RED}}
 # What the verdict reads of the base: where the merge queue leaves it (pitboss#716).

@@ -23,8 +23,7 @@ from .fields import (
     CHECK_MOMENT,
     CHECK_TEXT,
     CHECK_TEXT_OR_EMPTY,
-    current,
-    newest_by_id,
+    newest_of,
     suite_of,
     whole,
 )
@@ -109,10 +108,9 @@ def greened_at(checks: str, reds: Sequence[Fields]) -> datetime.datetime:
     """
     if any(CHECK_TEXT(run, "name") != OWN for run in reds):
         return EPOCH
-    runs = current(joined(Source.CHECKS, checks))
     done = [
         CHECK_MOMENT(run, "completed_at")
-        for run in newest_by_id(Source.CHECKS, runs, "name")
+        for run in newest_of(Source.CHECKS, joined(Source.CHECKS, checks))
         if CHECK_TEXT(run, "name") != OWN
         and CHECK_TEXT_OR_EMPTY(run, "completed_at")
         and CHECK_TEXT_OR_EMPTY(run, "conclusion") != "skipped"

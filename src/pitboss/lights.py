@@ -14,11 +14,11 @@ from .bad import Fields
 from .fields import (
     CHECK_TEXT,
     STATUS_TEXT,
-    current,
     moment,
-    newest_by_id,
+    newest_of,
     one_of,
     text_or_empty,
+    unrun_of,
 )
 from .facet_types import Checks
 from .kinds import Form
@@ -77,6 +77,7 @@ class Light(enum.Enum):
         REFUSED: the lint refused the newest review comment.
         BODY_REFUSED: the lint refused the PR's body, which a push does not fix.
         MISSING: the base requires the check and the head has no run or status of it.
+        UNRUN: the base requires the check and its newest run ran no job.
     """
 
     GREEN = enum.auto()
@@ -86,6 +87,7 @@ class Light(enum.Enum):
     REFUSED = enum.auto()
     BODY_REFUSED = enum.auto()
     MISSING = enum.auto()
+    UNRUN = enum.auto()
 
 
 def check_light(check: Mapping[str, object]) -> Light:
@@ -119,9 +121,7 @@ def newest_checks(checks: str) -> Sequence[Fields]:
     Returns:
         One run for each name.
     """
-    return newest_by_id(
-        kinds.Source.CHECKS, current(joined(kinds.Source.CHECKS, checks)), "name"
-    )
+    return newest_of(CHECKS, joined(CHECKS, checks))
 
 
 def newest_statuses(statuses: str) -> Sequence[Fields]:
@@ -133,9 +133,7 @@ def newest_statuses(statuses: str) -> Sequence[Fields]:
     Returns:
         One status for each context.
     """
-    return newest_by_id(
-        kinds.Source.STATUSES, joined(kinds.Source.STATUSES, statuses), "context"
-    )
+    return newest_of(STATUSES, joined(STATUSES, statuses))
 
 
 def status_light(row: Fields) -> Light:
@@ -294,7 +292,8 @@ def lights_of(
 ) -> Sequence[tuple[str, Light]]:
     """Read each check of a head: its newest runs, statuses and missing checks.
 
-    A check the base requires with no run and no status is ``MISSING``.
+    A check the base requires with no run and no status is ``MISSING``, and one whose
+    newest run ran no job is ``UNRUN`` (keyword: unrun).
 
     Args:
         checks: the check runs.
@@ -305,8 +304,10 @@ def lights_of(
         Each check's name and what it says.
     """
     runs = newest_checks(checks)
+    unrun = dict.fromkeys(required & unrun_of(runs), Light.UNRUN)
+    ran = {CHECK_TEXT(c, "name"): check_light(c) for c in runs}
     lit = [
-        *[(CHECK_TEXT(c, "name"), check_light(c)) for c in runs],
+        *{**ran, **unrun}.items(),
         *read_statuses(statuses, finished(runs)),
     ]
     there = {name for name, _ in lit}
