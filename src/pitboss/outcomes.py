@@ -2,6 +2,7 @@
 
 import dataclasses
 import datetime
+import re
 from collections.abc import Callable
 
 from .kinds import Action as Verb, Awaited, Do
@@ -147,6 +148,30 @@ def by_system(change: Callable[[], object]) -> None:
         change()
     except OSError as refused:
         raise Failure.of(status=1, message=str(refused)) from refused
+
+
+# What GitHub says of a PR it could merge now, whose auto-merge it does not enable:
+# every required check passed (clean), whatever another one says (unstable).
+MERGEABLE_NOW = re.compile(r"Pull request is in (clean|unstable) status")
+
+
+def unless_mergeable(arm: Callable[[], object]) -> None:
+    """Enable a PR's auto-merge, unless GitHub refuses it as mergeable now.
+
+    That refusal says the PR's checks have not begun; the next parse reads whether
+    it is armed (keyword: undraft-arms, pitboss#748).
+
+    Args:
+        arm: the write, run with no arguments.
+
+    Raises:
+        Failure: the write failed for any other reason.
+    """
+    try:
+        arm()
+    except Failure as failure:
+        if not MERGEABLE_NOW.search(failure.message):
+            raise
 
 
 def settled(do: Do, act: Callable[[], Outcome]) -> Outcome:

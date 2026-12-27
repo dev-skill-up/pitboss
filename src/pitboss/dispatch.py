@@ -20,6 +20,7 @@ Hub = actions.Hub
 Outcome = actions.Outcome
 Act = Callable[[Verb, any_state.State, Ask, Hub], Outcome]
 BRANCHING = frozenset({Tag.CONFLICT, Tag.BEHIND})
+ARMING = frozenset({Tag.QUEUEABLE, Tag.UNARMED})
 PUSHING = frozenset({Tag.CHECK_RED, Tag.REJECTED})
 REVIEWING = frozenset(
     {Tag.UNREVIEWED, Tag.PLAN_EDITED, Tag.REVIEW_REFUSED, Tag.UNGATED}
@@ -75,7 +76,7 @@ def mergeable(state: any_state.State) -> TypeGuard[s.Plain]:
     return state.tag is Tag.MERGEABLE
 
 
-def queueable(state: any_state.State) -> TypeGuard[s.Queueable]:
+def armable(state: any_state.State) -> TypeGuard[actions.Arming]:
     """Say whether the state is one of the kind the action takes.
 
     Args:
@@ -84,7 +85,7 @@ def queueable(state: any_state.State) -> TypeGuard[s.Queueable]:
     Returns:
         Whether it is.
     """
-    return state.tag is Tag.QUEUEABLE
+    return state.tag in ARMING
 
 
 def draft_approved(state: any_state.State) -> TypeGuard[s.Plain]:
@@ -320,7 +321,7 @@ def anything(state: any_state.State) -> TypeGuard[any_state.State]:
 
 
 ACTIONS: Mapping[Verb, Act] = {
-    Verb.ENQUEUE: only(queueable, actions.enqueue),
+    Verb.ENQUEUE: only(armable, actions.enqueue),
     Verb.MERGE: only(mergeable, actions.merge),
     Verb.MERGE_RELOCK: only(relocked, actions.merge_relock),
     Verb.GATE_RELOCK: only(relock_ungated, actions.gate_relock),

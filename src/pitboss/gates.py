@@ -4,6 +4,7 @@ import dataclasses
 import datetime
 from collections.abc import Set
 
+from .facet_types import Hold
 from .kinds import EPOCH
 
 
@@ -23,7 +24,7 @@ class Gates:
     now: datetime.datetime = EPOCH
 
 
-def holder(labels: Set[str], gates: Gates) -> str:
+def holder(labels: Set[str], gates: Gates) -> Hold:
     """Say what holds the writes of a PR.
 
     Args:
@@ -31,7 +32,11 @@ def holder(labels: Set[str], gates: Gates) -> str:
         gates: holds and pressure.
 
     Returns:
-        ``hold label``, ``hold`` or empty.
+        The first that holds: its label, the caller's hold, the runners' pressure.
     """
-    held = {"hold label": "hold" in labels, "hold": gates.hold}
-    return next((why for why, on in held.items() if on), "")
+    held = {
+        Hold.LABEL: "hold" in labels,
+        Hold.HOLD: gates.hold,
+        Hold.PRESSURE: gates.pressure,
+    }
+    return next((why for why, on in held.items() if on), Hold.NONE)

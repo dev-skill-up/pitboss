@@ -239,6 +239,7 @@ class Tag(enum.Enum):
         DRAFT_NEEDS_E2E: an approved draft that needs the e2e label.
         DRAFT_APPROVED: a draft that is approved.
         CHECKS_PENDING: approved and ready, a check is running.
+        UNARMED: as ``CHECKS_PENDING``, and its auto-merge is off (pitboss#748).
         RECHECK_READY: approved and ready, and the newest run of a job at the head
             ended with no verdict on the PR as it is: ``check-ready`` started
             before the PR was ready or before another check passed, with none red
@@ -308,6 +309,7 @@ class Tag(enum.Enum):
     DRAFT_NEEDS_E2E = enum.auto()
     DRAFT_APPROVED = enum.auto()
     CHECKS_PENDING = enum.auto()
+    UNARMED = enum.auto()
     RECHECK_READY = enum.auto()
     MERGEABLE = enum.auto()
     QUEUEABLE = enum.auto()

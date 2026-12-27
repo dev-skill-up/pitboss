@@ -97,9 +97,26 @@ CHECKED: Final[Mapping[fc.Checks, Stage]] = {
     fc.Checks.MISSING: rd.missing,
 }
 checked: Stage = table(CHECKED, lambda f: f.readiness.checks)
+# Only what this parser read as reviewed is armed, and nothing under a hold: a
+# relock lands after its pins-check (keyword: undraft-arms, pitboss#748).
+UNHELD: Final[Mapping[fc.Hold, Stage]] = {
+    fc.Hold.NONE: rd.unarmed,
+    fc.Hold.LABEL: rd.pending,
+    fc.Hold.HOLD: rd.pending,
+    fc.Hold.PRESSURE: rd.pending,
+}
+ARMING: Final[Mapping[fc.Arming, Stage]] = {
+    fc.Arming.ARMED: rd.pending,
+    fc.Arming.UNARMED: table(UNHELD, lambda f: f.readiness.hold),
+    fc.Arming.REFUSED: rd.pending,
+}
+REVIEW_CHECKED: Final[Mapping[fc.Checks, Stage]] = {
+    **CHECKED,
+    fc.Checks.PENDING: table(ARMING, lambda f: f.readiness.arming),
+}
 GATED: Final[Mapping[fc.Gate, Stage]] = {
     fc.Gate.MISSING: rows.gated,
-    fc.Gate.OPEN: checked,
+    fc.Gate.OPEN: table(REVIEW_CHECKED, lambda f: f.readiness.checks),
 }
 APPROVED: Final[Mapping[fc.Draft, Stage]] = {
     fc.Draft.DRAFT: table(DRAFTED, lambda f: f.readiness.e2e),
@@ -252,6 +269,9 @@ TOTAL: Final[Sequence[tuple[Set[enum.Enum], type[enum.Enum]]]] = [
     (DRAFTED.keys(), fc.E2E),
     (GATED.keys(), fc.Gate),
     (CHECKED.keys(), fc.Checks),
+    (UNHELD.keys(), fc.Hold),
+    (ARMING.keys(), fc.Arming),
+    (REVIEW_CHECKED.keys(), fc.Checks),
     (RELOCKED.keys(), fc.Checks),
 ]
 

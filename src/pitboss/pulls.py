@@ -131,6 +131,22 @@ def bound_for_queue(base: Base, pull: Fields) -> bool:
     return pull.get("auto_merge") is not None and not in_queue(base.queue)
 
 
+def arming_of(base: Base, pull: Fields) -> fc.Arming:
+    """Read whether a PR's auto-merge is on, else whether GitHub would turn it on.
+
+    Args:
+        base: the rules of the base branch and the PR's merge queue branches.
+        pull: the PR.
+
+    Returns:
+        The facet; only a ``blocked`` PR is ``UNARMED`` (pitboss#748).
+    """
+    on = in_queue(base.queue) or pull.get("auto_merge") is not None
+    blocked = PULL_TEXT(pull, "mergeable_state") == "blocked"
+    off = fc.Arming.UNARMED if blocked else fc.Arming.REFUSED
+    return fc.Arming.ARMED if on else off
+
+
 def merged(pr: handles.Handle, repo: str) -> s.Ready:
     """Name an approved, green PR of a base with no merge queue.
 
@@ -167,7 +183,7 @@ def ready_of(pr: handles.Handle, repo: str, base: Base, pull: Fields) -> s.Ready
     Returns:
         Its row of ``READY``.
     """
-    bound = in_queue(base.queue) or pull.get("auto_merge") is not None
+    bound = arming_of(base, pull) is fc.Arming.ARMED
     return READY[(queued_by(base.rules), bound)](pr, repo)
 
 

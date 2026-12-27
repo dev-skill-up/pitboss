@@ -252,6 +252,21 @@ class Checks(enum.Enum):
     MISSING = enum.auto()
 
 
+class Arming(enum.Enum):
+    """Whether auto-merge is on, and whether GitHub would turn it on (undraft-arms).
+
+    Attributes:
+        ARMED: it is on, or the merge queue has the PR.
+        UNARMED: it is off and GitHub blocks the merge, so it can be turned on.
+        REFUSED: it is off and GitHub refuses to turn it on: it could merge the PR
+            now (a skipped required check counts as passed), or has not said.
+    """
+
+    ARMED = enum.auto()
+    UNARMED = enum.auto()
+    REFUSED = enum.auto()
+
+
 class Hold(enum.Enum):
     """What withholds the writes of the PR, with the words that say so.
 
@@ -315,12 +330,14 @@ class Readiness:
         gate: whether the gate approved the head.
         checks: whether every check is green.
         hold: what withholds its writes.
+        arming: whether its auto-merge is on.
     """
 
     e2e: E2E
     gate: Gate
     checks: Checks
     hold: Hold
+    arming: Arming
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
