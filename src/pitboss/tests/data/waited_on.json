@@ -1,0 +1,2784 @@
+{
+ "read": "2026-12-28T10:14:32Z",
+ "repositories": {
+  "bats-lang/argparse": {
+   "open": 0,
+   "comments": 0
+  },
+  "bats-lang/arith": {
+   "open": 3,
+   "comments": 2
+  },
+  "bats-lang/array": {
+   "open": 4,
+   "comments": 3
+  },
+  "bats-lang/bats": {
+   "open": 77,
+   "comments": 19
+  },
+  "bats-lang/bridge": {
+   "open": 27,
+   "comments": 12
+  },
+  "bats-lang/builder": {
+   "open": 2,
+   "comments": 3
+  },
+  "bats-lang/capacitor-plugins": {
+   "open": 9,
+   "comments": 0
+  },
+  "bats-lang/css": {
+   "open": 3,
+   "comments": 1
+  },
+  "bats-lang/decompress": {
+   "open": 1,
+   "comments": 0
+  },
+  "bats-lang/dict": {
+   "open": 0,
+   "comments": 0
+  },
+  "bats-lang/dom": {
+   "open": 3,
+   "comments": 0
+  },
+  "bats-lang/env": {
+   "open": 0,
+   "comments": 0
+  },
+  "bats-lang/file": {
+   "open": 6,
+   "comments": 2
+  },
+  "bats-lang/file-input": {
+   "open": 1,
+   "comments": 0
+  },
+  "bats-lang/gestures": {
+   "open": 2,
+   "comments": 0
+  },
+  "bats-lang/html": {
+   "open": 0,
+   "comments": 0
+  },
+  "bats-lang/json": {
+   "open": 2,
+   "comments": 0
+  },
+  "bats-lang/list": {
+   "open": 0,
+   "comments": 0
+  },
+  "bats-lang/path": {
+   "open": 0,
+   "comments": 0
+  },
+  "bats-lang/process": {
+   "open": 4,
+   "comments": 1
+  },
+  "bats-lang/promise": {
+   "open": 3,
+   "comments": 2
+  },
+  "bats-lang/pwa": {
+   "open": 54,
+   "comments": 18
+  },
+  "bats-lang/quire": {
+   "open": 77,
+   "comments": 46
+  },
+  "bats-lang/repository-prototype": {
+   "open": 110,
+   "comments": 38
+  },
+  "bats-lang/result": {
+   "open": 0,
+   "comments": 0
+  },
+  "bats-lang/sha256": {
+   "open": 9,
+   "comments": 0
+  },
+  "bats-lang/sort": {
+   "open": 0,
+   "comments": 0
+  },
+  "bats-lang/str": {
+   "open": 0,
+   "comments": 0
+  },
+  "bats-lang/toml": {
+   "open": 0,
+   "comments": 0
+  },
+  "bats-lang/widget": {
+   "open": 0,
+   "comments": 0
+  },
+  "bats-lang/xml-tree": {
+   "open": 0,
+   "comments": 0
+  },
+  "bats-lang/zip": {
+   "open": 4,
+   "comments": 0
+  },
+  "dev-skill-up/pitboss": {
+   "open": 7,
+   "comments": 2
+  }
+ },
+ "clauses": [
+  {
+   "item": "bats-lang/arith#77",
+   "text": "body",
+   "wording": "DEPENDS_ON",
+   "clause": " (worked after they merge): bats-lang/bats#546 (the runner), bats-lang/repository-prototype#524 (package-check.yml runs it with no run.sh).",
+   "named": {
+    "546": "bats-lang/bats",
+    "524": "bats-lang/repository-prototype"
+   },
+   "before": [
+    "bats-lang/bats#546",
+    "bats-lang/repository-prototype#524"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/arith#77",
+   "text": "body",
+   "wording": "PIECE",
+   "clause": " quire#646 (we write bats, not shell/Python)",
+   "named": {
+    "646": "bats-lang/quire"
+   },
+   "before": [
+    "bats-lang/quire#646"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/arith#52",
+   "text": "body",
+   "wording": "DEPENDS_ON",
+   "clause": " (worked after they merge): bats-lang/repository-prototype#523",
+   "named": {
+    "523": "bats-lang/repository-prototype"
+   },
+   "before": [
+    "bats-lang/repository-prototype#523"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/arith#52",
+   "text": "body",
+   "wording": "DO_AFTER",
+   "clause": " the bats commit with bats#386 is the pinned compiler (`.github/bats-version`): delete the Python copy and its runner, run `bats fixtures tests/static` in `check.yml`, keep every fixture and its `expect` as they are (the format is the same), and confirm every fixture passes",
+   "named": {
+    "386": "bats-lang/bats"
+   },
+   "before": [
+    "bats-lang/bats#386"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/array#91",
+   "text": "body",
+   "wording": "DEPENDS_ON",
+   "clause": " (worked after they merge): bats-lang/bats#546 (the runner), bats-lang/repository-prototype#524 (package-check.yml runs it with no run.sh), bats-lang/process#92 (spawn with RLIMIT_AS, the one capability the `ulimit-v` case needs).",
+   "named": {
+    "546": "bats-lang/bats",
+    "524": "bats-lang/repository-prototype",
+    "92": "bats-lang/process"
+   },
+   "before": [
+    "bats-lang/bats#546",
+    "bats-lang/process#92",
+    "bats-lang/repository-prototype#524"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/array#91",
+   "text": "body",
+   "wording": "PIECE",
+   "clause": " quire#646 (we write bats, not shell/Python)",
+   "named": {
+    "646": "bats-lang/quire"
+   },
+   "before": [
+    "bats-lang/quire#646"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/array#66",
+   "text": "body",
+   "wording": "DEPENDS_ON",
+   "clause": " (worked after they merge): bats-lang/repository-prototype#523 (package-check.yml runs `bats fixtures tests/static` with no run.sh; its PR is repository-prototype#1033).",
+   "named": {
+    "523": "bats-lang/repository-prototype",
+    "1033": "bats-lang/repository-prototype"
+   },
+   "before": [
+    "bats-lang/repository-prototype#523"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/array#66",
+   "text": "body",
+   "wording": "DO_AFTER",
+   "clause": " the bats commit with bats#386 is the pinned compiler (`.github/bats-version`): delete the Python copy and its runner, run `bats fixtures tests/static` in `check.yml`, keep every fixture and its `expect` as they are (the format is the same), and confirm every fixture passes",
+   "named": {
+    "386": "bats-lang/bats"
+   },
+   "before": [
+    "bats-lang/bats#386"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/array#67",
+   "text": "comment 6446296599",
+   "wording": "BLOCKED_ON",
+   "clause": " the dependents that still call the bare-size `arena_create` (all p2, filed 2026-10-27; array#92 was closed, its work is not started until these merge):",
+   "named": {
+    "92": "bats-lang/array"
+   },
+   "before": [
+    "bats-lang/array#92"
+   ],
+   "explained": {
+    "bats-lang/array#92": "in the note before the colon that opens the list: a ticket that was closed"
+   }
+  },
+  {
+   "item": "bats-lang/bats#784",
+   "text": "body",
+   "wording": "DEPENDS_ON",
+   "clause": " (worked after they merge): bats-lang/repository-prototype#1134 (the template for the `Build the fixture runner` step of `check.yml`), which in turn waits for bats-lang/repository-prototype#1118, #1122, #1097, #1120 and #1128.",
+   "named": {
+    "1134": "bats-lang/repository-prototype",
+    "1118": "bats-lang/repository-prototype"
+   },
+   "before": [
+    "bats-lang/repository-prototype#1097",
+    "bats-lang/repository-prototype#1118",
+    "bats-lang/repository-prototype#1120",
+    "bats-lang/repository-prototype#1122",
+    "bats-lang/repository-prototype#1128",
+    "bats-lang/repository-prototype#1134"
+   ],
+   "explained": {
+    "bats-lang/repository-prototype#1097": "what the item itself waits for: ', which in turn waits for'",
+    "bats-lang/repository-prototype#1118": "what the item itself waits for: ', which in turn waits for'",
+    "bats-lang/repository-prototype#1120": "what the item itself waits for: ', which in turn waits for'",
+    "bats-lang/repository-prototype#1122": "what the item itself waits for: ', which in turn waits for'",
+    "bats-lang/repository-prototype#1128": "what the item itself waits for: ', which in turn waits for'"
+   }
+  },
+  {
+   "item": "bats-lang/bats#778",
+   "text": "body",
+   "wording": "PIECE",
+   "clause": " the inventory bats-lang/bats#541 (category (c), and (a) for the part before a bats exists)",
+   "named": {
+    "541": "bats-lang/bats"
+   },
+   "before": [
+    "bats-lang/bats#541"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/bats#777",
+   "text": "body",
+   "wording": "PIECE",
+   "clause": " the inventory bats-lang/bats#541 (category (c))",
+   "named": {
+    "541": "bats-lang/bats"
+   },
+   "before": [
+    "bats-lang/bats#541"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/bats#776",
+   "text": "body",
+   "wording": "DEPENDS_ON",
+   "clause": " (worked after they merge): bats-lang/bats#748",
+   "named": {
+    "748": "bats-lang/bats"
+   },
+   "before": [
+    "bats-lang/bats#748"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/bats#776",
+   "text": "body",
+   "wording": "PIECE",
+   "clause": " the inventory bats-lang/bats#541 (category (c))",
+   "named": {
+    "541": "bats-lang/bats"
+   },
+   "before": [
+    "bats-lang/bats#541"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/bats#775",
+   "text": "body",
+   "wording": "PIECE",
+   "clause": " the inventory bats-lang/bats#541 (category (c))",
+   "named": {
+    "541": "bats-lang/bats"
+   },
+   "before": [
+    "bats-lang/bats#541"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/bats#774",
+   "text": "body",
+   "wording": "DEPENDS_ON",
+   "clause": " (worked after they merge): bats-lang/bats#748",
+   "named": {
+    "748": "bats-lang/bats"
+   },
+   "before": [
+    "bats-lang/bats#748"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/bats#774",
+   "text": "body",
+   "wording": "PIECE",
+   "clause": " the inventory bats-lang/bats#541 (category (c): ours and movable)",
+   "named": {
+    "541": "bats-lang/bats"
+   },
+   "before": [
+    "bats-lang/bats#541"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/bats#772",
+   "text": "body",
+   "wording": "DEPENDS_ON",
+   "clause": ": #546 (stage 1) and the lock's process package.",
+   "named": {},
+   "before": [
+    "bats-lang/bats#546"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/bats#772",
+   "text": "body",
+   "wording": "PIECE",
+   "clause": " #546 (broken out of #546)",
+   "named": {},
+   "before": [
+    "bats-lang/bats#546"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/bats#771",
+   "text": "body",
+   "wording": "DEPENDS_ON",
+   "clause": ": #546 (stage 1).",
+   "named": {},
+   "before": [
+    "bats-lang/bats#546"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/bats#771",
+   "text": "body",
+   "wording": "PIECE",
+   "clause": " #546 (broken out of #546)",
+   "named": {},
+   "before": [
+    "bats-lang/bats#546"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/bats#770",
+   "text": "body",
+   "wording": "DEPENDS_ON",
+   "clause": ": #546 (stage 1).",
+   "named": {},
+   "before": [
+    "bats-lang/bats#546"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/bats#770",
+   "text": "body",
+   "wording": "PIECE",
+   "clause": " #546 (broken out of #546, whose first stage is `bats dynamic <dir>` for a directory of test packages)",
+   "named": {},
+   "before": [
+    "bats-lang/bats#546"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/bats#763",
+   "text": "body",
+   "wording": "CANNOT_BE_WORKED_ON_UNTIL",
+   "clause": " #760 is resolved.",
+   "named": {},
+   "before": [
+    "bats-lang/bats#760"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/bats#763",
+   "text": "body",
+   "wording": "PIECE",
+   "clause": " the plan on bats-lang/bats#284: `tests/ats2-install` written in bats on `tests/driver`, with every case its `check.sh` has",
+   "named": {
+    "284": "bats-lang/bats"
+   },
+   "before": [
+    "bats-lang/bats#284"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/bats#762",
+   "text": "body",
+   "wording": "CANNOT_BE_WORKED_ON_UNTIL",
+   "clause": " #760 is resolved.",
+   "named": {},
+   "before": [
+    "bats-lang/bats#760"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/bats#762",
+   "text": "body",
+   "wording": "PIECE",
+   "clause": " the plan on bats-lang/bats#284: `tests/clone-repository` written in bats on `tests/driver`, with every case its `check.sh` has",
+   "named": {
+    "284": "bats-lang/bats"
+   },
+   "before": [
+    "bats-lang/bats#284"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/bats#761",
+   "text": "body",
+   "wording": "CANNOT_BE_WORKED_ON_UNTIL",
+   "clause": " #760 is resolved.",
+   "named": {},
+   "before": [
+    "bats-lang/bats#760"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/bats#761",
+   "text": "body",
+   "wording": "PIECE",
+   "clause": " the plan on bats-lang/bats#284: `tests/record-commit` written in bats on `tests/driver`, with every case its `check.sh` has",
+   "named": {
+    "284": "bats-lang/bats"
+   },
+   "before": [
+    "bats-lang/bats#284"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/bats#759",
+   "text": "body",
+   "wording": "PIECE",
+   "clause": " #501 (the plan and the research: https://github.com/bats-lang/bats/issues/501#issuecomment-7610204248).",
+   "named": {},
+   "before": [
+    "bats-lang/bats#501"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/bats#758",
+   "text": "body",
+   "wording": "CANNOT_BE_WORKED_ON_UNTIL",
+   "clause": " bats-lang/bats#757 is resolved.",
+   "named": {
+    "757": "bats-lang/bats"
+   },
+   "before": [
+    "bats-lang/bats#757"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/bats#758",
+   "text": "body",
+   "wording": "PIECE",
+   "clause": " the plan on bats-lang/bats#501: Move every tool command in the table to its own bin `src/bin/bats-<word>.bats` and remove it from the core dispatch, so the core no longer reaches the tool modules. `bootstrap/c` loses them and is regenerated, and every existing fixture of these commands passes through the dispatch.",
+   "named": {
+    "501": "bats-lang/bats"
+   },
+   "before": [
+    "bats-lang/bats#501"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/bats#757",
+   "text": "body",
+   "wording": "CANNOT_BE_WORKED_ON_UNTIL",
+   "clause": " bats-lang/bats#755 and bats-lang/bats#756 are resolved.",
+   "named": {
+    "755": "bats-lang/bats",
+    "756": "bats-lang/bats"
+   },
+   "before": [
+    "bats-lang/bats#755",
+    "bats-lang/bats#756"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/bats#757",
+   "text": "body",
+   "wording": "PIECE",
+   "clause": " the plan on bats-lang/bats#501: The setup action and bats's CI build the tool bins with the core compiler after `ats2 install` and the clone, and install them beside `bats`. bats's `fixture-shards plan` job does this too",
+   "named": {
+    "501": "bats-lang/bats"
+   },
+   "before": [
+    "bats-lang/bats#501"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/bats#755",
+   "text": "body",
+   "wording": "PIECE",
+   "clause": " bats-lang/bats#501.",
+   "named": {
+    "501": "bats-lang/bats"
+   },
+   "before": [
+    "bats-lang/bats#501"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/bats#753",
+   "text": "body",
+   "wording": "DEPENDS_ON",
+   "clause": " (worked after they merge): bats-lang/bats#752 (PR bats-lang/bats#754, open): the `record-commit` input this ticket's Done-when sets does not exist on main fa254401, and the workflow job that tests it is written on #754's setup-action job.",
+   "named": {
+    "752": "bats-lang/bats",
+    "754": "bats-lang/bats"
+   },
+   "before": [
+    "bats-lang/bats#752",
+    "bats-lang/bats#754"
+   ],
+   "explained": {
+    "bats-lang/bats#754": "the PR of the item, and after the colon why it is waited for"
+   }
+  },
+  {
+   "item": "bats-lang/bats#748",
+   "text": "body",
+   "wording": "DEPENDS_ON",
+   "clause": " (worked after they merge): bats-lang/repository-prototype#1128 (the template of this change's check.yml steps, which itself follows bats-lang/repository-prototype#1118, bats-lang/repository-prototype#1122 and bats-lang/repository-prototype#1097), and bats-lang/bats#764 (tests/driver, bats#760: the driver of this change must be reconciled with it).",
+   "named": {
+    "1128": "bats-lang/repository-prototype",
+    "1118": "bats-lang/repository-prototype",
+    "1122": "bats-lang/repository-prototype",
+    "1097": "bats-lang/repository-prototype",
+    "764": "bats-lang/bats",
+    "760": "bats-lang/bats"
+   },
+   "before": [
+    "bats-lang/bats#764",
+    "bats-lang/repository-prototype#1128"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/bats#664",
+   "text": "body",
+   "wording": "DEPENDS_ON",
+   "clause": " (worked after they merge): bats#488 (PR #679).",
+   "named": {
+    "488": "bats-lang/bats"
+   },
+   "before": [
+    "bats-lang/bats#488"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/bats#602",
+   "text": "body",
+   "wording": "BLOCKED_ON",
+   "clause": " #601 and on every dependent that still calls `bats check-pins` having moved (the search in #601; a p2 for each dependent found): bats-lang/repository-prototype#1131 (check-bats templates), bats-lang/repository-prototype#1132 (pin audit) and bats-lang/bats#782 (`bats prcheck` check 6).",
+   "named": {
+    "601": "bats-lang/bats",
+    "1131": "bats-lang/repository-prototype",
+    "1132": "bats-lang/repository-prototype",
+    "782": "bats-lang/bats"
+   },
+   "before": [
+    "bats-lang/bats#601",
+    "bats-lang/bats#782",
+    "bats-lang/repository-prototype#1131",
+    "bats-lang/repository-prototype#1132"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/bats#601",
+   "text": "body",
+   "wording": "BLOCKED_ON",
+   "clause": " dev-skill-up/pitboss#111 (`pitboss lint pins`, same rules)",
+   "named": {},
+   "before": [
+    "dev-skill-up/pitboss#111"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/bats#600",
+   "text": "body",
+   "wording": "BLOCKED_ON",
+   "clause": " #599 and on every dependent that still calls `bats with-env` having moved (the search in #599; a p2 for each dependent found).",
+   "named": {
+    "599": "bats-lang/bats"
+   },
+   "before": [
+    "bats-lang/bats#599"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/bats#568",
+   "text": "body",
+   "wording": "DEPENDS_ON",
+   "clause": " (worked after they merge): bats-lang/bats#660 (PR 677), bats-lang/quire#1151, bats-lang/quire#961",
+   "named": {
+    "660": "bats-lang/bats",
+    "1151": "bats-lang/quire",
+    "961": "bats-lang/quire"
+   },
+   "before": [
+    "bats-lang/bats#660",
+    "bats-lang/quire#961",
+    "bats-lang/quire#1151"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/bats#561",
+   "text": "body",
+   "wording": "PIECE",
+   "clause": " bats-lang/file#80 (remove the deprecated `buf_writer` and its functions; the overlap rule keeps them until every dependent has moved). bats#508 moved only the close (to `buf_writer_close_checked`)",
+   "named": {
+    "80": "bats-lang/file",
+    "508": "bats-lang/bats"
+   },
+   "before": [
+    "bats-lang/bats#508",
+    "bats-lang/file#80"
+   ],
+   "explained": {
+    "bats-lang/bats#508": "a later sentence: what another ticket moved"
+   }
+  },
+  {
+   "item": "bats-lang/bats#560",
+   "text": "body",
+   "wording": "PIECE",
+   "clause": " bats-lang/file#80 (remove the deprecated `buf_writer` and its functions; the overlap rule keeps them until every dependent has moved). bats#508 moved only the close (to `buf_writer_close_checked`)",
+   "named": {
+    "80": "bats-lang/file",
+    "508": "bats-lang/bats"
+   },
+   "before": [
+    "bats-lang/bats#508",
+    "bats-lang/file#80"
+   ],
+   "explained": {
+    "bats-lang/bats#508": "a later sentence: what another ticket moved"
+   }
+  },
+  {
+   "item": "bats-lang/bats#557",
+   "text": "body",
+   "wording": "PIECE",
+   "clause": " bats-lang/array#67 (remove the deprecated bare-size `arena_create<a>(max)`; the overlap rule keeps it until every dependent has moved).",
+   "named": {
+    "67": "bats-lang/array"
+   },
+   "before": [
+    "bats-lang/array#67"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/bats#553",
+   "text": "body",
+   "wording": "DEPENDS_ON",
+   "clause": " bats#431 (the lint it calls)",
+   "named": {
+    "431": "bats-lang/bats"
+   },
+   "before": [
+    "bats-lang/bats#431"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/bats#547",
+   "text": "body",
+   "wording": "DEPENDS_ON",
+   "clause": ": bats-lang/bats#546 (worked after it merges).",
+   "named": {
+    "546": "bats-lang/bats"
+   },
+   "before": [
+    "bats-lang/bats#546"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/bats#547",
+   "text": "body",
+   "wording": "PIECE",
+   "clause": " quire#646 (we write bats, not shell/Python)",
+   "named": {
+    "646": "bats-lang/quire"
+   },
+   "before": [
+    "bats-lang/quire#646"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/bats#546",
+   "text": "body",
+   "wording": "DEPENDS_ON",
+   "clause": ": bats-lang/bats#543 (the same shape for static fixtures: a fixture that is a package of its own)",
+   "named": {
+    "543": "bats-lang/bats"
+   },
+   "before": [
+    "bats-lang/bats#543"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/bats#546",
+   "text": "body",
+   "wording": "WORKED_AFTER",
+   "clause": " #543 has merged.",
+   "named": {
+    "543": "bats-lang/bats"
+   },
+   "before": [
+    "bats-lang/bats#543"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/bats#546",
+   "text": "body",
+   "wording": "PIECE",
+   "clause": " quire#646 (we write bats, not shell/Python)",
+   "named": {
+    "646": "bats-lang/quire"
+   },
+   "before": [
+    "bats-lang/quire#646"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/bats#539",
+   "text": "body",
+   "wording": "PIECE",
+   "clause": " bats-lang/process#51",
+   "named": {
+    "51": "bats-lang/process"
+   },
+   "before": [
+    "bats-lang/process#51"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/bats#476",
+   "text": "body",
+   "wording": "CANNOT_BE_WORKED_ON_UNTIL",
+   "clause": " bats-lang/bats#431 is resolved.",
+   "named": {
+    "431": "bats-lang/bats"
+   },
+   "before": [
+    "bats-lang/bats#431"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/bats#476",
+   "text": "body",
+   "wording": "PIECE",
+   "clause": " bats-lang/bats#431 (the text lint): the workflow that calls the command on a PR",
+   "named": {
+    "431": "bats-lang/bats"
+   },
+   "before": [
+    "bats-lang/bats#431"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/bats#383",
+   "text": "body",
+   "wording": "CANNOT_BE_WORKED_ON_UNTIL",
+   "clause": " bats#382 (`bats name-cache`) is resolved.",
+   "named": {
+    "382": "bats-lang/bats"
+   },
+   "before": [
+    "bats-lang/bats#382"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/bats#281",
+   "text": "body",
+   "wording": "PIECE",
+   "clause": " quire#623, bats#274.",
+   "named": {
+    "623": "bats-lang/quire",
+    "274": "bats-lang/bats"
+   },
+   "before": [
+    "bats-lang/bats#274",
+    "bats-lang/quire#623"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/bats#568",
+   "text": "comment 7306640319",
+   "wording": "BLOCKED_UNTIL",
+   "clause": " bats#660 lands, then quire#1151 (PR 1153) and quire#961 part 2 close",
+   "named": {
+    "660": "bats-lang/bats",
+    "1151": "bats-lang/quire",
+    "961": "bats-lang/quire"
+   },
+   "before": [
+    "bats-lang/bats#660",
+    "bats-lang/quire#961",
+    "bats-lang/quire#1151"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/bridge#347",
+   "text": "body",
+   "wording": "NOT_STARTED_WHILE",
+   "clause": " a dependent's newest archive still calls an old form (pwa's `build_capacitor_package`, see pwa#414).",
+   "named": {
+    "414": "bats-lang/pwa"
+   },
+   "before": [
+    "bats-lang/pwa#414"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/bridge#298",
+   "text": "body",
+   "wording": "DEPENDS_ON",
+   "clause": " (worked after they merge): bats-lang/pwa#374, bats-lang/relock-scratch#123, bats-lang/repository-prototype#911",
+   "named": {
+    "374": "bats-lang/pwa",
+    "123": "bats-lang/relock-scratch",
+    "911": "bats-lang/repository-prototype"
+   },
+   "before": [
+    "bats-lang/pwa#374",
+    "bats-lang/relock-scratch#123",
+    "bats-lang/repository-prototype#911"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/bridge#298",
+   "text": "body",
+   "wording": "PIECE",
+   "clause": " quire#646 (we write bats, not shell/Python)",
+   "named": {
+    "646": "bats-lang/quire"
+   },
+   "before": [
+    "bats-lang/quire#646"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/bridge#297",
+   "text": "body",
+   "wording": "DEPENDS_ON",
+   "clause": " (worked after they merge): bats-lang/bats#546 (the runner; its description runs one binary, so the second step, `node check.mjs`, is raised there when this is worked), bats-lang/repository-prototype#524 (package-check.yml runs it with no run.sh).",
+   "named": {
+    "546": "bats-lang/bats",
+    "524": "bats-lang/repository-prototype"
+   },
+   "before": [
+    "bats-lang/bats#546",
+    "bats-lang/repository-prototype#524"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/bridge#297",
+   "text": "body",
+   "wording": "PIECE",
+   "clause": " quire#646 (we write bats, not shell/Python)",
+   "named": {
+    "646": "bats-lang/quire"
+   },
+   "before": [
+    "bats-lang/quire#646"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/bridge#295",
+   "text": "body",
+   "wording": "DEPENDS_ON",
+   "clause": " (worked after they merge): bats-lang/bats#543 (`bats fixtures` runs a fixture that is a package of its own), bats-lang/repository-prototype#523 (package-check.yml runs it with no run.sh).",
+   "named": {
+    "543": "bats-lang/bats",
+    "523": "bats-lang/repository-prototype"
+   },
+   "before": [
+    "bats-lang/bats#543",
+    "bats-lang/repository-prototype#523"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/bridge#295",
+   "text": "body",
+   "wording": "PIECE",
+   "clause": " quire#646 (we write bats, not shell/Python)",
+   "named": {
+    "646": "bats-lang/quire"
+   },
+   "before": [
+    "bats-lang/quire#646"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/bridge#256",
+   "text": "body",
+   "wording": "PIECE",
+   "clause": " bats-lang/array#67 (remove the deprecated bare-size `arena_create<a>(max)`; the overlap rule keeps it until every dependent has moved).",
+   "named": {
+    "67": "bats-lang/array"
+   },
+   "before": [
+    "bats-lang/array#67"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/bridge#242",
+   "text": "body",
+   "wording": "PIECE",
+   "clause": " bats-lang/bridge#186 (removal of the old form, filed with the change of #223).",
+   "named": {
+    "186": "bats-lang/bridge"
+   },
+   "before": [
+    "bats-lang/bridge#186"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/bridge#241",
+   "text": "body",
+   "wording": "PIECE",
+   "clause": " bats-lang/bridge#186 (removal of the old form, filed with the change of #223).",
+   "named": {
+    "186": "bats-lang/bridge"
+   },
+   "before": [
+    "bats-lang/bridge#186"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/bridge#240",
+   "text": "body",
+   "wording": "PIECE",
+   "clause": " bats-lang/bridge#186 (removal of the old form, filed with the change of #223).",
+   "named": {
+    "186": "bats-lang/bridge"
+   },
+   "before": [
+    "bats-lang/bridge#186"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/bridge#239",
+   "text": "body",
+   "wording": "PIECE",
+   "clause": " bats-lang/bridge#186 (removal of the old form, filed with the change of #223).",
+   "named": {
+    "186": "bats-lang/bridge"
+   },
+   "before": [
+    "bats-lang/bridge#186"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/bridge#236",
+   "text": "body",
+   "wording": "PIECE",
+   "clause": " bats-lang/bridge#186 (removal of the old form, filed with the change of #222).",
+   "named": {
+    "186": "bats-lang/bridge"
+   },
+   "before": [
+    "bats-lang/bridge#186"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/bridge#235",
+   "text": "body",
+   "wording": "PIECE",
+   "clause": " bats-lang/bridge#186 (removal of the old form, filed with the change of #221).",
+   "named": {
+    "186": "bats-lang/bridge"
+   },
+   "before": [
+    "bats-lang/bridge#186"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/bridge#231",
+   "text": "body",
+   "wording": "PIECE",
+   "clause": " bats-lang/bridge#186 (removal of the old form, filed with the change of #220).",
+   "named": {
+    "186": "bats-lang/bridge"
+   },
+   "before": [
+    "bats-lang/bridge#186"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/bridge#229",
+   "text": "body",
+   "wording": "PIECE",
+   "clause": " bats-lang/bridge#186 (removal of the old form, filed with the change of #219).",
+   "named": {
+    "186": "bats-lang/bridge"
+   },
+   "before": [
+    "bats-lang/bridge#186"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/bridge#227",
+   "text": "body",
+   "wording": "PIECE",
+   "clause": " bats-lang/bridge#186 (removal of the old form, filed with the change of #218).",
+   "named": {
+    "186": "bats-lang/bridge"
+   },
+   "before": [
+    "bats-lang/bridge#186"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/bridge#198",
+   "text": "body",
+   "wording": "UNTIL_CANNOT_BE_WORKED_ON",
+   "clause": " #369 is done",
+   "named": {
+    "369": "bats-lang/repository-prototype"
+   },
+   "before": [
+    "bats-lang/repository-prototype#369"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/bridge#198",
+   "text": "body",
+   "wording": "DEPENDS_ON",
+   "clause": " (worked after they merge): bats-lang/pwa#144",
+   "named": {
+    "144": "bats-lang/pwa"
+   },
+   "before": [
+    "bats-lang/pwa#144"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/builder#56",
+   "text": "body",
+   "wording": "DEPENDS_ON",
+   "clause": " (worked after they merge): bats-lang/bats#678 (bats's move to the sized names), bats-lang/json#53 (`serialize_rope`) and a json archive published with it.",
+   "named": {
+    "53": "bats-lang/json",
+    "678": "bats-lang/bats"
+   },
+   "before": [
+    "bats-lang/bats#678",
+    "bats-lang/json#53"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/capacitor-plugins#58",
+   "text": "body",
+   "wording": "PIECE",
+   "clause": " bats-lang/capacitor-plugins#37 (inventory of non-bats files), category (c): ours and movable.",
+   "named": {
+    "37": "bats-lang/capacitor-plugins"
+   },
+   "before": [
+    "bats-lang/capacitor-plugins#37"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/capacitor-plugins#57",
+   "text": "body",
+   "wording": "PIECE",
+   "clause": " bats-lang/capacitor-plugins#37 (inventory of non-bats files), category (c): ours and movable.",
+   "named": {
+    "37": "bats-lang/capacitor-plugins"
+   },
+   "before": [
+    "bats-lang/capacitor-plugins#37"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/capacitor-plugins#55",
+   "text": "body",
+   "wording": "PIECE",
+   "clause": " bats-lang/capacitor-plugins#37 (inventory of non-bats files), category (c): ours and movable.",
+   "named": {
+    "37": "bats-lang/capacitor-plugins"
+   },
+   "before": [
+    "bats-lang/capacitor-plugins#37"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/capacitor-plugins#53",
+   "text": "body",
+   "wording": "DEPENDS_ON",
+   "clause": " (worked after they merge): bats-lang/repository-prototype#1123",
+   "named": {
+    "1123": "bats-lang/repository-prototype"
+   },
+   "before": [
+    "bats-lang/repository-prototype#1123"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/capacitor-plugins#31",
+   "text": "body",
+   "wording": "DEPENDS_ON",
+   "clause": " (worked after they merge): bats-lang/repository-prototype#1123",
+   "named": {
+    "1123": "bats-lang/repository-prototype"
+   },
+   "before": [
+    "bats-lang/repository-prototype#1123"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/decompress#54",
+   "text": "body",
+   "wording": "PIECE",
+   "clause": " bats-lang/array#67 (remove the deprecated bare-size `arena_create<a>(max)`; the overlap rule keeps it until every dependent has moved).",
+   "named": {
+    "67": "bats-lang/array"
+   },
+   "before": [
+    "bats-lang/array#67"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/dom#147",
+   "text": "body",
+   "wording": "DEPENDS_ON",
+   "clause": " (worked after they merge): bats-lang/bats#546 (the bats dynamic runner), bats-lang/repository-prototype#524 (package-check.yml runs it with no run.sh).",
+   "named": {
+    "546": "bats-lang/bats",
+    "524": "bats-lang/repository-prototype"
+   },
+   "before": [
+    "bats-lang/bats#546",
+    "bats-lang/repository-prototype#524"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/dom#147",
+   "text": "body",
+   "wording": "PIECE",
+   "clause": " quire#646 (we write bats, not shell)",
+   "named": {
+    "646": "bats-lang/quire"
+   },
+   "before": [
+    "bats-lang/quire#646"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/dom#146",
+   "text": "body",
+   "wording": "DEPENDS_ON",
+   "clause": " (worked after they merge): bats-lang/bats#543 (`bats fixtures` runs a fixture that is a package of its own), bats-lang/repository-prototype#523 (package-check.yml runs it with no run.sh).",
+   "named": {
+    "543": "bats-lang/bats",
+    "523": "bats-lang/repository-prototype"
+   },
+   "before": [
+    "bats-lang/bats#543",
+    "bats-lang/repository-prototype#523"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/dom#146",
+   "text": "body",
+   "wording": "PIECE",
+   "clause": " quire#646 (we write bats, not shell)",
+   "named": {
+    "646": "bats-lang/quire"
+   },
+   "before": [
+    "bats-lang/quire#646"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/file#89",
+   "text": "body",
+   "wording": "PIECE",
+   "clause": " bats-lang/array#67 (remove the deprecated bare-size `arena_create<a>(max)`; the overlap rule keeps it until every dependent has moved).",
+   "named": {
+    "67": "bats-lang/array"
+   },
+   "before": [
+    "bats-lang/array#67"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/file#80",
+   "text": "comment 6448263364",
+   "wording": "BLOCKED_ON",
+   "clause": " bats-lang/bats#561: bats (src/cache.bats, src/helpers.bats at 882ee56e) still calls buf_writer, buf_writer_create, buf_write_byte and buf_writer_close_checked. file#86 is closed until that has merged",
+   "named": {
+    "561": "bats-lang/bats",
+    "86": "bats-lang/file"
+   },
+   "before": [
+    "bats-lang/bats#561",
+    "bats-lang/file#86"
+   ],
+   "explained": {
+    "bats-lang/file#86": "a later sentence: a PR that is closed until the item has merged"
+   }
+  },
+  {
+   "item": "bats-lang/file-input#58",
+   "text": "body",
+   "wording": "PIECE",
+   "clause": " bats-lang/array#67 (remove the deprecated bare-size `arena_create<a>(max)`; the overlap rule keeps it until every dependent has moved).",
+   "named": {
+    "67": "bats-lang/array"
+   },
+   "before": [
+    "bats-lang/array#67"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/gestures#69",
+   "text": "body",
+   "wording": "DEPENDS_ON",
+   "clause": " (worked after they merge): bats-lang/bats#546 (the runner), bats-lang/bats#547 (its `no-leaks` and `timeout` inputs), bats-lang/repository-prototype#524 (package-check.yml runs it with no run.sh).",
+   "named": {
+    "546": "bats-lang/bats",
+    "547": "bats-lang/bats",
+    "524": "bats-lang/repository-prototype"
+   },
+   "before": [
+    "bats-lang/bats#546",
+    "bats-lang/bats#547",
+    "bats-lang/repository-prototype#524"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/gestures#69",
+   "text": "body",
+   "wording": "PIECE",
+   "clause": " quire#646 (we write bats, not shell/Python)",
+   "named": {
+    "646": "bats-lang/quire"
+   },
+   "before": [
+    "bats-lang/quire#646"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/gestures#68",
+   "text": "body",
+   "wording": "DEPENDS_ON",
+   "clause": " (worked after they merge): bats-lang/bats#543, bats-lang/repository-prototype#523.",
+   "named": {
+    "543": "bats-lang/bats",
+    "523": "bats-lang/repository-prototype"
+   },
+   "before": [
+    "bats-lang/bats#543",
+    "bats-lang/repository-prototype#523"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/gestures#68",
+   "text": "body",
+   "wording": "DO_AFTER",
+   "clause": " bats#543 (a fixture that is a package of its own, which gestures' fixtures are: each has its own `bats.toml` and `src/bin/<name>.bats`) and repository-prototype#523 (package-check.yml runs `bats fixtures tests/static` with no run.sh) are in the pinned compiler and shared workflow: delete `expect.py`, `expect_test.py` and the fixture part of `run.sh`, keep every fixture and its `expect` as they are, and confirm every fixture passes",
+   "named": {
+    "543": "bats-lang/bats",
+    "523": "bats-lang/repository-prototype"
+   },
+   "before": [
+    "bats-lang/bats#543",
+    "bats-lang/repository-prototype#523"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/gestures#68",
+   "text": "body",
+   "wording": "PIECE",
+   "clause": " quire#646 (we write bats, not shell/Python)",
+   "named": {
+    "646": "bats-lang/quire"
+   },
+   "before": [
+    "bats-lang/quire#646"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/json#57",
+   "text": "body",
+   "wording": "PIECE",
+   "clause": " bats-lang/array#67 (remove the deprecated bare-size `arena_create<a>(max)`; the overlap rule keeps it until every dependent has moved).",
+   "named": {
+    "67": "bats-lang/array"
+   },
+   "before": [
+    "bats-lang/array#67"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/promise#76",
+   "text": "body",
+   "wording": "BLOCKED_UNTIL",
+   "clause": " #58 is published and the dependents have moved.",
+   "named": {},
+   "before": [
+    "bats-lang/promise#58"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/pwa#385",
+   "text": "body",
+   "wording": "DEPENDS_ON",
+   "clause": " (worked after they merge): pwa#362 (its check.yml hash `dc00a232...` is the one next hash repository-prototype's pin-audit allowlist keeps for `pwa/.github/workflows/check.yml`, beside main's `f9d5bd26...`, so the slot is not free) and pwa#397 (#384, which also changes check.yml and is queued for the same slot)",
+   "named": {
+    "362": "bats-lang/pwa",
+    "397": "bats-lang/pwa"
+   },
+   "before": [
+    "bats-lang/pwa#362",
+    "bats-lang/pwa#397"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/pwa#383",
+   "text": "body",
+   "wording": "DEPENDS_ON",
+   "clause": " (worked after they merge): pwa#369 or pwa#370 (each changes android.yml to the hash 34f2840e921a... that holds the file's one 'next' slot in repository-prototype's `tools/pin-audit/allowlist.txt`, beside main's 2d3d9e9d7341...), then the repository-prototype pull request that drops the old hash 2d3d9e9d7341... from that entry, so this change's new android.yml hash can take the free 'next' slot (a third hash is not an entry).",
+   "named": {
+    "369": "bats-lang/pwa",
+    "370": "bats-lang/pwa"
+   },
+   "before": [
+    "bats-lang/pwa#369",
+    "bats-lang/pwa#370"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/pwa#382",
+   "text": "body",
+   "wording": "DEPENDS_ON",
+   "clause": " (worked after they merge): pwa#369, pwa#370 (each changes `android.yml` to the hash in the 'next' slot of repository-prototype's `tools/pin-audit/allowlist.txt`, 34f2840e..., so a third version of the file has no slot until one of them merges and the allowlist moves), and pwa#381 (its change edits `android.yml` too).",
+   "named": {
+    "369": "bats-lang/pwa",
+    "370": "bats-lang/pwa",
+    "381": "bats-lang/pwa"
+   },
+   "before": [
+    "bats-lang/pwa#369",
+    "bats-lang/pwa#370",
+    "bats-lang/pwa#381"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/pwa#381",
+   "text": "body",
+   "wording": "DEPENDS_ON",
+   "clause": " (worked after they merge): bats-lang/pwa#362 (its `check.yml` holds the next hash of pwa's `check.yml` in repository-prototype's pin-audit allowlist) and bats-lang/pwa#370 or #369 (their `android.yml` holds the next hash of pwa's `android.yml`)",
+   "named": {
+    "362": "bats-lang/pwa",
+    "370": "bats-lang/pwa"
+   },
+   "before": [
+    "bats-lang/pwa#362",
+    "bats-lang/pwa#369",
+    "bats-lang/pwa#370"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/pwa#378",
+   "text": "body",
+   "wording": "DEPENDS_ON",
+   "clause": " (worked after they merge): #350 (the subcommand `e2e-setup version-pins`; it waits on bats-lang/repository-prototype#1040, which waits on pwa#362).",
+   "named": {
+    "1040": "bats-lang/repository-prototype",
+    "362": "bats-lang/pwa"
+   },
+   "before": [
+    "bats-lang/pwa#350"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/pwa#348",
+   "text": "body",
+   "wording": "PIECE",
+   "clause": " pwa#132 (decision: comment 6424242835): quire's `evidence-reporter.js`, `evidence-check.js` and `preflight.js`, as far as what pwa has on main (pwa#230's preload; the flight recorder, native stacks and the ring are pwa#231 and #232 and are not here).",
+   "named": {
+    "132": "bats-lang/pwa",
+    "230": "bats-lang/pwa",
+    "231": "bats-lang/pwa"
+   },
+   "before": [
+    "bats-lang/pwa#132",
+    "bats-lang/pwa#230",
+    "bats-lang/pwa#231",
+    "bats-lang/pwa#232"
+   ],
+   "explained": {
+    "bats-lang/pwa#230": "after the colon: what the piece holds and what it does not",
+    "bats-lang/pwa#231": "after the colon: what the piece holds and what it does not",
+    "bats-lang/pwa#232": "after the colon: what the piece holds and what it does not"
+   }
+  },
+  {
+   "item": "bats-lang/pwa#260",
+   "text": "body",
+   "wording": "DEPENDS_ON",
+   "clause": ": pwa#233 merged.",
+   "named": {
+    "233": "bats-lang/pwa"
+   },
+   "before": [
+    "bats-lang/pwa#233"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/pwa#235",
+   "text": "body",
+   "wording": "PIECE",
+   "clause": " pwa#132 (the owner's comment on that ticket: the fresh-job matrix, quire's `hunt.yml` and `scripts/hunt.py`). p2",
+   "named": {
+    "132": "bats-lang/pwa"
+   },
+   "before": [
+    "bats-lang/pwa#132"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/pwa#233",
+   "text": "body",
+   "wording": "DEPENDS_ON",
+   "clause": ": pwa#230 merged.",
+   "named": {
+    "230": "bats-lang/pwa"
+   },
+   "before": [
+    "bats-lang/pwa#230"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/pwa#233",
+   "text": "body",
+   "wording": "PIECE",
+   "clause": " pwa#132 (decision: comment 6424242835). p2",
+   "named": {
+    "132": "bats-lang/pwa"
+   },
+   "before": [
+    "bats-lang/pwa#132"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/pwa#232",
+   "text": "body",
+   "wording": "DEPENDS_ON",
+   "clause": ": pwa#230 merged (and pwa#231 for the prerequisites check).",
+   "named": {
+    "230": "bats-lang/pwa",
+    "231": "bats-lang/pwa"
+   },
+   "before": [
+    "bats-lang/pwa#230",
+    "bats-lang/pwa#231"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/pwa#232",
+   "text": "body",
+   "wording": "PIECE",
+   "clause": " pwa#132 (decision: comment 6424242835; the owner's comment on that ticket). p2",
+   "named": {
+    "132": "bats-lang/pwa"
+   },
+   "before": [
+    "bats-lang/pwa#132"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/pwa#231",
+   "text": "body",
+   "wording": "DEPENDS_ON",
+   "clause": ": pwa#230 merged.",
+   "named": {
+    "230": "bats-lang/pwa"
+   },
+   "before": [
+    "bats-lang/pwa#230"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/pwa#231",
+   "text": "body",
+   "wording": "PIECE",
+   "clause": " pwa#132 (decision: comment 6424242835). p2",
+   "named": {
+    "132": "bats-lang/pwa"
+   },
+   "before": [
+    "bats-lang/pwa#132"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/pwa#212",
+   "text": "body",
+   "wording": "DEPENDS_ON",
+   "clause": " (worked after they merge): bats-lang/repository-prototype#740",
+   "named": {
+    "740": "bats-lang/repository-prototype"
+   },
+   "before": [
+    "bats-lang/repository-prototype#740"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/pwa#168",
+   "text": "body",
+   "wording": "DEPENDS_ON",
+   "clause": " (worked after they merge): bats-lang/pwa#345, bats-lang/repository-prototype#1038, bats-lang/repository-prototype#1040, bats-lang/repository-prototype#1045",
+   "named": {
+    "345": "bats-lang/pwa",
+    "1038": "bats-lang/repository-prototype",
+    "1040": "bats-lang/repository-prototype",
+    "1045": "bats-lang/repository-prototype"
+   },
+   "before": [
+    "bats-lang/pwa#345",
+    "bats-lang/repository-prototype#1038",
+    "bats-lang/repository-prototype#1040",
+    "bats-lang/repository-prototype#1045"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/quire#1566",
+   "text": "body",
+   "wording": "CANNOT_BE_WORKED_ON_UNTIL",
+   "clause": " bats#812 merges: quire's `.github/bats-version` is then moved to that merge by the daily relock or by hand, and the cold run shows the effect (bats-lang/quire#285).",
+   "named": {
+    "812": "bats-lang/bats",
+    "285": "bats-lang/quire"
+   },
+   "before": [
+    "bats-lang/bats#812",
+    "bats-lang/quire#285"
+   ],
+   "explained": {
+    "bats-lang/quire#285": "after the colon: where the effect is seen"
+   }
+  },
+  {
+   "item": "bats-lang/quire#1487",
+   "text": "body",
+   "wording": "PIECE",
+   "clause": " #603 (EPUB CFI), p2.",
+   "named": {},
+   "before": [
+    "bats-lang/quire#603"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/quire#1435",
+   "text": "body",
+   "wording": "DEPENDS_ON",
+   "clause": " (worked after they merge): bats-lang/process#149 (a directory removed when the program is cut by TERM, INT or HUP), #1352 (the program exists)",
+   "named": {
+    "149": "bats-lang/process"
+   },
+   "before": [
+    "bats-lang/process#149",
+    "bats-lang/process#1352"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/quire#1434",
+   "text": "body",
+   "wording": "DEPENDS_ON",
+   "clause": " (worked after they merge): quire#1335.",
+   "named": {
+    "1335": "bats-lang/quire"
+   },
+   "before": [
+    "bats-lang/quire#1335"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/quire#1433",
+   "text": "body",
+   "wording": "DEPENDS_ON",
+   "clause": " (worked after they merge): quire#1335.",
+   "named": {
+    "1335": "bats-lang/quire"
+   },
+   "before": [
+    "bats-lang/quire#1335"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/quire#1425",
+   "text": "body",
+   "wording": "BLOCKED_ON",
+   "clause": " bats-lang/bats#675's merge and on quire's pinned compiler holding it.",
+   "named": {
+    "675": "bats-lang/bats"
+   },
+   "before": [
+    "bats-lang/bats#675"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/quire#1403",
+   "text": "body",
+   "wording": "DEPENDS_ON",
+   "clause": " #903 (a CFI stored and shown), worked after it has merged",
+   "named": {
+    "903": "bats-lang/quire"
+   },
+   "before": [
+    "bats-lang/quire#903"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/quire#1403",
+   "text": "body",
+   "wording": "WORKED_AFTER",
+   "clause": " it has merged\", so with 3 and 4 inside #902 the two wait for each other",
+   "named": {},
+   "before": [
+    "bats-lang/quire#902"
+   ],
+   "explained": {
+    "bats-lang/quire#902": "what a quoted wording led to: ', so'"
+   }
+  },
+  {
+   "item": "bats-lang/quire#1402",
+   "text": "body",
+   "wording": "DEPENDS_ON",
+   "clause": " (worked after they merge): bats-lang/repository-prototype#1125",
+   "named": {
+    "1125": "bats-lang/repository-prototype"
+   },
+   "before": [
+    "bats-lang/repository-prototype#1125"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/quire#1366",
+   "text": "body",
+   "wording": "BLOCKED_BY",
+   "clause": " bats-lang/bats#706's pull request and a bats pin move.",
+   "named": {
+    "706": "bats-lang/bats"
+   },
+   "before": [
+    "bats-lang/bats#706"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/quire#1351",
+   "text": "body",
+   "wording": "DEPENDS_ON",
+   "clause": " bats-lang/bats#787 (`bats mutate --diff`, `--shard` and `--memo`; open) and a quire pin of bats that has it",
+   "named": {
+    "787": "bats-lang/bats"
+   },
+   "before": [
+    "bats-lang/bats#787"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/quire#1341",
+   "text": "body",
+   "wording": "DEPENDS_ON",
+   "clause": " (worked after they merge): bats-lang/repository-prototype relock to bats#750 (bats fa254401), then its template PR for the canonical workflow this ticket changes.",
+   "named": {
+    "750": "bats-lang/bats"
+   },
+   "before": [
+    "bats-lang/bats#750"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/quire#1340",
+   "text": "body",
+   "wording": "DEPENDS_ON",
+   "clause": " (worked after they merge): bats-lang/repository-prototype relock to bats#750 (bats fa254401), then its template PR for the canonical workflow this ticket changes.",
+   "named": {
+    "750": "bats-lang/bats"
+   },
+   "before": [
+    "bats-lang/bats#750"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/quire#1336",
+   "text": "body",
+   "wording": "CANNOT_BE_WORKED_ON_UNTIL",
+   "clause": " quire#1335 (stage 3, the HIG tokens) is merged.",
+   "named": {
+    "1335": "bats-lang/quire"
+   },
+   "before": [
+    "bats-lang/quire#1335"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/quire#1336",
+   "text": "body",
+   "wording": "PIECE",
+   "clause": " the plan on quire#688 (\"### 4",
+   "named": {
+    "688": "bats-lang/quire"
+   },
+   "before": [
+    "bats-lang/quire#688"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/quire#1279",
+   "text": "body",
+   "wording": "BLOCKED_ON",
+   "clause": "The script talks to the providers over HTTPS and runs a loopback server for the OAuth redirect. bats has neither an HTTPS client nor a loopback server package: bats-lang/repository-prototype#543, bats-lang/repository-prototype#740, bats-lang/bats#667",
+   "named": {
+    "543": "bats-lang/repository-prototype",
+    "740": "bats-lang/repository-prototype",
+    "667": "bats-lang/bats"
+   },
+   "before": [
+    "bats-lang/bats#667",
+    "bats-lang/repository-prototype#543",
+    "bats-lang/repository-prototype#740"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/quire#1279",
+   "text": "body",
+   "wording": "PIECE",
+   "clause": " quire#915 (inventory of scripts/), from quire#646, split from quire#923 (which is now the port of `scripts/sync-clients.sh` alone, quire#1268)",
+   "named": {
+    "915": "bats-lang/quire",
+    "646": "bats-lang/quire",
+    "923": "bats-lang/quire",
+    "1268": "bats-lang/quire"
+   },
+   "before": [
+    "bats-lang/quire#646",
+    "bats-lang/quire#915",
+    "bats-lang/quire#923"
+   ],
+   "explained": {
+    "bats-lang/quire#646": "where the piece came from: ', from'",
+    "bats-lang/quire#923": "where the piece came from: ', from', 'split from'"
+   }
+  },
+  {
+   "item": "bats-lang/quire#1236",
+   "text": "body",
+   "wording": "DEPENDS_ON",
+   "clause": " (worked after they merge): bats-lang/bats#669.",
+   "named": {
+    "669": "bats-lang/bats"
+   },
+   "before": [
+    "bats-lang/bats#669"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/quire#1214",
+   "text": "body",
+   "wording": "WAITS_FOR",
+   "clause": " quire#919.",
+   "named": {
+    "919": "bats-lang/quire"
+   },
+   "before": [
+    "bats-lang/quire#919"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/quire#1194",
+   "text": "body",
+   "wording": "DEPENDS_ON",
+   "clause": " (worked after they merge): bats-lang/env#75 and bats-lang/env#76 (the real and effective user id and SUDO_UID)",
+   "named": {
+    "75": "bats-lang/env",
+    "76": "bats-lang/env"
+   },
+   "before": [
+    "bats-lang/env#75",
+    "bats-lang/env#76"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/quire#961",
+   "text": "body",
+   "wording": "CANNOT_BE_WORKED_ON_UNTIL",
+   "clause": " bats-lang/bats#660 (part 2; part 1 is quire#1151).",
+   "named": {
+    "660": "bats-lang/bats",
+    "1151": "bats-lang/quire"
+   },
+   "before": [
+    "bats-lang/bats#660"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/quire#927",
+   "text": "body",
+   "wording": "DEPENDS_ON",
+   "clause": ": bats-lang/pwa#230, #231, #232, #233, the e2e-setup input piece and the hunt piece, merged.",
+   "named": {
+    "230": "bats-lang/pwa"
+   },
+   "before": [
+    "bats-lang/pwa#230",
+    "bats-lang/pwa#231",
+    "bats-lang/pwa#232",
+    "bats-lang/pwa#233"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/quire#927",
+   "text": "body",
+   "wording": "PIECE",
+   "clause": " bats-lang/pwa#132. p2.",
+   "named": {
+    "132": "bats-lang/pwa"
+   },
+   "before": [
+    "bats-lang/pwa#132"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/quire#926",
+   "text": "body",
+   "wording": "DEPENDS_ON",
+   "clause": " bats-lang/pwa#229** (the reusable workflow that installs Guidepup's NVDA and VoiceOver and runs a Playwright config; worked after it has merged, not in the same PR)",
+   "named": {
+    "229": "bats-lang/pwa"
+   },
+   "before": [
+    "bats-lang/pwa#229"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/quire#926",
+   "text": "body",
+   "wording": "PIECE",
+   "clause": " quire#692 (item 2 and 3 of its To do, and the Done-when's first line). **Depends on bats-lang/pwa#229** (the reusable workflow that installs Guidepup's NVDA and VoiceOver and runs a Playwright config; worked after it has merged, not in the same PR)",
+   "named": {
+    "692": "bats-lang/quire",
+    "229": "bats-lang/pwa"
+   },
+   "before": [
+    "bats-lang/pwa#229",
+    "bats-lang/quire#692"
+   ],
+   "explained": {
+    "bats-lang/pwa#229": "a later sentence: a field of its own, 'Depends on'"
+   }
+  },
+  {
+   "item": "bats-lang/quire#922",
+   "text": "body",
+   "wording": "PIECE",
+   "clause": " quire#915 (inventory of scripts/), from quire#646",
+   "named": {
+    "915": "bats-lang/quire",
+    "646": "bats-lang/quire"
+   },
+   "before": [
+    "bats-lang/quire#646",
+    "bats-lang/quire#915"
+   ],
+   "explained": {
+    "bats-lang/quire#646": "where the piece came from: ', from'"
+   }
+  },
+  {
+   "item": "bats-lang/quire#921",
+   "text": "body",
+   "wording": "PIECE",
+   "clause": " quire#915 (inventory of scripts/), from quire#646",
+   "named": {
+    "915": "bats-lang/quire",
+    "646": "bats-lang/quire"
+   },
+   "before": [
+    "bats-lang/quire#646",
+    "bats-lang/quire#915"
+   ],
+   "explained": {
+    "bats-lang/quire#646": "where the piece came from: ', from'"
+   }
+  },
+  {
+   "item": "bats-lang/quire#919",
+   "text": "body",
+   "wording": "DEPENDS_ON",
+   "clause": " (worked after they merge): bats-lang/repository-prototype#1127 (templates for this change's `check.yml` and `mutation.yml`, which quire#1411's `canonical-files` check needs), bats-lang/relock-scratch#137 (a relock-scratch pull request that runs the changed `mutation.yml` job on `pull_request`, whose job URL quire#1411's body must cite for text-lint's scratch-run row).",
+   "named": {
+    "1127": "bats-lang/repository-prototype",
+    "1411": "bats-lang/quire",
+    "137": "bats-lang/relock-scratch"
+   },
+   "before": [
+    "bats-lang/relock-scratch#137",
+    "bats-lang/repository-prototype#1127"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/quire#919",
+   "text": "body",
+   "wording": "PIECE",
+   "clause": " quire#915 (inventory of scripts/), from quire#646",
+   "named": {
+    "915": "bats-lang/quire",
+    "646": "bats-lang/quire"
+   },
+   "before": [
+    "bats-lang/quire#646",
+    "bats-lang/quire#915"
+   ],
+   "explained": {
+    "bats-lang/quire#646": "where the piece came from: ', from'"
+   }
+  },
+  {
+   "item": "bats-lang/quire#913",
+   "text": "body",
+   "wording": "WAITS_FOR",
+   "clause": " (open, not quire's work):** bats-lang/pwa#90 (release to Play's internal track; its reusable workflow `play-release.yml` is already called by quire's `play-internal` job and `scripts/play-release.sh` is gone, so what is left is the ticket's README text of `ANDROID.md`'s generic steps), #91 (`versionName` and `versionCode` in the generated project), #93 (the stall capture as a Playwright fixture), #94 (the `android` Playwright project and `androidApp`), #95 (spec groups from a groups file, the exactly-one rule and `android_problems`), #97 (publishing the app and a page directory on GitHub Pages)",
+   "named": {
+    "90": "bats-lang/pwa"
+   },
+   "before": [
+    "bats-lang/pwa#90",
+    "bats-lang/pwa#91",
+    "bats-lang/pwa#93",
+    "bats-lang/pwa#94",
+    "bats-lang/pwa#95",
+    "bats-lang/pwa#97"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/quire#912",
+   "text": "body",
+   "wording": "WAITS_FOR",
+   "clause": " (open, not quire's work):** bats-lang/bats#275 (`_bats_facts` words the version text and the Android code) and bats-lang/bats#276 (reject a plain `case` outside `$UNSAFE`)",
+   "named": {
+    "275": "bats-lang/bats",
+    "276": "bats-lang/bats"
+   },
+   "before": [
+    "bats-lang/bats#275",
+    "bats-lang/bats#276"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/quire#904",
+   "text": "body",
+   "wording": "DEPENDS_ON",
+   "clause": " #903 (stored CFIs), worked after it has merged.**",
+   "named": {},
+   "before": [
+    "bats-lang/quire#903"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/quire#904",
+   "text": "body",
+   "wording": "PIECE",
+   "clause": " #603 (EPUB CFI), p2. **Depends on #903 (stored CFIs), worked after it has merged.**",
+   "named": {},
+   "before": [
+    "bats-lang/quire#603",
+    "bats-lang/quire#903"
+   ],
+   "explained": {
+    "bats-lang/quire#903": "a later sentence: a field of its own, 'Depends on'"
+   }
+  },
+  {
+   "item": "bats-lang/quire#813",
+   "text": "body",
+   "wording": "CANNOT_BE_WORKED_ON_UNTIL",
+   "clause": " bats-lang/bats#476 is resolved.",
+   "named": {
+    "476": "bats-lang/bats"
+   },
+   "before": [
+    "bats-lang/bats#476"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/quire#813",
+   "text": "body",
+   "wording": "PIECE",
+   "clause": " bats-lang/bats#431 (the text lint): quire's stopgap goes and quire calls what bats provides.",
+   "named": {
+    "431": "bats-lang/bats"
+   },
+   "before": [
+    "bats-lang/bats#431"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/quire#729",
+   "text": "body",
+   "wording": "DEPENDS_ON",
+   "clause": " (worked after they merge): bats-lang/quire#1412",
+   "named": {
+    "1412": "bats-lang/quire"
+   },
+   "before": [
+    "bats-lang/quire#1412"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/quire#729",
+   "text": "body",
+   "wording": "WAITS_FOR",
+   "clause": " (open, not quire's work):** bats-lang/repository-prototype#1004 (tools/supersede refuses the `refs/heads/` head_ref GitHub sends; quire#914 and repository-prototype#520 are closed, quire#1392 made the call)",
+   "named": {
+    "1004": "bats-lang/repository-prototype",
+    "914": "bats-lang/quire",
+    "520": "bats-lang/repository-prototype",
+    "1392": "bats-lang/quire"
+   },
+   "before": [
+    "bats-lang/repository-prototype#1004"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/quire#727",
+   "text": "body",
+   "wording": "CANNOT_BE_WORKED_ON_UNTIL",
+   "clause": " the bats cache action (the second piece of bats#382) is resolved and quire#726 is merged.",
+   "named": {
+    "382": "bats-lang/bats",
+    "726": "bats-lang/quire"
+   },
+   "before": [
+    "bats-lang/bats#382",
+    "bats-lang/quire#726"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/quire#598",
+   "text": "body",
+   "wording": "CANNOT_BE_WORKED_ON_UNTIL",
+   "clause": " bats-lang/bats#276, #284, #285, #546, #662, #663 and #664.",
+   "named": {
+    "276": "bats-lang/bats"
+   },
+   "before": [
+    "bats-lang/bats#276",
+    "bats-lang/bats#284",
+    "bats-lang/bats#285",
+    "bats-lang/bats#546",
+    "bats-lang/bats#662",
+    "bats-lang/bats#663",
+    "bats-lang/bats#664"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/quire#1236",
+   "text": "comment 7302745552",
+   "wording": "DEPENDS_ON",
+   "clause": " bats-lang/bats#669 (a named compiler at a pin in one call)",
+   "named": {
+    "669": "bats-lang/bats"
+   },
+   "before": [
+    "bats-lang/bats#669"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/quire#1194",
+   "text": "comment 7305047826",
+   "wording": "DEPENDS_ON",
+   "clause": " bats-lang/process#116, bats-lang/file#111 and the env ticket for the missing primitives (filed per package).",
+   "named": {
+    "116": "bats-lang/process",
+    "111": "bats-lang/file"
+   },
+   "before": [
+    "bats-lang/file#111",
+    "bats-lang/process#116"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/repository-prototype#1136",
+   "text": "body",
+   "wording": "DEPENDS_ON",
+   "clause": " (worked after they merge): bats-lang/repository-prototype#1133 (the templates; the grep below is clean of them only after it merges).",
+   "named": {
+    "1133": "bats-lang/repository-prototype"
+   },
+   "before": [
+    "bats-lang/repository-prototype#1133"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/repository-prototype#1134",
+   "text": "body",
+   "wording": "DEPENDS_ON",
+   "clause": " (worked after they merge): bats-lang/repository-prototype#1118, bats-lang/repository-prototype#1122, bats-lang/repository-prototype#1097, bats-lang/repository-prototype#1120, bats-lang/repository-prototype#1128.",
+   "named": {
+    "1118": "bats-lang/repository-prototype",
+    "1122": "bats-lang/repository-prototype",
+    "1097": "bats-lang/repository-prototype",
+    "1120": "bats-lang/repository-prototype",
+    "1128": "bats-lang/repository-prototype"
+   },
+   "before": [
+    "bats-lang/repository-prototype#1097",
+    "bats-lang/repository-prototype#1118",
+    "bats-lang/repository-prototype#1120",
+    "bats-lang/repository-prototype#1122",
+    "bats-lang/repository-prototype#1128"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/repository-prototype#1128",
+   "text": "body",
+   "wording": "DEPENDS_ON",
+   "clause": " (worked after they merge): bats-lang/repository-prototype#1118, bats-lang/repository-prototype#1122, bats-lang/repository-prototype#1097",
+   "named": {
+    "1118": "bats-lang/repository-prototype",
+    "1122": "bats-lang/repository-prototype",
+    "1097": "bats-lang/repository-prototype"
+   },
+   "before": [
+    "bats-lang/repository-prototype#1097",
+    "bats-lang/repository-prototype#1118",
+    "bats-lang/repository-prototype#1122"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/repository-prototype#1115",
+   "text": "body",
+   "wording": "NOT_STARTED_UNTIL",
+   "clause": " #1112 has merged.",
+   "named": {},
+   "before": [
+    "bats-lang/repository-prototype#1112"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/repository-prototype#1115",
+   "text": "body",
+   "wording": "ONCE_MERGED",
+   "clause": "#1112 has merged",
+   "named": {},
+   "before": [
+    "bats-lang/repository-prototype#1112"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/repository-prototype#1065",
+   "text": "body",
+   "wording": "PIECE",
+   "clause": " #521 (the inventory of this repository's non-bats files, from quire#730 and quire#646: \"we never write our own code in non-bats unless impossible\")",
+   "named": {
+    "730": "bats-lang/quire",
+    "646": "bats-lang/quire"
+   },
+   "before": [
+    "bats-lang/repository-prototype#521"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/repository-prototype#1064",
+   "text": "body",
+   "wording": "PIECE",
+   "clause": " #521 (the inventory of this repository's non-bats files, from quire#730 and quire#646: \"we never write our own code in non-bats unless impossible\")",
+   "named": {
+    "730": "bats-lang/quire",
+    "646": "bats-lang/quire"
+   },
+   "before": [
+    "bats-lang/repository-prototype#521"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/repository-prototype#1063",
+   "text": "body",
+   "wording": "PIECE",
+   "clause": " #521 (the inventory of this repository's non-bats files, from quire#730 and quire#646: \"we never write our own code in non-bats unless impossible\")",
+   "named": {
+    "730": "bats-lang/quire",
+    "646": "bats-lang/quire"
+   },
+   "before": [
+    "bats-lang/repository-prototype#521"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/repository-prototype#1062",
+   "text": "body",
+   "wording": "PIECE",
+   "clause": " #521 (the inventory of this repository's non-bats files, from quire#730 and quire#646: \"we never write our own code in non-bats unless impossible\")",
+   "named": {
+    "730": "bats-lang/quire",
+    "646": "bats-lang/quire"
+   },
+   "before": [
+    "bats-lang/repository-prototype#521"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/repository-prototype#1061",
+   "text": "body",
+   "wording": "PIECE",
+   "clause": " #521 (the inventory of this repository's non-bats files, from quire#730 and quire#646: \"we never write our own code in non-bats unless impossible\")",
+   "named": {
+    "730": "bats-lang/quire",
+    "646": "bats-lang/quire"
+   },
+   "before": [
+    "bats-lang/repository-prototype#521"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/repository-prototype#1060",
+   "text": "body",
+   "wording": "PIECE",
+   "clause": " #521 (the inventory of this repository's non-bats files, from quire#730 and quire#646: \"we never write our own code in non-bats unless impossible\")",
+   "named": {
+    "730": "bats-lang/quire",
+    "646": "bats-lang/quire"
+   },
+   "before": [
+    "bats-lang/repository-prototype#521"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/repository-prototype#1058",
+   "text": "body",
+   "wording": "PIECE",
+   "clause": " #521 (the inventory of this repository's non-bats files, from quire#730 and quire#646: \"we never write our own code in non-bats unless impossible\")",
+   "named": {
+    "730": "bats-lang/quire",
+    "646": "bats-lang/quire"
+   },
+   "before": [
+    "bats-lang/repository-prototype#521"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/repository-prototype#1057",
+   "text": "body",
+   "wording": "PIECE",
+   "clause": " #521 (the inventory of this repository's non-bats files, from quire#730 and quire#646: \"we never write our own code in non-bats unless impossible\")",
+   "named": {
+    "730": "bats-lang/quire",
+    "646": "bats-lang/quire"
+   },
+   "before": [
+    "bats-lang/repository-prototype#521"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/repository-prototype#1055",
+   "text": "body",
+   "wording": "PIECE",
+   "clause": " #521 (the inventory of this repository's non-bats files, from quire#730 and quire#646: \"we never write our own code in non-bats unless impossible\")",
+   "named": {
+    "730": "bats-lang/quire",
+    "646": "bats-lang/quire"
+   },
+   "before": [
+    "bats-lang/repository-prototype#521"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/repository-prototype#1054",
+   "text": "body",
+   "wording": "PIECE",
+   "clause": " #521 (the inventory of this repository's non-bats files, from quire#730 and quire#646: \"we never write our own code in non-bats unless impossible\")",
+   "named": {
+    "730": "bats-lang/quire",
+    "646": "bats-lang/quire"
+   },
+   "before": [
+    "bats-lang/repository-prototype#521"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/repository-prototype#979",
+   "text": "body",
+   "wording": "NOT_STARTED_BEFORE",
+   "clause": " bats-lang/quire#1368 merges and rp's main has moved past the commit it pins.",
+   "named": {
+    "1368": "bats-lang/quire"
+   },
+   "before": [
+    "bats-lang/quire#1368"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/repository-prototype#912",
+   "text": "body",
+   "wording": "NOT_STARTED_WHILE",
+   "clause": " quire's `check.yml` on main still equals `check-quire-before-comments-stripped.yml`: quire#1188 must have merged and one cycle passed.",
+   "named": {
+    "1188": "bats-lang/quire"
+   },
+   "before": [
+    "bats-lang/quire#1188"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/repository-prototype#524",
+   "text": "body",
+   "wording": "DEPENDS_ON",
+   "clause": " bats#546 and is worked after it has merged.",
+   "named": {
+    "546": "bats-lang/bats"
+   },
+   "before": [
+    "bats-lang/bats#546"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/repository-prototype#524",
+   "text": "body",
+   "wording": "PIECE",
+   "clause": " quire#646 (we write bats, not shell/Python)",
+   "named": {
+    "646": "bats-lang/quire"
+   },
+   "before": [
+    "bats-lang/quire#646"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/repository-prototype#523",
+   "text": "body",
+   "wording": "DEPENDS_ON",
+   "clause": " the bats ticket that lets `bats fixtures` run package fixtures (filed beside this one: bats-lang/bats#543) and is worked after it has merged",
+   "named": {
+    "543": "bats-lang/bats"
+   },
+   "before": [
+    "bats-lang/bats#543"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/repository-prototype#1054",
+   "text": "comment 7602948132",
+   "wording": "BLOCKED_ON",
+   "clause": " bats-lang/bats#752",
+   "named": {
+    "752": "bats-lang/bats"
+   },
+   "before": [
+    "bats-lang/bats#752"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/sha256#126",
+   "text": "body",
+   "wording": "DEPENDS_ON",
+   "clause": ": sha256#88.",
+   "named": {
+    "88": "bats-lang/sha256"
+   },
+   "before": [
+    "bats-lang/sha256#88"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/sha256#126",
+   "text": "body",
+   "wording": "PIECE",
+   "clause": " quire#646 (we write bats, not shell/Python)",
+   "named": {
+    "646": "bats-lang/quire"
+   },
+   "before": [
+    "bats-lang/quire#646"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/sha256#95",
+   "text": "body",
+   "wording": "BLOCKED_BY",
+   "clause": " bats#550 (hash each file once per run)",
+   "named": {
+    "550": "bats-lang/bats"
+   },
+   "before": [
+    "bats-lang/bats#550"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/sha256#91",
+   "text": "body",
+   "wording": "PIECE",
+   "clause": " quire#646 (we write bats, not shell/Python)",
+   "named": {
+    "646": "bats-lang/quire"
+   },
+   "before": [
+    "bats-lang/quire#646"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/sha256#90",
+   "text": "body",
+   "wording": "DEPENDS_ON",
+   "clause": " (worked after they merge): bats-lang/bats#546 (the runner), bats-lang/bats#547 (its `no-leaks` and `timeout` inputs), bats-lang/repository-prototype#524 (package-check.yml runs it with no run.sh).",
+   "named": {
+    "546": "bats-lang/bats",
+    "547": "bats-lang/bats",
+    "524": "bats-lang/repository-prototype"
+   },
+   "before": [
+    "bats-lang/bats#546",
+    "bats-lang/bats#547",
+    "bats-lang/repository-prototype#524"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/sha256#90",
+   "text": "body",
+   "wording": "PIECE",
+   "clause": " quire#646 (we write bats, not shell/Python)",
+   "named": {
+    "646": "bats-lang/quire"
+   },
+   "before": [
+    "bats-lang/quire#646"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/sha256#89",
+   "text": "body",
+   "wording": "PIECE",
+   "clause": " quire#646 (we write bats, not shell/Python)",
+   "named": {
+    "646": "bats-lang/quire"
+   },
+   "before": [
+    "bats-lang/quire#646"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/sha256#73",
+   "text": "body",
+   "wording": "PIECE",
+   "clause": " 3 of bats-lang/sha256#29, filed with the pieces as the overlap rule asks (removing an old form kept for compatibility is p2).",
+   "named": {
+    "29": "bats-lang/sha256"
+   },
+   "before": [
+    "bats-lang/sha256#29"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/sha256#73",
+   "text": "body",
+   "wording": "PIECE",
+   "clause": " bats-lang/sha256#29.",
+   "named": {
+    "29": "bats-lang/sha256"
+   },
+   "before": [
+    "bats-lang/sha256#29"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/sha256#63",
+   "text": "body",
+   "wording": "DEPENDS_ON",
+   "clause": " (worked after they merge): bats-lang/repository-prototype#523",
+   "named": {
+    "523": "bats-lang/repository-prototype"
+   },
+   "before": [
+    "bats-lang/repository-prototype#523"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/sha256#63",
+   "text": "body",
+   "wording": "DO_AFTER",
+   "clause": " the bats commit with bats#386 is the pinned compiler (`.github/bats-version`): delete the Python copy and its runner, run `bats fixtures tests/static` in `check.yml`, keep every fixture and its `expect` as they are (the format is the same), and confirm every fixture passes",
+   "named": {
+    "386": "bats-lang/bats"
+   },
+   "before": [
+    "bats-lang/bats#386"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/zip#83",
+   "text": "body",
+   "wording": "DEPENDS_ON",
+   "clause": " (worked after they merge): bats-lang/bats#546 (the runner), bats-lang/bats#547 (its `no-leaks` input), bats-lang/repository-prototype#524 (package-check.yml runs it with no run.sh).",
+   "named": {
+    "546": "bats-lang/bats",
+    "547": "bats-lang/bats",
+    "524": "bats-lang/repository-prototype"
+   },
+   "before": [
+    "bats-lang/bats#546",
+    "bats-lang/bats#547",
+    "bats-lang/repository-prototype#524"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/zip#83",
+   "text": "body",
+   "wording": "PIECE",
+   "clause": " quire#646 (we write bats, not shell/Python)",
+   "named": {
+    "646": "bats-lang/quire"
+   },
+   "before": [
+    "bats-lang/quire#646"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/zip#81",
+   "text": "body",
+   "wording": "DEPENDS_ON",
+   "clause": " (worked after they merge): bats-lang/bats#543 (a fixture that is a package of its own), bats-lang/repository-prototype#523 (package-check.yml runs `bats fixtures` with no run.sh).",
+   "named": {
+    "543": "bats-lang/bats",
+    "523": "bats-lang/repository-prototype"
+   },
+   "before": [
+    "bats-lang/bats#543",
+    "bats-lang/repository-prototype#523"
+   ],
+   "explained": {}
+  },
+  {
+   "item": "bats-lang/zip#81",
+   "text": "body",
+   "wording": "PIECE",
+   "clause": " quire#646 (we write bats, not shell/Python)",
+   "named": {
+    "646": "bats-lang/quire"
+   },
+   "before": [
+    "bats-lang/quire#646"
+   ],
+   "explained": {}
+  }
+ ]
+}

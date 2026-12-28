@@ -3,9 +3,10 @@
 A text states one in a wording of the closed type ``Wording`` (found on the open
 tickets of bats-lang, pitboss#559). ``PHRASES`` has a row for each: the pattern
 that finds it and, as its ``clause`` group, the words it says the dependency in.
-Every item the clause names is waited for, but for those named in a note in
-parentheses right after an item, which explains that item (pitboss#755). No other
-text states one.
+No other text states one.
+
+The items a clause waits for are its list, which ``clause_items`` reads; an address
+in its explanation is not waited for (pitboss#758).
 
 A dependency is a field (pitboss#597): a wording that opens a line or a sentence
 of the text's own prose, read once by ``fields``. A wording inside a sentence
@@ -21,6 +22,7 @@ from . import facet_types as fc
 from . import handles
 from . import prose
 from .bad import Bad
+from .clause_items import ADDRESS, items_in, listed
 from .fields import one_of, text_of
 from .kinds import Source
 from .reading import one
@@ -38,13 +40,6 @@ SUBJECT = r"(?:(?:this(?:\s+\w+)?|it)(?:\s+(?:is|also|still))*\s+)?"
 TAKEN_BACK = re.compile(r"\b(?:not|no longer|unless|if)\b|n't\b", re.I)
 PART = re.compile(r"[:,(;]")
 REST = r"(?P<clause>[^\n]*)"
-ADDRESS = re.compile(r"(?:(?P<owner>[\w.-]+)/)?(?P<name>[\w.-]*)#(?P<number>\d+)")
-# An item and the opening of a note right after it, past any emphasis: the note
-# explains the item. A note after other words may name what is waited for, as in
-# "while the step is missing (quire#1104 not merged)" (pitboss#755).
-EXPLAINED = re.compile(rf"{ADDRESS.pattern}[\s*_`]*\(")
-BETWEEN = re.compile(r"(?:[\s,&]|and|or)+")
-NOTE = re.compile(r"\([^()]*\)")
 SENTENCE_END = re.compile(r"\.\s+(?=[A-Z])|;(?![^()]*\))")
 # Words that are no condition: nothing, an earlier sentence (that, it), a quote.
 NOTHING = re.compile(r"\W*(?:nothing|that|it|this|those|them)\b|.*\"\W*$", re.I)
@@ -128,21 +123,6 @@ def clause_of(text: str, found: re.Match[str]) -> str:
     return SENTENCE_END.split(said if said.strip() else paragraph)[0]
 
 
-def unnoted(text: str) -> str:
-    """Take the words of a text outside its notes in parentheses.
-
-    Args:
-        text: the text.
-
-    Returns:
-        It, with each note, nested or not, removed.
-    """
-    plain = text
-    while NOTE.search(plain):
-        plain = NOTE.sub("", plain)
-    return plain
-
-
 def own_part(clause: str) -> str:
     """Take the words of a clause that say what its item is to the text's own item.
 
@@ -196,35 +176,6 @@ def named_in(text: str, repo: str) -> Mapping[int, str]:
             at = f"{each['owner'] or owner}/{each['name']}"
             seen.setdefault(int(each["number"]), set()).add(at)
     return {n: next(iter(rs)) for n, rs in seen.items() if len(rs) == 1}
-
-
-def listed(gap: str) -> bool:
-    """Say whether what lies between two items makes them one list.
-
-    Args:
-        gap: the text between them.
-
-    Returns:
-        Whether it is only commas, ``and``, ``or`` and notes in parentheses.
-    """
-    return BETWEEN.fullmatch(unnoted(gap)) is not None
-
-
-def items_in(clause: str) -> Sequence[re.Match[str]]:
-    """Find the addresses in a clause that are items of it.
-
-    Args:
-        clause: the words.
-
-    Returns:
-        The match of each address, but for those in a note that explains an item:
-        one, still open where the address starts, that opened right after an item.
-    """
-    return [
-        each
-        for each in ADDRESS.finditer(clause)
-        if not EXPLAINED.search(unnoted(clause[: each.start()]))
-    ]
 
 
 def refs_in(clause: str, repo: str, named: Mapping[int, str]) -> Sequence[handles.Ref]:
@@ -281,7 +232,7 @@ def conditions(text: str) -> Sequence[str]:
     found = [c.strip().rstrip(".") for w, c in fields(text) if w in PROSE]
     return list(
         dict.fromkeys(
-            c for c in found if c and not NOTHING.match(c) and not ADDRESS.search(c)
+            c for c in found if c and not NOTHING.match(c) and not items_in(c)
         )
     )
 
