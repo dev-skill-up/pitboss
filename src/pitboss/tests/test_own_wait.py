@@ -19,6 +19,7 @@ NAMED = (
     "Depends on o/x#5 merging (r#3's check needs it).",
     "Depends on o/x#5: r#3 cites its run.",
     "Depends on o/x#5: O/R#3 cites its run.",
+    "Depends on o/x#5 and r#3.",
 )
 WAITED_FOR = handles.ticket_ref("o/x", 5)
 CLOSED = json.dumps([{"number": 5, "state": "closed", "title": "V"}])
