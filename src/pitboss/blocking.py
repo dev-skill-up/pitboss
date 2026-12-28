@@ -3,7 +3,9 @@
 A text states one in a wording of the closed type ``Wording`` (found on the open
 tickets of bats-lang, pitboss#559). ``PHRASES`` has a row for each: the pattern
 that finds it and, as its ``clause`` group, the words it says the dependency in.
-Every item the clause names is waited for. No other text states one.
+Every item the clause names is waited for, but for those named in a note in
+parentheses right after an item, which explains that item (pitboss#755). No other
+text states one.
 
 A dependency is a field (pitboss#597): a wording that opens a line or a sentence
 of the text's own prose, read once by ``fields``. A wording inside a sentence
@@ -37,6 +39,10 @@ TAKEN_BACK = re.compile(r"\b(?:not|no longer|unless|if)\b|n't\b", re.I)
 PART = re.compile(r"[:,(;]")
 REST = r"(?P<clause>[^\n]*)"
 ADDRESS = re.compile(r"(?:(?P<owner>[\w.-]+)/)?(?P<name>[\w.-]*)#(?P<number>\d+)")
+# An item and the opening of a note right after it, past any emphasis: the note
+# explains the item. A note after other words may name what is waited for, as in
+# "while the step is missing (quire#1104 not merged)" (pitboss#755).
+EXPLAINED = re.compile(rf"{ADDRESS.pattern}[\s*_`]*\(")
 BETWEEN = re.compile(r"(?:[\s,&]|and|or)+")
 NOTE = re.compile(r"\([^()]*\)")
 SENTENCE_END = re.compile(r"\.\s+(?=[A-Z])|;(?![^()]*\))")
@@ -204,6 +210,23 @@ def listed(gap: str) -> bool:
     return BETWEEN.fullmatch(unnoted(gap)) is not None
 
 
+def items_in(clause: str) -> Sequence[re.Match[str]]:
+    """Find the addresses in a clause that are items of it.
+
+    Args:
+        clause: the words.
+
+    Returns:
+        The match of each address, but for those in a note that explains an item:
+        one, still open where the address starts, that opened right after an item.
+    """
+    return [
+        each
+        for each in ADDRESS.finditer(clause)
+        if not EXPLAINED.search(unnoted(clause[: each.start()]))
+    ]
+
+
 def refs_in(clause: str, repo: str, named: Mapping[int, str]) -> Sequence[handles.Ref]:
     """Read the items a clause names.
 
@@ -223,7 +246,7 @@ def refs_in(clause: str, repo: str, named: Mapping[int, str]) -> Sequence[handle
     out: set[tuple[str, int]] = set()
     current = repo
     ended = -1
-    for each in ADDRESS.finditer(clause):
+    for each in items_in(clause):
         number = int(each["number"])
         elsewhere = named.get(number, repo)
         follows = ended >= 0 and listed(clause[slice(ended, each.start())])

@@ -5,7 +5,7 @@ from collections.abc import Sequence
 from . import blocking
 from . import handles
 from .bad import Bad
-from .fields import text_or_empty
+from .fields import text_or_empty, whole
 from .kinds import Source
 from .reading import joined, one
 from .thread import trusted_bodies
@@ -55,16 +55,18 @@ def wanted(
 
     Returns:
         The items, none when an answer cannot be read (``pull`` then says why);
-        never a ticket the PR fixes, which it does not wait on (pitboss#719).
+        never a ticket the PR fixes (pitboss#719) nor the PR itself, however a text
+        names it (pitboss#755): it waits on neither.
     """
     try:
         found = texts_of(pull, commented, tickets)
+        number = whole(Source.PULL, one(Source.PULL, pull), "number")
     except Bad:
         return []
-    fixed = {t for t, _ in tickets}
+    own = {handles.ticket_ref(repo, number), *(t for t, _ in tickets)}
     return blocking.ordered(
         r
         for where, x in found
         for r in blocking.stated(x, where or repo)
-        if r not in fixed
+        if r not in own
     )
