@@ -39,6 +39,7 @@ EXPLAINED = {
     "in a later sentence": "Depends on x#1 (a note). x#9 moved only the close.",
     "in a later field": "Depends on x#1 (a note). **Depends on #9**.",
     "in a preface": "Depends on (worked after they merge, see #9): x#1.",
+    "in a note before the list": "Blocked on the form (p2) (#9 was closed): x#1.",
 }
 
 # Each text, read in o/r, and the numbers of the items its list names.
@@ -60,6 +61,10 @@ LISTS: Mapping[str, tuple[str, Sequence[int]]] = {
         "Not started until the action (piece 2 of x#1) is done and y#2 is merged.",
         [1, 2],
     ),
+    "a note before a colon that explains": (
+        "Not started while main lacks the step (x#1 not merged): the lint needs it.",
+        [1],
+    ),
     "a note that goes on with the list": ("Blocked by x#1 (and y#2).", [1, 2]),
     "links": ("Depends on [x#1](http://h/1), [y#2](http://h/2).", [1, 2]),
     "rows": ("## Blocked on\n\n- x#1: it adds it\n- the form (y#2)\n", [1, 2]),
@@ -68,22 +73,19 @@ LISTS: Mapping[str, tuple[str, Sequence[int]]] = {
 
 # The marks and words that join an item to the one before it.
 LINKS = (
-    ",",
-    " and",
-    " or",
-    " &",
-    " /",
-    ", then",
-    ", as well as",
-    " and on",
-    ", the PR",
+    *(",", " and", " or", " &", " /", ", then", ", as well as", " and on", ", the PR"),
+    *(" +", " plus", " together with", ", along with"),
 )
 
 # The words that open an explanation of the item before them.
 OPENERS = ("which", "whose", "where", "from", "then", "so", "because", "since", "as")
 
-# A condition whose only address is in an explanation is still a condition.
-CONDITION = "Not started while a caller of the old form remains, as #9 says."
+# A condition whose only address is in an explanation is still a condition. The second
+# has its items in the rows of the next paragraph, as array#67 has: they are not read.
+CONDITIONS = (
+    "a caller of the old form remains, as #9 says",
+    "the callers of the old form (all p2; #9 was closed):",
+)
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
@@ -173,9 +175,11 @@ class TestExplanation(unittest.TestCase):
 
     def test_a_condition_with_an_explanation(self) -> None:
         """No item is waited on, so the words are the condition."""
-        same(waited_numbers(CONDITION), [])
-        words = "a caller of the old form remains, as #9 says"
-        same(blocking.conditions(CONDITION), [words])
+        for words in CONDITIONS:
+            with self.subTest(words):
+                text = f"Blocked on {words}"
+                same(waited_numbers(text), [])
+                same(blocking.conditions(text), [words])
 
 
 class TestList(unittest.TestCase):

@@ -257,7 +257,9 @@
    "before": [
     "bats-lang/array#92"
    ],
-   "explained": {}
+   "explained": {
+    "bats-lang/array#92": "in the note before the colon that opens the list: a ticket that was closed"
+   }
   },
   {
    "item": "bats-lang/bats#784",
