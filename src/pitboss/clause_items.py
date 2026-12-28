@@ -16,7 +16,7 @@ ADDRESS = re.compile(r"(?:(?P<owner>[\w.-]+)/)?(?P<name>[\w.-]*)#(?P<number>\d+)
 # before it; ``BEFORE`` is what may stand between the link and the address.
 # A sentence, a colon or a note that is still open ends the ``WORDS`` that say what
 # an item is waited for ("is merged", "part 2").
-LINK = r"(?:[,&/]|\b(?:and|or|then|as well as)\b)"
+LINK = r"(?:[,&/+]|\b(?:and|or|then|plus|as well as|together with|along with)\b)"
 AGAIN = r"\b(?:on|for|by|until|after|before)\b"
 BEFORE = rf"(?:[\s*_`\[]|{AGAIN}|\b(?:the|then|also|PR|pull request|ticket|issue)\b)*"
 WORDS = r"(?:[^:;.(]|\.(?!\s))*"
@@ -32,8 +32,15 @@ CAUSE = re.compile(r",\s*(?:and\s+)?(?:so|because|since|as(?!\s+well))\b", re.I)
 MORE = re.compile(
     rf"(?:,|\band|\bor)\s*(?:which|whose|where|from|then(?!{BEFORE}$))\b", re.I
 )
-# A note that opens the clause explains the wording: "(worked after they merge):".
-PREFACE = re.compile(r"[^\w(]*\([^()]*\)[\s*_`]*:")
+# A note before a colon explains what the colon opens when it opens the clause
+# "(worked after they merge):" or when the list, or nothing, follows the colon
+# "the callers (p2; #9 was closed):". Else it may name the item, as in "lacks the step
+# (#4 not merged): the lint needs it".
+EXPLAINER = r"\([^()]*\)[\s*_`]*:"
+STARTS = rf"{BEFORE}(?:(?:[-+]|\d+[.)])\s+)?{BEFORE}(?:$|{ADDRESS.pattern})"
+PREFACE = re.compile(
+    rf"[^\w(]*{EXPLAINER}|(?:[^(#]|\([^()#]*\))*{EXPLAINER}(?={STARTS})", re.I
+)
 ROW = re.compile(r"\n\s*(?:[-*+]|\d+[.)])\s")
 BETWEEN = re.compile(r"(?:[\s,&]|and|or)+")
 NOTE = re.compile(r"\([^()]*\)")
