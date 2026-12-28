@@ -197,9 +197,19 @@ ADDRESSES: Mapping[str, Address] = {
         [(BATS, 5), ("bats-lang/pwa", 5), (QUIRE, 5)],
     ),
     "a semicolon ends the clause unless it is in parentheses": (
-        "Blocked by bats#550 (a; b #1); from sha256#61's research; #2.",
+        "Blocked by bats#550 (a; b), #1; from sha256#61's research; #2.",
         "o/r",
-        [("o/bats", 550), ("o/r", 1)],
+        [("o/bats", 1), ("o/bats", 550)],
+    ),
+    "a note right after an item names none": (
+        "Depends on **bats#488** (PR #679 (of #3), or #4), bats#5 (x) (y #6).",
+        "o/r",
+        [("o/bats", 5), ("o/bats", 488)],
+    ),
+    "a note after other words names its items": (
+        "Dependency: pwa#230 merged (and pwa#231 for the prerequisites check).",
+        "o/r",
+        [("o/pwa", 230), ("o/pwa", 231)],
     ),
     "an item is named once": (
         "Depends on #3.\n\nBlocked by #3.\n\n## Blocked on\n\n#3",
