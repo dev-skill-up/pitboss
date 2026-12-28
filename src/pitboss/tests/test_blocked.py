@@ -23,6 +23,21 @@ WAIT = world.comments(
 PWA = handles.Ref(repo="bats-lang/pwa", number=329)
 HERE = handles.Ref(repo="bats-lang/pwa", number=12)
 
+# The field of quire#919 as it is written there (pitboss#755): its PR, quire#1411,
+# is named only in the notes that explain the two items it waits for.
+EXPLAINED = (
+    "Depends on (worked after they merge): bats-lang/repository-prototype#1127 "
+    "(templates for this change's `check.yml` and `mutation.yml`, which "
+    "quire#1411's `canonical-files` check needs), bats-lang/relock-scratch#137 (a "
+    "relock-scratch pull request that runs the changed `mutation.yml` job on "
+    "`pull_request`, whose job URL quire#1411's body must cite for text-lint's "
+    "scratch-run row).\n"
+)
+WAITED_FOR = [
+    handles.ticket_ref(f"bats-lang/{name}", number)
+    for name, number in (("relock-scratch", 137), ("repository-prototype", 1127))
+]
+
 
 def issue(state: str) -> str:
     """Make the slurped answer for an issue.
@@ -109,6 +124,22 @@ class TestStated(unittest.TestCase):
         )
         tickets = [(handles.Ref(repo="o/r", number=599), issue("open"))]
         pat.same(waiting.wanted(pull, Commented(comments="[]"), tickets, "o/r"), [])
+
+    def test_an_item_named_in_an_explanation_is_not_waited_for(self) -> None:
+        """A field whose notes name the PR states only its two items."""
+        pat.same(blocking.stated(EXPLAINED, "bats-lang/quire"), WAITED_FOR)
+
+    def test_wanted_never_names_the_pull_its_ticket_explains(self) -> None:
+        """A PR its ticket's notes name does not wait on itself."""
+        repo = "bats-lang/quire"
+        ticket = (
+            handles.Ref(repo=repo, number=919),
+            json.dumps([{"body": EXPLAINED}]),
+        )
+        found = waiting.wanted(
+            world.pull(body="Fixes #919"), Commented(comments="[]"), [ticket], repo
+        )
+        pat.same(found, WAITED_FOR)
 
     def test_wanted_of_unreadable_pull_is_none(self) -> None:
         """An unreadable answer names no items."""
