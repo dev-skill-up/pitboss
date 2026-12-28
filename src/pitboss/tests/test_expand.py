@@ -21,6 +21,7 @@ REWRITTEN = (
     (re.compile("^r(?=echeck\\b)", re.MULTILINE), "\u00b7r\u00b7"),
     (re.compile("@d(ependabot r)(?=ebase|ecreate)"), "\u00b7@\u00b7d\u00b7\\1\u00b7"),
     (re.compile("https?://\\S{124,}"), "`` \\g<0> ``"),
+    (re.compile("(?<=\\(\\?)!"), ""),
 )
 # An address of 124 characters until its tags are written by their code.
 GROWN = f"https://a.b/{'c' * 100}/<img/<img/x\n"
@@ -77,8 +78,9 @@ def stored(body: str) -> str:
 
     U+00A0 is quire#1512's and ``<link`` quire#1506's (its escaped form as
     quire#1356 holds it), the enum's repr and U+001B pitboss#707's, ``recheck`` and
-    the long run from an address quire#1429's, U+FEFF bats#792's and the command to
-    Dependabot quire#1381's.
+    the long run from an address quire#1429's, U+FEFF bats#792's, the command to
+    Dependabot quire#1381's and the negative lookahead pitboss#756's (it lost its
+    exclamation mark; the other groups of a pattern stayed).
 
     Args:
         body: the body written.
@@ -154,6 +156,7 @@ class TestExpand(unittest.TestCase):
             "a command to a bot": "`@dependabot rebase` or `@dependabot recreate`\n",
             "a long address": f'{{"url":"https://api.github.com/{"a" * 240}"}}\n',
             "an address with a tag": GROWN,
+            "a negative lookahead": '+    r";(?![^()]*\\))|(?=x)|(?:y)"\n',
             "one address in another": f'http://a.b/"{"https://c.d/" * 30}\n',
         }
         for name, output in cases.items():
@@ -169,9 +172,10 @@ class TestExpand(unittest.TestCase):
     def test_a_changed_character_is_written_by_its_code(self) -> None:
         """The block names what it did; an output with none is written as it is."""
         assert_that(
-            made("cat x", "a\xa0b <LINK c <div> \u200b\n"),
+            made("cat x", "a\xa0b <LINK c <div> \u200b\n(?!b)(?=c)(?:d)\n"),
             contains_string(
-                "\na\\u{a0}b \\u{3c}LINK c <div> \\u{200b}\n" + expansion.CODED + "```"
+                "\na\\u{a0}b \\u{3c}LINK c <div> \\u{200b}\n"
+                "(?\\u{21}b)(?=c)(?:d)\n" + expansion.CODED + "```"
             ),
         )
         plain = f"\ta <linked> \u00b7 \u203a a recheck\nhttps://a.b/{'c' * 100}\n"
@@ -262,6 +266,13 @@ class TestExpandCommand(unittest.TestCase):
             " redirect is kept with a space after its <)\n"
         )
         assert_that(out, equal_to(said_why))
+
+    def test_a_command_with_a_negative_lookahead_is_refused(self) -> None:
+        """It is refused with the others, and not run (pitboss#757)."""
+        asked: list[str] = []
+        code, out = run("$ grep -P 'a(?!b)' x\n", keeping(asked))
+        assert_that([code, asked], equal_to([1, []]))
+        assert_that(out, contains_string("by its code: grep -P 'a(?\\u{21}b)' x ("))
 
     def test_call_shell_gives_both_streams(self) -> None:
         """The real shell: standard output and error together, whatever the status."""
