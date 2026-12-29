@@ -4,7 +4,8 @@ The keyword is relock-checkouts. The check runs in the clone of the PR's reposit
 that ``pitboss`` runs in, made whole when it is shallow, and looks the pins it reads up
 in the clones of the compiler and of the package repository that ``act`` names
 with ``--compiler`` and ``--repository``; a relock without them is refused before
-anything runs.
+anything runs. The compiler's main is fetched before the check, so a pin newer than
+that clone's last fetch is found (pitboss#761).
 
 The check judges a workflow the relock wrote from a template of the package
 repository by ``tools/pin-audit`` of that repository's checkout, so the checkout it
@@ -26,6 +27,8 @@ COMPILER_UNNAMED = "--compiler <dir>, a clone of bats-lang/bats"
 REPOSITORY_UNNAMED = "--repository <dir>, a clone of bats-lang/repository-prototype"
 # A shallow clone lacks the merge base the check diffs from: the fetch deepens it.
 DEEPENING = {"true": ("--unshallow",)}
+# The branch of the compiler a relock pins the newest commit of.
+COMPILER_BRANCH = "main"
 # The file of the head that pins the package repository, and the form of a pin.
 PINNED = ".github/repository-version"
 PIN = re.compile("[0-9a-f]{40}")
@@ -148,6 +151,17 @@ def commit_of(git: Runner, there: str) -> str:
         return ""
 
 
+def fetched(git: Runner, clone: str, wanted: str) -> None:
+    """Fetch what is looked up in a clone ``act`` names.
+
+    Args:
+        git: runs ``git``.
+        clone: the clone.
+        wanted: the branch or the commit.
+    """
+    git(["-C", clone, "fetch", "origin", wanted])
+
+
 def made(git: Runner, clone: str, there: str, pin: str) -> None:
     """Make the worktree of the clone at the pin, fetching the pin first.
 
@@ -161,7 +175,7 @@ def made(git: Runner, clone: str, there: str, pin: str) -> None:
         outcomes.Refusal: git failed; it says what git said and what to do.
     """
     try:
-        git(["-C", clone, "fetch", "origin", pin])
+        fetched(git, clone, pin)
         git(["-C", clone, "worktree", "add", "--detach", there, pin])
     except outcomes.Failure as failure:
         raise outcomes.Refusal(
@@ -226,7 +240,7 @@ def judging(programs: Programs, clone: str, head: str) -> str:
 
 
 def pins_checked(programs: Programs, checkouts: Checkouts, w: writes.Write) -> None:
-    """Fetch a PR's base and head, then run ``bats pins-check`` on them.
+    """Fetch a PR's base and head and the compiler, then run ``bats pins-check``.
 
     The check reads the base as ``origin/<base>`` and the head as its sha, and the
     package repository in the checkout ``judging`` gives; only the exit status of
@@ -244,6 +258,7 @@ def pins_checked(programs: Programs, checkouts: Checkouts, w: writes.Write) -> N
     named(checkouts)
     deeper = deepening(programs.git, checkouts.repo)
     programs.git(["fetch", *deeper, "origin", w.branch, f"pull/{w.number}/head"])
+    fetched(programs.git, checkouts.compiler, COMPILER_BRANCH)
     package = judging(programs, checkouts.repository, w.head)
     flags = named(dataclasses.replace(checkouts, repository=package))
     try:
