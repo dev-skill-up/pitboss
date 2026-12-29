@@ -222,7 +222,7 @@ class TestBats697(unittest.TestCase):
         """``pitboss next`` prints a wait for the checks, not the plan check."""
         with contextlib.redirect_stderr(io.StringIO()):
             said = run(cli.main, "next", "--repo", "bats-lang/bats", call=bats_697(RUN))
-        wait = "WAIT: PR #697: wait for the checks of the draft before its plan check"
+        wait = "WAIT: PR #697: wait for the checks of the draft:"
         same(sum(wait in line for line in said[1].splitlines()), 1)
 
     def test_once_the_run_ended_green_it_is_plan_checked(self) -> None:

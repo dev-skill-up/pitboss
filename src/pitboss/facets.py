@@ -73,6 +73,22 @@ def checked(r: Seen) -> Sequence[tuple[str, Light]]:
     return [(name, x) for name, x in r.lights if name not in own]
 
 
+def redispatched(r: Seen) -> Sequence[str]:
+    """Say the failed checks a draft's dispatched e2e run excuses.
+
+    A draft wanting its e2e run is dispatched again (keyword: dispatch-again,
+    pitboss#728), or waits for the run that is going (pitboss#767).
+
+    Args:
+        r: what was read.
+
+    Returns:
+        Their names, none for a PR that wants no e2e run.
+    """
+    wanted = r.flags.draft and r.flags.e2e is not ft.E2E.NOT_WANTED
+    return r.flags.reds.again if wanted else ()
+
+
 def failure_of(r: Seen) -> ft.Failure:
     """Read why the head's checks are not well.
 
@@ -87,9 +103,7 @@ def failure_of(r: Seen) -> ft.Failure:
         run is not given, a failure for good, a stale one, or a refusal of the lint.
     """
     lights = checked(r)
-    # dispatch-again: a draft wanting its e2e run is dispatched again (pitboss#728).
-    again = r.flags.reds.again if r.flags.draft and r.flags.e2e else ()
-    excused = {*explained(r.flags.reds), *again}
+    excused = {*explained(r.flags.reds), *redispatched(r)}
     failed = [n for n, x in lights if x is Light.RED and n not in excused]
     stale = named(lights, Light.OUTDATED)
     refused = [n for n, x in lights if x is Light.REFUSED]
@@ -262,7 +276,7 @@ def readiness_of(r: Seen) -> ft.Readiness:
     lights = [x for _, x in checked(r)]
     red = ft.Checks.READY_RED if r.flags.reds.failed_ready else checks_of(lights)
     return ft.Readiness(
-        e2e=ft.E2E.WANTED if r.flags.e2e else ft.E2E.NOT_WANTED,
+        e2e=r.flags.e2e,
         gate=gate_of(r),
         checks=ft.Checks.RECHECK if r.flags.reds.recheck else red,
         hold=r.flags.hold,

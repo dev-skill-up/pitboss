@@ -206,10 +206,12 @@ class E2E(enum.Enum):
 
     Attributes:
         WANTED: an e2e run is wanted and missing.
-        NOT_WANTED: none is wanted.
+        RUNNING: one is wanted and a dispatched run of the head is not done (#767).
+        NOT_WANTED: none is wanted, or one succeeded.
     """
 
     WANTED = enum.auto()
+    RUNNING = enum.auto()
     NOT_WANTED = enum.auto()
 
 
@@ -326,7 +328,7 @@ class Readiness:
     """What stands between an approved PR and its merge.
 
     Attributes:
-        e2e: whether an e2e run is wanted.
+        e2e: whether an e2e run is wanted, or going.
         gate: whether the gate approved the head.
         checks: whether every check is green.
         hold: what withholds its writes.

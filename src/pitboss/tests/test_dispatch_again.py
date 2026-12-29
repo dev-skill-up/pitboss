@@ -83,4 +83,4 @@ class TestRunOf(unittest.TestCase):
     def test_a_check_with_no_job_is_not_dispatched_again(self) -> None:
         """Its run is 0, so it is a failure as before."""
         other = {"name": "other", "details_url": "https://example.com/check"}
-        assert_that(causes.again([other], ANSWERS[DISPATCHED]), equal_to([]))
+        assert_that(causes.again([other], {RUN["id"]}), equal_to([]))

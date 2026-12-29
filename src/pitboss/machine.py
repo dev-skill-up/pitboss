@@ -169,7 +169,7 @@ RULES: Mapping[Tag, Rule] = {
     Tag.BODY_REFUSED: waits(
         Awaited.CHECK_RUN, CHECK_RUN_HOURS, Tag.BODY_REFUSED, *WORKED, Tag.PLAN_REFUSED
     ),
-    # pitboss#604: a draft waits for its run, whose failure is fixed before the plan.
+    # A draft waits for its run (#604), an approved one for its dispatched run (#767).
     Tag.DRAFT_CHECKS_PENDING: waits(
         Awaited.CHECK_RUN,
         CHECK_RUN_HOURS,
@@ -180,6 +180,8 @@ RULES: Mapping[Tag, Rule] = {
         Tag.DRAFT_REVIEW_REFUSED,
         *WORKED,
         Tag.PLAN_REFUSED,
+        Tag.DRAFT_APPROVED,
+        Tag.DRAFT_NEEDS_E2E,
     ),
     Tag.PLAN_UNCHECKED: PLAN_CHECK,
     Tag.PLAN_REFUSED: PLAN_CHECK,
@@ -189,7 +191,7 @@ RULES: Mapping[Tag, Rule] = {
     Tag.REJECTED_AGAIN: then_do(Verb.RULING, Tag.RULING_STEPS, Tag.RULING_OWNER),
     Tag.REJECTED_AFTER_RULING: owned(PAUSED, Tag.REJECTED_AFTER_RULING),
     Tag.DRAFT_NEEDS_E2E: then_do(
-        Verb.DISPATCH, Tag.DRAFT_APPROVED, Tag.DRAFT_NEEDS_E2E
+        Verb.DISPATCH, Tag.DRAFT_APPROVED, Tag.DRAFT_NEEDS_E2E, Tag.DRAFT_CHECKS_PENDING
     ),
     Tag.DRAFT_APPROVED: then_do(
         Verb.UNDRAFT, Tag.UNARMED, Tag.CHECKS_PENDING, Tag.MERGEABLE, Tag.QUEUEABLE
