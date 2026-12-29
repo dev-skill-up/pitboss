@@ -1,4 +1,4 @@
-"""A clone that a kept linked worktree belongs to is kept (pitboss#721).
+"""A clone that a linked worktree belongs to is kept (pitboss#721, pitboss#762).
 
 clean-worktrees and act-worktree once removed such a clone: the linked worktree the
 environment file named was kept, and its ``.git`` file then pointed into a gitdir that
@@ -66,11 +66,11 @@ def act(path: pathlib.Path, *flags: str) -> tuple[int, bool, str]:
     return code, path.exists(), out
 
 
-DEPENDED = "kept: a kept worktree depends on it"
+DEPENDED = "kept: a linked worktree depends on it"
 
 
 class Depended(unittest.TestCase):
-    """A clone whose linked worktree is kept is kept too (pitboss#721)."""
+    """A clone whose linked worktree is there is kept (pitboss#721)."""
 
     def test_clean_keeps_the_clone_a_named_linked_worktree_depends_on(self) -> None:
         """Removing it would leave the kept worktree with a dead gitdir."""
@@ -109,7 +109,7 @@ class Depended(unittest.TestCase):
             out,
             contains_string(
                 f"{root / 'plain'}: worktree_stale, no process runs in it, no file "
-                "names it and no kept worktree depends on it; "
+                "names it and no linked worktree depends on it; "
             ),
         )
 

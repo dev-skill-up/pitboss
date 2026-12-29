@@ -2,9 +2,10 @@
 
 (keyword: clean-worktrees) Only four things keep one: it is a symbolic link, a process
 runs in it, the environment file named by ``--keep-env-file`` names its path, or a
-linked worktree that is kept belongs to it (its ``.git/worktrees/`` records one), so
-removing it would leave that worktree with a dead gitdir (pitboss#721). No branch, PR
-or change is judged (pitboss#695): the active worker's tree is the one that matters,
+linked worktree that is there belongs to it (its ``.git/worktrees/`` records one), so
+removing it would leave that worktree with a dead gitdir, whether or not anything keeps
+the worktree (pitboss#721, pitboss#762): the worktree goes first. No branch, PR or
+change is judged (pitboss#695): the active worker's tree is the one that matters,
 and it is found by what runs in it.
 """
 
@@ -22,14 +23,14 @@ class Kept(enum.Enum):
         LINK: it is a symbolic link; what it points to is not in the directory.
         IN_USE: a process has its working directory in it.
         NAMED: the environment file names a path that is it or is in it.
-        DEPENDED: a linked worktree of it that is kept, so it holds that worktree's
+        DEPENDED: a linked worktree of it is there, so it holds that worktree's
             gitdir.
     """
 
     LINK = "a symbolic link"
     IN_USE = "a process runs in it"
     NAMED = "its path is named by the environment file"
-    DEPENDED = "a kept worktree depends on it"
+    DEPENDED = "a linked worktree depends on it"
 
 
 PROC = pathlib.Path("/proc")
@@ -117,7 +118,7 @@ def why_kept(
         return Kept.IN_USE
     if any(holds(here, name) for name in named):
         return Kept.NAMED
-    if any(why_kept(linked, cwds, named) for linked in linked_worktrees(here)):
+    if any(linked_worktrees(here)):
         return Kept.DEPENDED
     return None
 
@@ -128,8 +129,7 @@ def linked_worktrees(clone: str) -> collections.abc.Iterator[pathlib.Path]:
     Each record's ``gitdir`` names the ``.git`` file of its worktree, absolute or
     relative to the record. A record whose worktree is gone (deleted, not yet pruned),
     that cannot be read, or that names anything but a file called ``.git`` names none:
-    nothing depends on it. A linked worktree's ``.git`` is a file, so it holds no
-    records of its own and ``why_kept`` goes one level down at most.
+    nothing depends on it.
 
     Args:
         clone: the directory, a normalized absolute path.
