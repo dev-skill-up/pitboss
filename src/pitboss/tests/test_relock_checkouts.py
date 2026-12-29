@@ -195,7 +195,7 @@ class TestRelockRepositoryAtPin(unittest.TestCase):
         same(code, 0)
         has(out, "Done(do=<Action.MERGE_RELOCK")
         fetched = ["-C", CLONE, "fetch", "origin", PIN]
-        same(git.calls[2:], [SHOW.split(), THERE.split(), fetched, ADD])
+        same(git.calls[3:], [SHOW.split(), THERE.split(), fetched, ADD])
         same(built.calls, BUILT)
         same(checked, [[*CHECKED, "--repository", AT]])
 
@@ -205,7 +205,7 @@ class TestRelockRepositoryAtPin(unittest.TestCase):
         built = dbl.Scripted()
         code, _, _, checked = pinned(git, built)
         same(code, 0)
-        same(git.calls[2:], [SHOW.split(), THERE.split()])
+        same(git.calls[3:], [SHOW.split(), THERE.split()])
         same(built.calls, BUILT)
         same(checked, [[*CHECKED, "--repository", AT]])
 
@@ -244,5 +244,5 @@ class TestRelockRepositoryAtPin(unittest.TestCase):
         built = dbl.Scripted()
         code, _, _, checked = pinned(git, built)
         same(code, 0)
-        same((git.calls[3:], built.calls), ([], []))
+        same((git.calls[4:], built.calls), ([], []))
         same(checked, [[*CHECKED, "--repository", CLONE]])
