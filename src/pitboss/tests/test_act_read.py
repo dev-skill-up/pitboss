@@ -26,7 +26,7 @@ LATER = datetime.datetime(2026, 12, 2, tzinfo=datetime.timezone.utc)
 RUNNING = rw.Case(pr=rw.QUIRE_PULL, checks=rw.RUNNING_RUNS)
 OVERDUE_LINE = (
     "bats-lang/quire#1157: OVERDUE -> STALLED: PR #1157: wait for the checks of "
-    "the draft before its plan check check, android / build-android; it waited"
+    "the draft: check, android / build-android; it waited"
 )
 
 

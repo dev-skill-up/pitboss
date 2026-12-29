@@ -21,7 +21,8 @@ must fix. The draft reads as it did before the run, so ``act`` names DISPATCH, a
 ``check-ready`` does, which does not look at the checks (pitboss#728). A second
 dispatched run of the head that fails is a failure for good (``CHECK_RED``), so a
 failure of the PR's own is not dispatched without end: again once, as for a lost
-runner, and a failure after.
+runner, and a failure after. While a dispatched run of the head is not done
+(pitboss#767) no failed check of one is yet a failure: the draft waits for its end.
 """
 
 import datetime
@@ -108,22 +109,17 @@ def job_of(row: Fields) -> int:
     return numbers_of(row)[1]
 
 
-def again(reds: Sequence[Fields], dispatched: str) -> Sequence[str]:
-    """Name the failed checks of the head's one dispatched run (dispatch-again).
+def again(reds: Sequence[Fields], excused: Set[int]) -> Sequence[str]:
+    """Name the failed checks of dispatched runs that are not yet failures.
 
     Args:
         reds: the newest run of each failed check.
-        dispatched: the ``workflow_dispatch`` runs of the head.
+        excused: the dispatched runs whose failures are not yet the PR's.
 
     Returns:
-        The names of the failed checks that are jobs of that run; none when the
-        head has no dispatched run, or more than one.
+        The names of the failed checks that are jobs of those runs.
     """
-    runs = {
-        whole(kinds.Source.RUNS, r, "id") for r in joined(kinds.Source.RUNS, dispatched)
-    }
-    only = runs if len(runs) == 1 else set()
-    return [CHECK_TEXT(c, "name") for c in reds if numbers_of(c)[0] in only]
+    return [CHECK_TEXT(c, "name") for c in reds if numbers_of(c)[0] in excused]
 
 
 def moved_jobs(

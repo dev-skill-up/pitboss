@@ -50,14 +50,15 @@ def plan_wait_of(lights: HeadChecks, draft: bool) -> ft.PlanWait:
 
 
 def draft_running(pr: Handle, lights: HeadChecks) -> ChecksPending:
-    """Name the state of a draft whose plan check waits for the run of its head.
+    """Name the state of a draft that waits for the run of its head.
 
     Args:
         pr: the draft.
         lights: each check of its head and what it says.
 
     Returns:
-        ``DRAFT_CHECKS_PENDING`` with the checks still running.
+        ``DRAFT_CHECKS_PENDING`` with the checks still running: its plan check waits
+        for them, or, once approved, its dispatched run is not done (pitboss#767).
     """
     return ChecksPending(
         pr=pr, pending=running_of(lights), tag=Tag.DRAFT_CHECKS_PENDING

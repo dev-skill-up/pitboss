@@ -182,7 +182,8 @@ class Reds:
         unfinished: the jobs whose newest run ended with no verdict on the PR, on
             their first attempt: cancelled, or their runner lost (pitboss#595).
         again: the failed checks of the head's one dispatched run, which a draft
-            that wants its e2e run is dispatched again for (keyword: dispatch-again).
+            that wants its e2e run is dispatched again for (keyword: dispatch-again),
+            or of any while a dispatched run is not done (pitboss#767).
     """
 
     jobs: Sequence[Job]

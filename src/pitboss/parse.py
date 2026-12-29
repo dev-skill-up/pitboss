@@ -81,10 +81,12 @@ PLAN_EDITED: Final[Mapping[fc.Draft, Stage]] = {
         pr=pr_of(c), subject=subject_of(c), pinned=rd.pinned(c)
     ),
 }
+running: Stage = lambda c: draft_running(c.seen.pr, c.seen.lights)
 DRAFTED: Final[Mapping[fc.E2E, Stage]] = {
     fc.E2E.WANTED: lambda c: held_or(
         c, "dispatch", c.facets.readiness.hold, s.DraftNeedsE2E(pr=pr_of(c))
     ),
+    fc.E2E.RUNNING: running,
     fc.E2E.NOT_WANTED: rows.undrafting,
 }
 CHECKED: Final[Mapping[fc.Checks, Stage]] = {
@@ -137,7 +139,7 @@ REVIEWED: Final[Mapping[fc.Review, Stage]] = {
 }
 UNCHECKED_WAITS: Final[Mapping[fc.PlanWait, Stage]] = {
     fc.PlanWait.NONE: lambda c: s.PlanUnchecked(pr=pr_of(c), subject=subject_of(c)),
-    fc.PlanWait.RUN: lambda c: draft_running(c.seen.pr, c.seen.lights),
+    fc.PlanWait.RUN: running,
 }
 REFUSED_WAITS: Final[Mapping[fc.PlanWait, Stage]] = {
     **UNCHECKED_WAITS,

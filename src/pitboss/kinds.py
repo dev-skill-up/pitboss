@@ -229,7 +229,7 @@ class Tag(enum.Enum):
         OUTDATED: a failure older than what it read.
         PLAN_UNCHECKED: no plan check of the Plan as it is.
         PLAN_REFUSED: the newest plan check refused the Plan.
-        DRAFT_CHECKS_PENDING: a draft's plan check waits for its head's run (#604).
+        DRAFT_CHECKS_PENDING: a draft waits for its head's run (#604, #767).
         UNREVIEWED: no review grades the head.
         PLAN_EDITED: the Plan changed since the review pinned it.
         DRAFT_PLAN_EDITED: the Plan of a draft changed since the review pinned it.

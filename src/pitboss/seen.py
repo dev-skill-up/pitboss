@@ -17,6 +17,7 @@ from .fields import PULL_TEXT, moment, text_or_empty, whole
 from .reading import joined, one
 from .blocking import still_open
 from .gates import Gates as Gates, holder
+from .e2e import e2e_of, excused_runs
 from .lights import (
     Light,
     e2e_succeeded,
@@ -89,8 +90,7 @@ class Flags:
         draft: whether it is a draft.
         conflict: whether it conflicts.
         hold: what holds its writes; the runner pressure does not hold the undraft.
-        e2e: whether it changes e2e files, has no e2e label and no e2e run of the
-            head succeeded.
+        e2e: whether it wants an e2e run of its head, and whether one is going.
         sections: the sections the body has, and whether it is the relock's.
         digests: the Plan digests a review may record.
         base: whether its rules require it to be up to date with a base it is
@@ -103,7 +103,7 @@ class Flags:
     draft: bool
     conflict: bool
     hold: fc.Hold
-    e2e: bool
+    e2e: fc.E2E
     sections: Sectioned
     digests: Sequence[str]
     base: fc.Base
@@ -164,19 +164,18 @@ def handle_of(pull: Fields, body: str, repo: str) -> handles.Handle:
     )
 
 
-def needs_e2e(files: Sequence[str], labels: Set[str], checks: str) -> bool:
-    """Say whether a PR changes e2e files with no e2e label and no e2e run to show.
+def needs_e2e(texts: Texts, labels: Set[str]) -> fc.E2E:
+    """Say whether a PR wants an e2e run, or one is going (``e2e.py``).
 
     Args:
-        files: the files it changes.
+        texts: what was read.
         labels: its labels.
-        checks: the check runs of its head.
 
     Returns:
-        Whether an e2e run is wanted.
+        The facet.
     """
-    changes = any(f.startswith("e2e/") for f in files)
-    return changes and "e2e" not in labels and not e2e_succeeded(checks)
+    succeeded = e2e_succeeded(texts.checks)
+    return e2e_of(files_of(texts.files), labels, texts.failed.dispatched, succeeded)
 
 
 def reds_of(texts: Texts, pull: Fields) -> Reds:
@@ -206,7 +205,7 @@ def reds_of(texts: Texts, pull: Fields) -> Reds:
         failed_ready=late,
         queued=queued,
         unfinished=ready_runs.jobs_of(ended),
-        again=causes.again(runs, read.dispatched),
+        again=causes.again(runs, excused_runs(read.dispatched)),
     )
 
 
@@ -290,7 +289,7 @@ def flags_of(texts: Texts, pull: Fields, repo: str, gates: Gates) -> Flags:
         draft=pulls.is_draft(pull),
         conflict=conflict,
         hold=holder(labels, gates),
-        e2e=needs_e2e(files_of(texts.files), labels, texts.checks),
+        e2e=needs_e2e(texts, labels),
         sections=sections_of(body, digests, pulls.own_branch(pull, repo)),
         digests=digests,
         base=base,

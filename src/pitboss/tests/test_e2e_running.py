@@ -166,6 +166,7 @@ STEPS: Sequence[tuple[str, Mapping[str, str], Action | Awaited]] = [
         world_of({LIVE: RED, LATER: QUEUED}, job(LIVE, RED)),
         Awaited.CHECK_RUN,
     ),
+    ("a status GitHub does not name", world_of({LIVE: ("odd", None)}), Action.FILE_BUG),
     ("no dispatched run", world_of({}), Action.DISPATCH),
     ("one failed run (#728)", world_of({LIVE: RED}, job(LIVE, RED)), Action.DISPATCH),
     (

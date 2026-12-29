@@ -16,7 +16,7 @@ WAITED = {
     Tag.UNARMED: "enable auto-merge, it merges once these pass:",
     Tag.BODY_REFUSED: "the lint refused the PR body: edit it, then wait for the lint",
     Tag.RECHECK_MISSING: "no run at the head of the required checks",
-    Tag.DRAFT_CHECKS_PENDING: "wait for the checks of the draft before its plan check",
+    Tag.DRAFT_CHECKS_PENDING: "wait for the checks of the draft:",
 }
 
 
