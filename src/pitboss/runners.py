@@ -6,6 +6,15 @@ other events with none in progress are a backlog. Both are read here into one st
 
 A queued run that GitHub never started is no item of a backlog (keyword:
 never-started): ``unstarted`` reads each queued run into its state.
+
+GitHub's ``?status=`` filter follows a run's status 1 to 5 seconds late (keyword:
+listing-lag, pitboss#765), so a run whose status just changed can be in neither the
+list of queued runs nor the list in progress, or still in the wrong one. The
+unfiltered list has every run at once, but all of them, so only its newest page is
+read, last, beside the two lists, which hold the older runs. A run is read once, by
+its own status in the latest answer that has it. What is left is a run whose status
+just changed and that is older than the 100 newest: in bats-lang/quire they are the
+runs of more than 2 hours.
 """
 
 import dataclasses
@@ -19,27 +28,28 @@ from .fields import text_of, whole
 from .kinds import Source
 from .reading import joined
 from .refusal import unparseable
-from .runner import Runner, get
+from .runner import Runner, first_page, get
 
 MERGE_GROUP = "merge_group"
 PAGE = "per_page=100"
 SOURCE = Source.RUNNERS
+ACTIVE = (unstarted.Status.QUEUED, unstarted.Status.IN_PROGRESS)
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
 class Texts:
-    """What was read of the runs of one repository, as the text of each answer.
+    """What was read of the runs of one repository, the later reads as texts.
 
     Attributes:
         queued: the runs that wait for a runner.
         running: the runs in progress.
-        jobs: the jobs of each merge queue run, one answer for each.
-        finished: the completed runs of each head of an old queued run, by head.
+        jobs: the answer of the jobs of each merge queue run.
+        finished: the answer of the runs of each head of an old queued run, by head.
         started: the jobs of each queued run that may never have started, by id.
     """
 
-    queued: str
-    running: str
+    queued: Sequence[Fields]
+    running: Sequence[Fields]
     jobs: Sequence[str] = ()
     finished: Mapping[str, str] = dataclasses.field(default_factory=dict)
     started: Mapping[int, str] = dataclasses.field(default_factory=dict)
@@ -75,19 +85,44 @@ class Reading:
     never_started: Sequence[unstarted.NeverStarted] = ()
 
 
-def merge_group_ids(texts: Sequence[str]) -> Sequence[int]:
-    """Read the merge queue runs of some answers.
+def latest(texts: Sequence[str]) -> Sequence[Fields]:
+    """Read the runs of some answers, each run once (keyword: listing-lag).
 
     Args:
-        texts: answers of runs.
+        texts: answers of runs, in the order they were read.
+
+    Returns:
+        Each run as the last answer that has it gives it.
+    """
+    rows = [r for t in texts for r in joined(SOURCE, t)]
+    return list({whole(SOURCE, r, "id"): r for r in rows}.values())
+
+
+def of_status(runs: Sequence[Fields], status: unstarted.Status) -> Sequence[Fields]:
+    """Choose the runs of a status, by what each run says of itself.
+
+    Args:
+        runs: the runs.
+        status: the status.
+
+    Returns:
+        Those runs.
+    """
+    return [r for r in runs if text_of(SOURCE, r, "status") == status]
+
+
+def merge_group_ids(runs: Sequence[Fields]) -> Sequence[int]:
+    """Name the merge queue runs among some runs.
+
+    Args:
+        runs: the runs.
 
     Returns:
         The id of each run whose event is ``merge_group``.
     """
-    rows = [r for t in texts for r in joined(SOURCE, t)]
     return [
         whole(SOURCE, r, "id")
-        for r in rows
+        for r in runs
         if text_of(SOURCE, r, "event") == MERGE_GROUP
     ]
 
@@ -101,21 +136,22 @@ def waiting_jobs(text: str) -> int:
     Returns:
         How many are queued.
     """
-    return sum(text_of(SOURCE, j, "status") == "queued" for j in joined(SOURCE, text))
+    return sum(
+        text_of(SOURCE, j, "status") == unstarted.Status.QUEUED
+        for j in joined(SOURCE, text)
+    )
 
 
-def others_of(text: str) -> Sequence[Fields]:
-    """Read the queued runs that are not of a merge queue.
+def others_of(runs: Sequence[Fields]) -> Sequence[Fields]:
+    """Choose the runs that are not of a merge queue.
 
     Args:
-        text: the answer of the queued runs.
+        runs: the runs.
 
     Returns:
         Those runs.
     """
-    return [
-        r for r in joined(SOURCE, text) if text_of(SOURCE, r, "event") != MERGE_GROUP
-    ]
+    return [r for r in runs if text_of(SOURCE, r, "event") != MERGE_GROUP]
 
 
 def counted(waiting: Sequence[unstarted.Waiting], busy: int, texts: Texts) -> Counts:
@@ -132,7 +168,7 @@ def counted(waiting: Sequence[unstarted.Waiting], busy: int, texts: Texts) -> Co
     return Counts(
         jobs=sum(waiting_jobs(t) for t in texts.jobs),
         runs=len(waiting),
-        running=len(joined(SOURCE, texts.running)) + busy,
+        running=len(texts.running) + busy,
         oldest_age=max((w.age for w in waiting), default=datetime.timedelta(0)),
     )
 
@@ -223,10 +259,12 @@ def read(run: Runner, repo: str, now: datetime.datetime) -> Reading:
         The state, and the runs never started.
     """
     base = f"repos/{repo}/actions/runs"
-    queued = get(run, f"{base}?status=queued&{PAGE}")
-    running = get(run, f"{base}?status=in_progress&{PAGE}")
+    lists = [get(run, f"{base}?status={x}&{PAGE}") for x in ACTIVE]
+    newest = first_page(run, f"{base}?{PAGE}")
     try:
-        ids = merge_group_ids([queued, running])
+        listed = latest([*lists, newest])
+        queued, running = (of_status(listed, x) for x in ACTIVE)
+        ids = merge_group_ids([*queued, *running])
         finished, started = unstarted_texts(run, base, others_of(queued), now)
     except Bad as bad:
         return Reading(pressure=unparseable(bad, 0))
@@ -249,11 +287,11 @@ def unstarted_texts(
         now: the time.
 
     Returns:
-        The completed runs of each head of an old run, and the jobs of each run
-        that may never have started.
+        The runs of each head of an old run, not by status (keyword: listing-lag),
+        and the jobs of each run that may never have started.
     """
     finished = {
-        h: get(run, f"{base}?head_sha={h}&status=completed&{PAGE}")
+        h: get(run, f"{base}?head_sha={h}&{PAGE}")
         for h in unstarted.old_heads(others, now)
     }
     asked = unstarted.candidates(others, finished, now)
