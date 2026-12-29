@@ -30,6 +30,8 @@ THERE = f"-C {AT} rev-parse HEAD"
 ADD = ["-C", CLONE, "worktree", "add", "--detach", AT, PIN]
 AUDIT_BUILD = [f"{AT}/tools/pin-audit", "build", "--only", "debug", "--only", "native"]
 BUILT = [[*AUDIT_BUILD, "--repository", AT]]
+# The fetch of the compiler's main, where a relock's bats pin is looked up (#761).
+COMPILER_FETCH = ["-C", "/w/bats", "fetch", "origin", "main"]
 CHECKED = ["pins-check", "origin/main", world.HEAD, "--compiler", "/w/bats"]
 
 
@@ -159,6 +161,27 @@ class TestRelockCheckouts(unittest.TestCase):
         git = dbl.Program(status=128, message="fatal: not a git repository")
         said = "run it in a clone of o/r (fatal: not a git repository)"
         refused(CHECKOUTS, git, said)
+
+    def test_the_compiler_is_fetched_before_its_pins_are_looked_up(self) -> None:
+        """A pin newer than the clone's last fetch is a commit of it (pitboss#761)."""
+        calls: list[Sequence[str]] = []
+        git = dbl.Program(ran=calls)
+        code, _, _ = relocked(CHECKOUTS, git, dbl.Program(ran=calls))
+        same(code, 0)
+        looked_up = [*CHECKED, "--repository", CLONE]
+        same(
+            [x for x in calls if x in (COMPILER_FETCH, looked_up)],
+            [COMPILER_FETCH, looked_up],
+        )
+
+    def test_a_compiler_that_cannot_be_fetched_is_a_failure(self) -> None:
+        """The check is not run against a clone that may be stale (pitboss#761)."""
+        cannot = missing("fatal: 'origin' does not appear to be a git repository")
+        git = dbl.Scripted(answers={" ".join(COMPILER_FETCH): cannot})
+        code, out, written, checked = pinned(git)
+        same((code, checked, written), (1, [], []))
+        has(out, "Failed(do=<Action.MERGE_RELOCK")
+        has(out, "'origin' does not appear to be a git repository")
 
 
 class TestRelockRepositoryAtPin(unittest.TestCase):
