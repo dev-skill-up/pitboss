@@ -41,7 +41,7 @@ def failing() -> hub.Runner:
         Raises:
             outcomes.Failure: the merge call.
         """
-        if args[3].endswith("/merge"):
+        if any(x.endswith("/merge") for x in args):
             raise outcomes.Failure.of(status=1, message=QUEUE_MESSAGE)
         return rest(args)
 

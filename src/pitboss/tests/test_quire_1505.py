@@ -38,7 +38,8 @@ def answered(args: Sequence[str]) -> str:
         The recorded answer of the path, and no run of the runners.
     """
     path = args[-1]
-    return "[]" if "actions/runs?status=" in path else ANSWERS[path]
+    runners = ("actions/runs?status=", "actions/runs?per_page=")
+    return "[]" if any(x in path for x in runners) else ANSWERS[path]
 
 
 class TestQuire1505(unittest.TestCase):

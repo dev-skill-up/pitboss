@@ -39,7 +39,7 @@ BAD = Unparseable(number=0, source=Source.RUNNERS, field="x", value="")
 
 QUEUE = {
     "status=queued": rows((11, "merge_group", OLDEST), (5, "push", OLDEST)),
-    "status=in_progress": rows((12, "merge_group", OLDEST)),
+    "status=in_progress": rows((12, "merge_group", OLDEST), status="in_progress"),
     "runs/11/jobs": jobs("queued", "queued", "in_progress"),
     "runs/12/jobs": jobs("queued", "completed"),
 }
@@ -47,7 +47,7 @@ CLEAR: Mapping[str, Mapping[str, str]] = {
     "no run at all": {},
     "a run is in progress": {
         **BACKLOG,
-        "status=in_progress": rows((1, "push", OLDEST)),
+        "status=in_progress": rows((1, "push", OLDEST), status="in_progress"),
     },
     "a queue run whose jobs are running": {
         "status=queued": rows((11, "merge_group", OLDEST)),
@@ -222,18 +222,18 @@ class TestRead(unittest.TestCase):
                 same("held by" in out, False)
 
     def test_every_page_of_the_queued_and_the_running_runs_is_read(self) -> None:
-        """The runs are asked in pages of a hundred, all pages."""
+        """The two lists are asked in pages of a hundred, all pages."""
         call = fake()
         run_next(cli.main, call)
         asked = runs_asked(call)
         same(
-            [c[-1] for c in asked],
+            [c[-1] for c in asked[:2]],
             [
                 "repos/o/r/actions/runs?status=queued&per_page=100",
                 "repos/o/r/actions/runs?status=in_progress&per_page=100",
             ],
         )
-        same({tuple(c[:3]) for c in asked}, {("api", "--paginate", "--slurp")})
+        same({tuple(c[:3]) for c in asked[:2]}, {("api", "--paginate", "--slurp")})
 
     def test_the_clock_is_utc(self) -> None:
         """The time is aware, so an age can be taken from a time GitHub writes."""
@@ -321,7 +321,8 @@ class TestPressureCommand(unittest.TestCase):
             "o/r: WAIT: runner pressure: Backlog(1, 0, 2h31m): push, PR, merge and "
             "re-run are held\n",
         )
-        same(runners.merge_group_ids([ONE_PUSH["status=queued"], rows()]), [])
+        queued = runners.latest([ONE_PUSH["status=queued"]])
+        same(runners.merge_group_ids(queued), [])
         same(written, [])
 
     def test_the_line_is_the_one_next_prints(self) -> None:

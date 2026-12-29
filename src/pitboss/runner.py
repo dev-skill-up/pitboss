@@ -61,6 +61,22 @@ def get(run: Runner, path: str) -> str:
     return answered(run, ["api", "--paginate", "--slurp", path], path)
 
 
+def first_page(run: Runner, path: str) -> str:
+    """Read the first page of one REST path, and no other, as text.
+
+    ``gh`` slurps only with ``--paginate``, which reads every page.
+
+    Args:
+        run: runs ``gh``.
+        path: the path under the API root.
+
+    Returns:
+        The page in a list, as ``get`` answers it, or what ``gh`` said when it
+        failed (``answered``).
+    """
+    return answered(lambda args: f"[{run(args)}]", ["api", path], path)
+
+
 def whole(run: Runner, args: Sequence[str]) -> str:
     """Run ``gh api`` for a text that may hold terminal escape sequences.
 
