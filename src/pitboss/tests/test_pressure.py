@@ -39,7 +39,7 @@ BAD = Unparseable(number=0, source=Source.RUNNERS, field="x", value="")
 
 QUEUE = {
     "status=queued": rows((11, "merge_group", OLDEST), (5, "push", OLDEST)),
-    "status=in_progress": rows((12, "merge_group", OLDEST)),
+    "status=in_progress": rows((12, "merge_group", OLDEST), status="in_progress"),
     "runs/11/jobs": jobs("queued", "queued", "in_progress"),
     "runs/12/jobs": jobs("queued", "completed"),
 }
@@ -47,7 +47,7 @@ CLEAR: Mapping[str, Mapping[str, str]] = {
     "no run at all": {},
     "a run is in progress": {
         **BACKLOG,
-        "status=in_progress": rows((1, "push", OLDEST)),
+        "status=in_progress": rows((1, "push", OLDEST), status="in_progress"),
     },
     "a queue run whose jobs are running": {
         "status=queued": rows((11, "merge_group", OLDEST)),

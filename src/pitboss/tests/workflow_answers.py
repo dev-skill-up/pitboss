@@ -27,22 +27,23 @@ def page(name: str, found: Sequence[Mapping[str, object]]) -> str:
     return json.dumps([{"total_count": len(found), name: found}])
 
 
-def rows(*each: tuple[int, str, str]) -> str:
+def rows(*each: tuple[int, str, str], status: str = "queued") -> str:
     """The answer for some workflow runs, each of head ``HEAD``, begun when made.
 
     Args:
         *each: the id, the event and the time each was created.
+        status: the status of each, ``queued`` unless given.
 
     Returns:
         The answer.
     """
-    return page("workflow_runs", [one_run(*x) for x in each])
+    return page("workflow_runs", [{**one_run(*x), "status": status} for x in each])
 
 
 def one_run(
     number: int, event: str, made: str, head: str = HEAD
 ) -> Mapping[str, object]:
-    """One workflow run named ``check``, begun when it was made.
+    """One queued workflow run named ``check``, begun when it was made.
 
     Args:
         number: its id.
@@ -55,6 +56,7 @@ def one_run(
     """
     return {
         "id": number,
+        "status": "queued",
         "name": "check",
         "event": event,
         "head_sha": head,
