@@ -11,7 +11,7 @@ leaves by a new head or a cancel, and runner pressure holds neither. The bound i
 only a margin over the seconds GitHub takes to make a run's jobs.
 
 A run held by a concurrency group is not one: GitHub lists it as ``pending``, not
-``queued``, and only ``status=queued`` is read. The saved run is ``queued``, attempt
+``queued``, and only queued runs are read. The saved run is ``queued``, attempt
 1, with ``run_started_at`` 30 minutes after ``created_at``: the re-run asked at
 17:27Z, which GitHub answers 409 "Cannot cancel a workflow re-run that has not yet
 queued" (verified on 2026-12-02 against the API, issue pitboss#600).
@@ -115,8 +115,18 @@ class Standing(enum.Enum):
     WAITING = enum.auto()
 
 
-# The job status that says a runner is busy with a run (keyword: taken).
-IN_PROGRESS = "in_progress"
+class Status(enum.StrEnum):
+    """The status of a run or a job: GitHub writes the name in lower case.
+
+    Attributes:
+        QUEUED: it waits.
+        IN_PROGRESS: a runner is busy with it (keyword: taken).
+        COMPLETED: it ended.
+    """
+
+    QUEUED = enum.auto()
+    IN_PROGRESS = enum.auto()
+    COMPLETED = enum.auto()
 
 
 def head_of(run: Fields) -> str:
@@ -178,7 +188,7 @@ def candidates(
 
     Args:
         others: the queued runs that are not of a merge queue.
-        finished: the completed runs of each head of ``old_heads``.
+        finished: the answer of the runs of each head of ``old_heads``.
         now: the time.
 
     Returns:
@@ -187,8 +197,20 @@ def candidates(
     return [
         whole(SOURCE, r, "id")
         for r in looked(others, now)
-        if joined(SOURCE, finished[head_of(r)])
+        if completed_one(joined(SOURCE, finished[head_of(r)]))
     ]
+
+
+def completed_one(runs: Sequence[Fields]) -> bool:
+    """Say whether one of the runs of a head has completed.
+
+    Args:
+        runs: the runs.
+
+    Returns:
+        Whether one says so of itself.
+    """
+    return any(text_of(SOURCE, r, "status") == Status.COMPLETED for r in runs)
 
 
 def run_state(
@@ -232,7 +254,7 @@ def stance_of(jobs: Sequence[Fields]) -> Standing:
     """
     if not jobs:
         return Standing.NEVER
-    if any(text_of(SOURCE, j, "status") == IN_PROGRESS for j in jobs):
+    if any(text_of(SOURCE, j, "status") == Status.IN_PROGRESS for j in jobs):
         return Standing.RUNNING
     return Standing.WAITING
 

@@ -109,7 +109,7 @@ def saved_run(number: int) -> pathlib.Path:
 
 ANSWERS = saved_run(46930144052)
 DEAD_AT = datetime.datetime.fromisoformat("2026-12-02T20:07:00+00:00")
-FINISHED = f"head_sha={HEAD}&status=completed"
+FINISHED = f"head_sha={HEAD}"
 
 
 def answer_of(name: str) -> str:
@@ -153,7 +153,7 @@ def taken_answer(name: str) -> str:
 REAL_TAKEN = {
     "status=queued": taken_answer("queued"),
     "status=in_progress": taken_answer("running"),
-    f"head_sha={TAKEN_HEAD}&status=completed": taken_answer("finished"),
+    f"head_sha={TAKEN_HEAD}": taken_answer("finished"),
     "runs/50014593427/jobs": taken_answer("jobs"),
 }
 

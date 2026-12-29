@@ -136,17 +136,17 @@ class TestNeverStarted(unittest.TestCase):
     def test_the_jobs_are_read_only_for_a_run_whose_head_completed_one(self) -> None:
         """A head is asked once; with no completed run, the jobs are not read."""
         _, asked = read_asking({**ONE_OLD, answers.FINISHED: "[]"})
-        same(asked[2:], [f"repos/o/r/actions/runs?{answers.FINISHED}&per_page=100"])
+        same(asked[3:], [f"repos/o/r/actions/runs?{answers.FINISHED}&per_page=100"])
 
     def test_a_backlog_of_distinct_heads_asks_a_bounded_number_of_calls(
         self,
     ) -> None:
-        """97 runs of 97 heads that each completed a run: 12 calls, not 196.
+        """97 runs of 97 heads that each completed a run: 13 calls, not 197.
 
         The dead run began first, so it is found; the rest are the backlog.
         """
         got, asked = read_asking(backlog(97))
-        same(len(asked), 12)
+        same(len(asked), 13)
         same(len(got.never_started), 1)
         same(got.never_started[0].run, 1)
         age = datetime.timedelta(hours=5, minutes=13)
