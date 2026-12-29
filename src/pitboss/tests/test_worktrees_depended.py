@@ -1,4 +1,4 @@
-"""A clone that a kept linked worktree belongs to is kept (pitboss#721).
+"""A clone that a linked worktree belongs to is kept (pitboss#721, pitboss#762).
 
 clean-worktrees and act-worktree once removed such a clone: the linked worktree the
 environment file named was kept, and its ``.git`` file then pointed into a gitdir that
@@ -66,11 +66,11 @@ def act(path: pathlib.Path, *flags: str) -> tuple[int, bool, str]:
     return code, path.exists(), out
 
 
-DEPENDED = "kept: a kept worktree depends on it"
+DEPENDED = "kept: a linked worktree depends on it"
 
 
 class Depended(unittest.TestCase):
-    """A clone whose linked worktree is kept is kept too (pitboss#721)."""
+    """A clone whose linked worktree is there is kept (pitboss#721)."""
 
     def test_clean_keeps_the_clone_a_named_linked_worktree_depends_on(self) -> None:
         """Removing it would leave the kept worktree with a dead gitdir."""
@@ -109,7 +109,7 @@ class Depended(unittest.TestCase):
             out,
             contains_string(
                 f"{root / 'plain'}: worktree_stale, no process runs in it, no file "
-                "names it and no kept worktree depends on it; "
+                "names it and no linked worktree depends on it; "
             ),
         )
 
@@ -152,17 +152,23 @@ def put(path: pathlib.Path, text: str) -> None:
 
 
 class Records(unittest.TestCase):
-    """Only a record naming the ``.git`` file of a kept worktree keeps a clone."""
+    """Only a record naming the ``.git`` file of a present worktree keeps a clone."""
 
-    def test_a_linked_worktree_nothing_keeps_keeps_nothing(self) -> None:
-        """Present but unnamed: the clone and the worktree both go."""
+    def test_act_keeps_the_clone_of_a_linked_worktree_nothing_keeps(self) -> None:
+        """Idle and unnamed, but there: removing the clone breaks it (pitboss#762)."""
+        root, _ = world(self)
+        add_linked(root)
+        done = [act(root / name)[:2] for name in ("clone", "linked", "clone")]
+        assert_that(done, equal_to([(1, True), (0, False), (0, False)]))
+
+    def test_clean_removes_the_clone_once_its_linked_worktree_is_gone(self) -> None:
+        """The clone is read first and stays; the next run removes it (pitboss#762)."""
         root, _ = world(self)
         add_linked(root)
         keep = ("--keep-env-file", str(naming(self, root / "plain")))
-        dry = pitboss("clean-worktrees", "o/r", str(root), *keep)
-        assert_that(dry[1], contains_string(f"{root / 'clone'}: would remove\n"))
-        code = pitboss("clean-worktrees", "o/r", str(root), "--no-dry-run", *keep)[0]
-        assert_that((code, left(root)), equal_to((0, ["plain"])))
+        clean = ("clean-worktrees", "o/r", str(root), "--no-dry-run", *keep)
+        assert_that((pitboss(*clean)[0], left(root)), equal_to((0, ["clone", "plain"])))
+        assert_that((pitboss(*clean)[0], left(root)), equal_to((0, ["plain"])))
 
     def test_a_relative_record_names_its_worktree_from_the_record(self) -> None:
         """``../../../../relwt/.git`` from the record is the worktree beside it."""

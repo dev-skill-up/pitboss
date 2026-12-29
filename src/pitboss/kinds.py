@@ -261,7 +261,7 @@ class Tag(enum.Enum):
         BRANCH_STALE: a remote branch whose every PR is merged or closed.
         WORKTREE_STALE: a directory of the worktrees' directory that is no link, has
             no process in it, is named by no file given to --keep-env-file and holds
-            the gitdir of no kept linked worktree (no kept worktree depends on it).
+            the gitdir of no linked worktree (no linked worktree depends on it).
         SLOT_IDLE: a worker slot holds nothing live while work is ready (idle-slot).
         PRESSURE_QUEUE: jobs of merge queue runs wait for a runner.
         PRESSURE_BACKLOG: runs of other events wait and none is running.
