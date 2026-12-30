@@ -38,7 +38,6 @@ E2E_PREFIX = "e2e ("
 RERUN_BY_COMMENT = {"guidelines-lint"}
 REVIEW_REFUSED = "review:"
 BODY_REFUSED = "PR body:"
-BODY_LINTS = {"text-lint"}
 GATES = {"adversarial-review": Form.ADVERSARIAL}
 # The reasons a gate's pending status gives for a review it cannot read (pwa's
 # review-gate.yml, ``why_not``): only a new comment ends them (pitboss#686).
@@ -180,22 +179,23 @@ def status_state(row: Fields, last: datetime.datetime | None) -> Light:
 
     Returns:
         Its light; ``OUTDATED`` when it is red, listens for a comment, and is older
-        than ``last``; ``REFUSED`` when a gate is pending for want of a readable
-        review.
+        than ``last``; ``BODY_REFUSED`` when it is red and its description, whatever
+        its context, is about the PR's body (pitboss#773); ``REFUSED`` when a gate is
+        pending for want of a readable review.
     """
     light = status_light(row)
     name = STATUS_TEXT(row, "context")
     said = text_or_empty(STATUSES, row, "description")
     if light is Light.PENDING and name in GATES and said in GATE_MALFORMED:
         return Light.REFUSED
-    if light is Light.RED and name in BODY_LINTS:
-        return Light.BODY_REFUSED if body_refusal_of(row) else light
-    if light is not Light.RED or name not in RERUN_BY_COMMENT:
+    if light is not Light.RED:
         return light
-    older = last is not None and moment(kinds.Source.STATUSES, row, "updated_at") < last
-    if older:
+    reruns = name in RERUN_BY_COMMENT
+    if reruns and last and moment(STATUSES, row, "updated_at") < last:
         return Light.OUTDATED
-    return Light.REFUSED if refusal_of(row) else light
+    if body_refusal_of(row):
+        return Light.BODY_REFUSED
+    return Light.REFUSED if reruns and refusal_of(row) else light
 
 
 def refusal_of(row: Fields) -> str:
