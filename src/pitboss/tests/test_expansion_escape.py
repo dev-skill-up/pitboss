@@ -14,6 +14,7 @@ from pitboss import digests, expansion
 
 from .patterns import has, same
 from .real import DATA
+from .stored_bodies import stored
 
 RECORDED = DATA / "dev-skill-up" / "pitboss" / "expand"
 WRITTEN = "\\u001b[36;1m"
@@ -21,6 +22,10 @@ WRITTEN = "\\u001b[36;1m"
 CARETS = "@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_"
 # The codes gh leaves as they are written: tab, line feed, vertical tab, return.
 LEFT = (0x09, 0x0A, 0x0B, 0x0D)
+# The line of src/pitboss/file_steps.py that row 5 of pitboss#777 shows.
+LOOKBEHIND = """\
+    return re.search(rf"(?<![\\w*-]){last}(?!\\w)", text) is not None
+"""
 
 
 def recorded(name: str) -> str:
@@ -121,3 +126,14 @@ class TestWrittenOutEscape(unittest.TestCase):
         ):
             with self.subTest(name):
                 same(plan(edited) == plan("$ ls\n"), False)
+
+
+class TestImageOpener(unittest.TestCase):
+    """An exclamation mark before a bracket, which the API drops (pitboss#778)."""
+
+    def test_a_negative_lookbehind_is_stored_as_written(self) -> None:
+        """Row 5 of pitboss#777: its mark is coded and the digest checks."""
+        body = stored(expanded("ls", LOOKBEHIND))
+        has(body, LOOKBEHIND.replace("![", "\\u{21}["))
+        same(plan(body), plan("$ ls\n"))
+        same(body.replace("\\u{21}", "!").count(LOOKBEHIND), 1)

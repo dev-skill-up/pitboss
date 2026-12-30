@@ -3,7 +3,6 @@
 import contextlib
 import io
 import pathlib
-import re
 import tempfile
 import unittest
 from collections.abc import Callable, MutableSequence
@@ -12,21 +11,12 @@ from hamcrest import assert_that, contains_string, equal_to
 
 from pitboss import ambients, cli, digests, expansion, hub
 
+from .stored_bodies import stored
+
 HEAD = "c" * 40
 PLAN = "## Plan\n"
-# What the pull request API stored for what it matches, inside a fence.
-REWRITTEN = (
-    (re.compile("<link"), "`` &lt;link ``"),
-    (re.compile("<Source\\.COMMENTS: 3>"), "`` &lt;Source.COMMENTS: 3&gt; ``"),
-    (re.compile("^r(?=echeck\\b)", re.MULTILINE), "\u00b7r\u00b7"),
-    (re.compile("@d(ependabot r)(?=ebase|ecreate)"), "\u00b7@\u00b7d\u00b7\\1\u00b7"),
-    (re.compile("https?://\\S{124,}"), "`` \\g<0> ``"),
-    (re.compile("(?<=\\(\\?)!"), ""),
-)
 # An address of 124 characters until its tags are written by their code.
 GROWN = f"https://a.b/{'c' * 100}/<img/<img/x\n"
-# What it stored for each character it changed.
-STORED = {0x1B: "^[", 0xA0: " ", 0xFEFF: None}
 
 
 def said(output: str) -> Callable[[str], str]:
@@ -71,26 +61,6 @@ def says_command(made: str, command: str) -> bool:
     return digests.plan_digests(PLAN + made) == digests.plan_digests(
         f"{PLAN}$ {command}\n"
     )
-
-
-def stored(body: str) -> str:
-    """Store a body as the pull request API stored these (keyword: stored-as-is).
-
-    U+00A0 is quire#1512's and ``<link`` quire#1506's (its escaped form as
-    quire#1356 holds it), the enum's repr and U+001B pitboss#707's, ``recheck`` and
-    the long run from an address quire#1429's, U+FEFF bats#792's, the command to
-    Dependabot quire#1381's and the negative lookahead pitboss#756's (it lost its
-    exclamation mark; the other groups of a pattern stayed).
-
-    Args:
-        body: the body written.
-
-    Returns:
-        The body read back.
-    """
-    for changed, form in REWRITTEN:
-        body = changed.sub(form, body)
-    return body.translate(STORED)
 
 
 def made(command: str, output: str, head: str = HEAD) -> str:
@@ -157,6 +127,7 @@ class TestExpand(unittest.TestCase):
             "a long address": f'{{"url":"https://api.github.com/{"a" * 240}"}}\n',
             "an address with a tag": GROWN,
             "a negative lookahead": '+    r";(?![^()]*\\))|(?=x)|(?:y)"\n',
+            "an image": "see ![a](b.png), [![c](d)](e) and #![allow(f)]\n",
             "one address in another": f'http://a.b/"{"https://c.d/" * 30}\n',
         }
         for name, output in cases.items():
@@ -172,13 +143,14 @@ class TestExpand(unittest.TestCase):
     def test_a_changed_character_is_written_by_its_code(self) -> None:
         """The block names what it did; an output with none is written as it is."""
         assert_that(
-            made("cat x", "a\xa0b <LINK c <div> \u200b\n(?!b)(?=c)(?:d)\n"),
+            made("cat x", "a\xa0b <LINK c <div> \u200b\n(?![b])(?=c)(?:d)\n"),
             contains_string(
                 "\na\\u{a0}b \\u{3c}LINK c <div> \\u{200b}\n"
-                "(?\\u{21}b)(?=c)(?:d)\n" + expansion.CODED + "```"
+                "(?\\u{21}[b])(?=c)(?:d)\n" + expansion.CODED + "```"
             ),
         )
-        plain = f"\ta <linked> \u00b7 \u203a a recheck\nhttps://a.b/{'c' * 100}\n"
+        plain = "\ta <linked> \u00b7 \u203a a recheck\n(?!b) (?<!c) <!-- d -->\n"
+        plain += f"https://a.b/{'c' * 100}\n"
         assert_that(made("cat x", plain), contains_string(f"\n{plain}```"))
 
     def test_the_marker_for_output_without_a_newline(self) -> None:
@@ -267,12 +239,20 @@ class TestExpandCommand(unittest.TestCase):
         )
         assert_that(out, equal_to(said_why))
 
-    def test_a_command_with_a_negative_lookahead_is_refused(self) -> None:
+    def test_a_command_that_opens_an_image_is_refused(self) -> None:
         """It is refused with the others, and not run (pitboss#757)."""
         asked: list[str] = []
-        code, out = run("$ grep -P 'a(?!b)' x\n", keeping(asked))
+        code, out = run("$ grep -P 'a(?![b])' x\n", keeping(asked))
         assert_that([code, asked], equal_to([1, []]))
-        assert_that(out, contains_string("by its code: grep -P 'a(?\\u{21}b)' x ("))
+        assert_that(out, contains_string("by its code: grep -P 'a(?\\u{21}[b])' x ("))
+
+    def test_a_command_with_no_bracket_after_the_mark_is_run(self) -> None:
+        """The API stores a lookahead of anything else as written (pitboss#778)."""
+        asked: list[str] = []
+        command = "grep -P '(?<!a)b(?!c)' x"
+        code, out = run(f"$ {command}\n", keeping(asked))
+        assert_that([code, asked], equal_to([0, [command]]))
+        assert_that(says_command(out, command), equal_to(True))
 
     def test_call_shell_gives_both_streams(self) -> None:
         """The real shell: standard output and error together, whatever the status."""
