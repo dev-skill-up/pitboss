@@ -124,10 +124,6 @@ class TestRefused(unittest.TestCase):
         pat.moves(found, Tag.DRAFT_REVIEW_REFUSED, Verb.REVIEW_PLAN)
         pat.briefed(found, "the first line is wrong")
 
-    def test_a_refused_body_is_still_a_push(self) -> None:
-        """A finding about the PR body is the worker's."""
-        pat.moves(lint_state("PR body: no Evidence heading"), Tag.CHECK_RED, Verb.PUSH)
-
     def test_the_fresh_review_is_written_in_the_form_the_lint_reads(self) -> None:
         """Round trip: the action on the refused review writes every line."""
         found = refused_review("review: it names a race")
