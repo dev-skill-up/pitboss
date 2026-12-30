@@ -29,3 +29,15 @@ def blanked(text: str, hidden: Sequence[re.Pattern[str]]) -> str:
     for each in hidden:
         text = each.sub(lambda found: re.sub(r"[^\n]", " ", found[0]), text)
     return text
+
+
+def unquoted(text: str) -> str:
+    """Blank the code blocks, table rows and quotes of a text, not its code spans.
+
+    Args:
+        text: the text.
+
+    Returns:
+        The text, every other character in place.
+    """
+    return blanked(text, [FENCE, ROW])

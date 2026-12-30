@@ -148,7 +148,7 @@ def fields(text: str) -> Sequence[tuple[fc.Wording, str]]:
         spans, which name what it is about, and a clause that takes its item back
         ("is not needed unless", pitboss#609) is none.
     """
-    kept = prose.blanked(text, [prose.FENCE, prose.ROW])
+    kept = prose.unquoted(text)
     plain = prose.blanked(kept, [prose.SPAN])
     found = [
         (wording, clause_of(kept, each))
