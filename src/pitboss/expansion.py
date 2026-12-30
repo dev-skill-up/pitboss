@@ -32,13 +32,14 @@ UNSEEN = {"Cc", "Cf", "Zs", "Zl", "Zp"}
 SEEN = " \t\n\r"
 # It was seen to change ``<link`` and ``<Source`` (every tag that loads a resource is
 # taken as they are), a line that starts with ``recheck``, ``@dependabot`` with a
-# command and a negative lookahead, whose exclamation mark it dropped. The last
-# character of a match is the one written by its code.
+# command and the opener of a Markdown image, whose exclamation mark it dropped,
+# also in a pattern (``(?![``, ``(?<![``); a mark before anything else stays. The
+# last character of a match is the one written by its code.
 CHANGED = re.compile(
     r"<(?=(?:link|source|img|image|video|audio|track|iframe|embed|object|input)\b)"
     r"|^[ \t]*r(?=echeck\b)"
     r"|@(?=dependabot\b)"
-    r"|\(\?!",
+    r"|!(?=\[)",
     re.IGNORECASE | re.MULTILINE,
 )
 # It was seen to change an address with 132 characters or more before a space (one of
