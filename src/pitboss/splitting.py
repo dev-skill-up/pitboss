@@ -5,15 +5,16 @@ that says it is a piece, a step or a part of another item, or stage N of it, is 
 as the state of a piece of that item, and only the parser reads it.
 
 A parent that lists its steps (a heading that says stages or steps, and under it a
-table or a numbered list, one row for each) is broken along them: a ticket that says
-it is stage N of an open parent that lists a stage N is ``TicketSplit``. Any other
-piece of an open parent is ``TicketPiece``, and is refused.
+table or a numbered list, one row for each; else a sentence that lists the files its
+Done-when names, ``file_steps``) is broken along them: a ticket that says it is stage N
+of an open parent that lists a stage N, or that names one listed file, is
+``TicketSplit``. Any other piece of an open parent is ``TicketPiece``, and is refused.
 """
 
 import re
 from collections.abc import Sequence
 
-from . import blocking, handles, priorities
+from . import blocking, file_steps, handles, priorities
 from .fields import text_or_empty
 from .kinds import Source
 from .bad import Bad
@@ -152,6 +153,27 @@ def own_text(answer: str, plan: str) -> str:
     return f"{body}\n\n{plan}"
 
 
+def plan_of(
+    form: TicketForm, wanted: int, answer: str, plan: str
+) -> tuple[int | None, Sequence[Stage]]:
+    """Read the steps an item lists, and which of them a ticket is.
+
+    Args:
+        form: what the ticket says of itself.
+        wanted: the number of the step it says it is.
+        answer: the issue answer of the item.
+        plan: the text of its comments.
+
+    Returns:
+        The number of the step, none when no step is the ticket, and every step.
+    """
+    numbered = listed(own_text(answer, plan))
+    if numbered:
+        return wanted, numbered
+    files = file_steps.listed(own_text(answer, ""))
+    return file_steps.step_named(form, files), list(files.values())
+
+
 def step_of(
     number: int, form: TicketForm, known: handles.Known, step: tuple[int, handles.Ref]
 ) -> TicketSplit | None:
@@ -167,17 +189,17 @@ def step_of(
         ``TicketSplit`` when the item lists that step, else none.
     """
     wanted, item = step
-    text = own_text(known.answers[item], known.plans.get(item, ""))
-    if wanted not in {x.number for x in listed(text)}:
+    answer = known.answers[item]
+    stage, plan = plan_of(form, wanted, answer, known.plans.get(item, ""))
+    if stage is None or not {wanted, stage} <= {x.number for x in plan}:
         return None
     return TicketSplit(
         number=number,
         form=form,
         parent=item,
-        stage=wanted,
-        steps=listed(text),
-        priority=priorities.priority_of(one(Source.ISSUE, known.answers[item]))
-        or form.priority,
+        stage=stage,
+        steps=plan,
+        priority=priorities.priority_of(one(Source.ISSUE, answer)) or form.priority,
     )
 
 
