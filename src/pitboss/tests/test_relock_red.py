@@ -50,3 +50,21 @@ class TestRelockRed(unittest.TestCase):
         """With its check green, the same PR is the relock to merge."""
         green = Case(pr=RED.pr, checks=(("check / check", "completed", "success"),))
         assert_that(read_as(green, View.VERDICT), equal_to("RELOCK"))
+
+    def test_a_merged_relock_has_no_action(self) -> None:
+        """Merged, as GitHub answers now, it is done (pitboss#711).
+
+        bats-lang/bridge#322 read ``RELOCK -> MERGE_RELOCK`` six hours after it
+        merged, and ``act`` ran its pins-check.
+        """
+        checks = (("check / check", "completed", "success"),)
+        ended = Case(pr=RED.pr, pull={"state": "closed", "merged": True}, checks=checks)
+        line = (
+            "bats-lang/xml-tree#77: PULL_MERGED -> NONE: PR #77: merged, nothing to do"
+        )
+        said = "Nothing(brief='PR #77: merged, nothing to do')"
+        for command, printed in (("check-ready", (1, line)), ("act", (0, said))):
+            with self.subTest(command):
+                argv = (command, RED.pr.repo, "77")
+                code, out = run(cli.main, *argv, call=answers(ended))
+                assert_that((code, out.strip()), equal_to(printed))

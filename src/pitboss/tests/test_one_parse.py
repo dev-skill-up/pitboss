@@ -10,6 +10,7 @@ the one ``act``'s state is printed as.
 
 import argparse
 import contextlib
+import dataclasses
 import io
 import unittest
 from collections.abc import Mapping, Sequence
@@ -369,6 +370,19 @@ class TestEveryTag(unittest.TestCase):
         assert_that(
             found, equal_to([(tag.name, act_line(case)) for tag, case in CASES])
         )
+
+    def test_an_ended_pr_has_no_action(self) -> None:
+        """The PR of each case, once merged or closed unmerged, ended (pitboss#711)."""
+        for name, merged, how in (
+            ("MERGED", True, "merged"),
+            ("CLOSED", False, "closed unmerged"),
+        ):
+            line = f"o/r#3: PULL_{name} -> NONE: PR #3: {how}, nothing to do"
+            over = {"state": "closed", "merged": merged}
+            for tag, case in CASES:
+                with self.subTest(name, tag=tag.name):
+                    ended = dataclasses.replace(case, over={**case.over, **over})
+                    assert_that(check_ready(ended), equal_to((1, line)))
 
 
 class TestTheExit(unittest.TestCase):
