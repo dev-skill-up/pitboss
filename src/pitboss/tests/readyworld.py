@@ -189,7 +189,8 @@ def table_of(case: Case) -> Mapping[str, str]:
         "rules/branches": json.dumps([rules]),
         **{f"issues/{k}": v for k, v in pr.tickets.items()},
         **{f"collaborators/{k}/permission": v for k, v in case.permissions.items()},
-        f"pulls/{n}": json.dumps([{**pull, **case.pull}]),
+        # A recorded PR that has since ended is read as it was while open.
+        f"pulls/{n}": json.dumps([{**pull, "state": "open", **case.pull}]),
     }
 
 

@@ -286,6 +286,8 @@ CASES: Sequence[tuple[Tag, opw.Case]] = [
         Tag.QUEUED,
         opw.Case(over={"rules": QUEUE, "auto_merge": {"merge_method": "MERGE"}}),
     ),
+    (Tag.PULL_MERGED, opw.Case(over=opw.MERGED)),
+    (Tag.PULL_CLOSED, opw.Case(over=opw.CLOSED)),
     (Tag.UNPARSEABLE, opw.Case(over={"mergeable_state": "weird"})),
     (Tag.OVERDUE, opw.Case(over=opw.LONG_RUNNING)),
 ]

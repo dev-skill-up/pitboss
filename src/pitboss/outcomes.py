@@ -35,6 +35,17 @@ class Waiting:
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
+class Nothing:
+    """The state is terminal: no action is due, now or later.
+
+    Attributes:
+        brief: the brief of the state, which says how the item ended.
+    """
+
+    brief: str
+
+
+@dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
 class Refused:
     """The action was not run, and nothing was written.
 
@@ -132,7 +143,7 @@ class Failure(Exception):
         return str(self.args[2])
 
 
-Outcome = Done | Waiting | Refused | Unpinned | Failed
+Outcome = Done | Waiting | Nothing | Refused | Unpinned | Failed
 
 
 def by_system(change: Callable[[], object]) -> None:

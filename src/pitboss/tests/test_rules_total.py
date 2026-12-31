@@ -1,4 +1,4 @@
-"""Every tag has an action, a bounded wait or a cited owner (pitboss#611).
+"""Every tag has an action, a bounded wait, a cited owner or ended (pitboss#611).
 
 The state machine has no rule that only says the state to a person: a state that
 waits names the event it waits on and a bound, and a state only the owner can act
@@ -12,7 +12,7 @@ import unittest
 from hamcrest import assert_that, equal_to, greater_than, is_, less_than_or_equal_to
 
 from pitboss import dispatch, machine, ready, slots, sweeping, worktrees
-from pitboss.kinds import Action as Verb, Awaited, Owner, Tag, Wait
+from pitboss.kinds import Action as Verb, Awaited, Ended, Owner, Tag, Wait
 
 CITED = re.compile(
     r"https://github\.com/dev-skill-up/pitboss/blob/[0-9a-f]{40}/\S+#L\d+(?:-L\d+)?"
@@ -74,6 +74,8 @@ class TestEveryTag(unittest.TestCase):
                 acts(tag, do)
             elif isinstance(do, Wait):
                 waits(tag, do)
+            elif isinstance(do, Ended):
+                assert_that(tag.name.startswith("PULL_"), is_(True), tag.name)
             else:
                 owns(tag, do)
 

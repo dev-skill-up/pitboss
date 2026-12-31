@@ -22,6 +22,18 @@ ROWS = [("src/x.py", 4), ("CLAUDE.md", 35), ("doc/a.RST", 1)]
 ADDS = json.dumps([[{"filename": f, "additions": n} for f, n in ROWS]])
 
 
+def looked(texts: seen.Texts) -> seen.Seen:
+    """Read the answers of a PR before its state is named.
+
+    Args:
+        texts: what was fetched of it.
+
+    Returns:
+        What the parser reads.
+    """
+    return seen.look(json.loads(texts.pull)[0], texts, "o/r", parse.Gates())
+
+
 class TestReads(unittest.TestCase):
     """What the parse reads on the paths this change moved or wrote."""
 
@@ -34,7 +46,7 @@ class TestReads(unittest.TestCase):
     def test_an_approval_on_record_grades_nothing(self) -> None:
         """The facet of an approval of a .md-adding diff is ``UNGRADED``."""
         texts = dataclasses.replace(world.pull_texts(), files=ADDS)
-        found = facets.review_of(seen.look(texts, "o/r", parse.Gates()))
+        found = facets.review_of(looked(texts))
         same(found, fc.Review.UNGRADED)
 
     def test_every_file_is_read(self) -> None:
@@ -52,5 +64,5 @@ class TestReads(unittest.TestCase):
         refs = [handles.Ref(repo="o/r", number=n) for n in (7, 8)]
         tickets = [(r, one_issue(r.number, "T", f"x{r.number}")) for r in refs]
         texts = dataclasses.replace(world.pull_texts(), tickets=tickets)
-        found = seen.look(texts, "o/r", parse.Gates()).subject.tickets
+        found = looked(texts).subject.tickets
         same([r for r, _ in found], refs)

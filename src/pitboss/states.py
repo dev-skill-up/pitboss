@@ -284,9 +284,7 @@ class Plain:
     """A state that carries only its PR.
 
     Attributes:
-        tag: which state: the daily relock's PR, a conflict, a Dependabot PR whose
-            check lacked a secret, a draft waiting for its e2e label, an approved
-            draft, a PR ready to merge, or one the queue merges.
+        tag: which state (``kinds.Tag`` says what each is).
         pr: the PR.
     """
 
@@ -300,6 +298,8 @@ class Plain:
         Tag.DRAFT_APPROVED,
         Tag.MERGEABLE,
         Tag.QUEUED,
+        Tag.PULL_MERGED,
+        Tag.PULL_CLOSED,
     ]
     pr: Handle
 

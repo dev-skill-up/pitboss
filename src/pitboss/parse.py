@@ -11,7 +11,7 @@ through. Strings are never read here: they are fields the states carry.
 
 import dataclasses
 import enum
-from collections.abc import Mapping, Sequence, Set
+from collections.abc import Callable, Mapping, Sequence, Set
 from typing import Final
 
 from . import facet_types as fc
@@ -21,11 +21,12 @@ from . import any_state, handles, kinds, machine, overdue, verdicts
 from .lights import Light
 from .thread import grounds
 from .outdated import refused_body, stale
-from .bad import Bad
+from .bad import Bad, Fields
 from .plan_waits import draft_running
-from .pulls import landing
+from .pulls import landing, life_of
+from .reading import one
 from .refusal import unparseable
-from .seen import Gates as Gates, Texts as Texts, look
+from .seen import Gates as Gates, Texts as Texts, handle_of, look
 from .unowned import unowned
 from . import stage_rows as rows
 from .stage_rows import Stage as Stage, held_or, pr_of, subject_of, table
@@ -250,7 +251,67 @@ WAITING: Final[Mapping[fc.Waiting, Stage]] = {
     fc.Waiting.FREE: table(RULED, lambda f: f.standing.ruling),
 }
 
+
+Found = s.PullState | kinds.Unparseable
+Pair = tuple[Found, Found]
+Reading = Callable[[Fields, Texts, str, Gates], Pair]
+
+
+def state_of(case: rd.Dossier) -> Found:
+    """Run the tables on a dossier.
+
+    Args:
+        case: the dossier.
+
+    Returns:
+        The state its facets give.
+    """
+    return WAITING[case.facets.standing.waiting](case)
+
+
+def opened(pull: Fields, texts: Texts, repo: str, gates: Gates) -> Pair:
+    """Read an open PR into its dossier, and run the tables on it.
+
+    Args:
+        pull: the PR.
+        texts: what was read.
+        repo: ``owner/name``.
+        gates: holds and pressure.
+
+    Returns:
+        The two states ``read`` gives.
+    """
+    case = rd.dossier_of(unowned(look(pull, texts, repo, gates)))
+    aside = verdicts.facets_of(case.seen, case.facets, rd.checked(case.seen))
+    return state_of(case), state_of(dataclasses.replace(case, facets=aside))
+
+
+def both(state: Found) -> Pair:
+    """Give one state as the PR's and as its merge verdict's.
+
+    Args:
+        state: the state.
+
+    Returns:
+        It, twice.
+    """
+    return state, state
+
+
+# A PR that ended is terminal, whatever else was read of it (pitboss#711).
+LIVES: Final[Mapping[fc.Life, Reading]] = {
+    fc.Life.OPEN: opened,
+    fc.Life.MERGED: lambda pull, texts, repo, gates: both(
+        s.Plain(tag=kinds.Tag.PULL_MERGED, pr=handle_of(pull, repo))
+    ),
+    fc.Life.CLOSED: lambda pull, texts, repo, gates: both(
+        s.Plain(tag=kinds.Tag.PULL_CLOSED, pr=handle_of(pull, repo))
+    ),
+}
+
+
 TOTAL: Final[Sequence[tuple[Set[enum.Enum], type[enum.Enum]]]] = [
+    (LIVES.keys(), fc.Life),
     (WAITING.keys(), fc.Waiting),
     (RULED.keys(), fc.Ruling),
     (SECTIONED.keys(), fc.Sections),
@@ -278,24 +339,7 @@ TOTAL: Final[Sequence[tuple[Set[enum.Enum], type[enum.Enum]]]] = [
 ]
 
 
-Found = s.PullState | kinds.Unparseable
-
-
-def state_of(case: rd.Dossier) -> Found:
-    """Run the tables on a dossier.
-
-    Args:
-        case: the dossier.
-
-    Returns:
-        The state its facets give.
-    """
-    return WAITING[case.facets.standing.waiting](case)
-
-
-def read(
-    texts: Texts, repo: str, wanted: int, gates: Gates = Gates()
-) -> tuple[Found, Found]:
+def read(texts: Texts, repo: str, wanted: int, gates: Gates = Gates()) -> Pair:
     """Read a PR once into its state, and the state its merge verdict is keyed on.
 
     ``act`` and ``check-ready`` both read here (keyword: one-parse): the second
@@ -312,12 +356,10 @@ def read(
         Its one state and that state, or ``Unparseable`` for both.
     """
     try:
-        case = rd.dossier_of(unowned(look(texts, repo, gates)))
-        aside = verdicts.facets_of(case.seen, case.facets, rd.checked(case.seen))
-        return state_of(case), state_of(dataclasses.replace(case, facets=aside))
+        found = one(kinds.Source.PULL, texts.pull)
+        return LIVES[life_of(found)](found, texts, repo, gates)
     except Bad as bad:
-        found = unparseable(bad, wanted)
-        return found, found
+        return both(unparseable(bad, wanted))
 
 
 def pull(

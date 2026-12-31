@@ -136,6 +136,8 @@ RELOCK = {
 RED = [("ci", "completed", "failure")]
 RUNNING = [("ci", "in_progress", None)]
 DRAFT = {"draft": True}
+MERGED = {"state": "closed", "merged": True}
+CLOSED = {"state": "closed", "merged": False}
 E2E = {"draft": True, "changed": ["e2e/a.spec"]}
 EDITED = world.review(digest="ab12")  # a review of another Plan
 UNREVIEWED = {"thread": [world.PLAN_OK]}

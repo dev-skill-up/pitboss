@@ -4,6 +4,20 @@ import dataclasses
 import enum
 
 
+class Life(enum.Enum):
+    """Whether the PR is still open, read before anything else of it (pitboss#711).
+
+    Attributes:
+        OPEN: it is open.
+        MERGED: it merged.
+        CLOSED: it was closed unmerged.
+    """
+
+    OPEN = enum.auto()
+    MERGED = enum.auto()
+    CLOSED = enum.auto()
+
+
 class Waiting(enum.Enum):
     """Whether the PR waits for an item that is still open.
 
