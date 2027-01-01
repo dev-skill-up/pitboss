@@ -2,6 +2,7 @@
 
 import unittest
 
+import pitboss.asks as asks
 import pitboss.blocking as blocking
 from pitboss import actions, briefs, dispatch, filing, machine, parse
 from pitboss import states as s
@@ -90,7 +91,7 @@ class TestActions(unittest.TestCase):
 
     def test_plan_check(self) -> None:
         """Plan check."""
-        ask = actions.Ask(verdict=kinds.Verdict.REFUSED)
+        ask = actions.Ask(verdict=asks.Verdict.REFUSED)
         _, wrote = pat.ran(
             Verb.PLAN_CHECK, s.PlanUnchecked(pr=dbl.PR, subject=dbl.SUBJECT), ask
         )

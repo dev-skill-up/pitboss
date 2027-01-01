@@ -1,6 +1,6 @@
 """Asks that say what a ruling and a plan check need (keyword: act-flags)."""
 
-from pitboss import actions, kinds
+from pitboss import actions, asks
 
 
 def steps_ruling(text: str) -> actions.Ask:
@@ -12,7 +12,7 @@ def steps_ruling(text: str) -> actions.Ask:
     Returns:
         The ask.
     """
-    return actions.Ask(text=text, ruling=kinds.Ruling.STEPS)
+    return actions.Ask(text=text, ruling=asks.Ruling.STEPS)
 
 
 def passing(text: str) -> actions.Ask:
@@ -24,4 +24,4 @@ def passing(text: str) -> actions.Ask:
     Returns:
         The ask.
     """
-    return actions.Ask(text=text, verdict=kinds.Verdict.OK)
+    return actions.Ask(text=text, verdict=asks.Verdict.OK)

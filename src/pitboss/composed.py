@@ -16,13 +16,13 @@ GRADE_TEXT: Mapping[kinds.Grade | None, str] = {
     kinds.Grade.APPROVED: "approved",
     kinds.Grade.CHANGES_NEEDED: "changes needed",
 }
-VERDICT_TEXT: Mapping[kinds.Verdict | None, str] = {
-    kinds.Verdict.OK: "ok",
-    kinds.Verdict.REFUSED: "refused",
+VERDICT_TEXT: Mapping[asks.Verdict | None, str] = {
+    asks.Verdict.OK: "ok",
+    asks.Verdict.REFUSED: "refused",
 }
-RULING_TEXT: Mapping[kinds.Ruling | None, str] = {
-    kinds.Ruling.STEPS: "do these steps",
-    kinds.Ruling.ESCALATE: "escalate to the owner",
+RULING_TEXT: Mapping[asks.Ruling | None, str] = {
+    asks.Ruling.STEPS: "do these steps",
+    asks.Ruling.ESCALATE: "escalate to the owner",
 }
 
 

@@ -109,15 +109,11 @@ REVIEW = then_do(
 PLAN_CHECK = then_do(Verb.PLAN_CHECK, Tag.PLAN_REFUSED, Tag.UNREVIEWED, Tag.OUTDATED)
 
 # How long a state may wait for its event before it is read again as OVERDUE (hours).
-CHECK_RUN_HOURS = 3
-QUEUE_HOURS = 3
+CHECK_RUN_HOURS = QUEUE_HOURS = WORKFLOW_RUN_HOURS = BODY_EDIT_HOURS = 3
 RUNNER_HOURS = 2
-WORKFLOW_RUN_HOURS = 3
 NEW_HEAD_HOURS = 24
-BODY_EDIT_HOURS = 3
 OTHER_REPOSITORY_HOURS = 72
-PULL_HOURS = 24 * 7
-HOLD_HOURS = 24 * 7
+PULL_HOURS = HOLD_HOURS = 24 * 7
 ITEMS_HOURS = 24 * 14
 
 # The owner's rulings, by the lines of the sweep rules that hold them.
@@ -220,6 +216,8 @@ RULES: Mapping[Tag, Rule] = {
     Tag.QUEUEABLE: then_do(Verb.ENQUEUE, Tag.QUEUED),
     Tag.QUEUED: waits(Awaited.MERGE_QUEUE, QUEUE_HOURS, Tag.QUEUED),
     Tag.HELD: waits(Awaited.HOLD, HOLD_HOURS, Tag.HELD),
+    Tag.PULL_MERGED: then_do(kinds.Ended.NONE),
+    Tag.PULL_CLOSED: then_do(kinds.Ended.NONE),
     Tag.UNPRIORITIZED: owned(PRIORITY, Tag.UNPRIORITIZED),
     Tag.TICKET_LOW_PRIORITY: owned(NOT_WORKED, Tag.TICKET_LOW_PRIORITY, paused=False),
     Tag.TICKET_NEEDS_PR: then_do(Verb.PR_CREATE, Tag.TICKET_HAS_PR),
@@ -316,6 +314,8 @@ MERGE_READY: Mapping[Tag, bool] = {
     Tag.MERGEABLE: True,
     Tag.QUEUEABLE: True,
     Tag.QUEUED: True,
+    Tag.PULL_MERGED: False,
+    Tag.PULL_CLOSED: False,
     Tag.UNPARSEABLE: False,
     Tag.UNREAD: False,
 }

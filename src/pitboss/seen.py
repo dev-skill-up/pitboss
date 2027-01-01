@@ -143,18 +143,18 @@ class Seen:
     ready: s.Ready
 
 
-def handle_of(pull: Fields, body: str, repo: str) -> handles.Handle:
+def handle_of(pull: Fields, repo: str) -> handles.Handle:
     """Read the handle of a PR.
 
     Args:
         pull: the PR.
-        body: its body.
         repo: ``owner/name``.
 
     Returns:
         Its handle.
     """
     head = head_side(pull)
+    body = pulls.body_of(pull)
     return handles.Handle(
         number=whole(kinds.Source.PULL, pull, "number"),
         head=PULL_TEXT(head, "sha"),
@@ -283,7 +283,7 @@ def flags_of(texts: Texts, pull: Fields, repo: str, gates: Gates) -> Flags:
     """
     labels = pulls.labels_of(pull)
     conflict, base = standing(pull, texts.base, required_red(texts))
-    body = text_or_empty(kinds.Source.PULL, pull, "body")
+    body = pulls.body_of(pull)
     digests = plan_digests(body)
     return Flags(
         draft=pulls.is_draft(pull),
@@ -354,10 +354,11 @@ def threaded(
     return thread(found, vouched(commented.permissions))
 
 
-def look(texts: Texts, repo: str, gates: Gates) -> Seen:
+def look(pull: Fields, texts: Texts, repo: str, gates: Gates) -> Seen:
     """Read one PR's answers.
 
     Args:
+        pull: the PR.
         texts: what was read.
         repo: ``owner/name``.
         gates: holds and pressure.
@@ -365,11 +366,10 @@ def look(texts: Texts, repo: str, gates: Gates) -> Seen:
     Returns:
         What the parser reads before it names the state.
     """
-    pull = one(kinds.Source.PULL, texts.pull)
-    body = text_or_empty(kinds.Source.PULL, pull, "body")
+    body = pulls.body_of(pull)
     events, said, reviews = threaded(texts.commented)
     digests = plan_digests(body)
-    handle = handle_of(pull, body, repo)
+    handle = handle_of(pull, repo)
     return Seen(
         pr=handle,
         subject=subject_of(body, digests, texts, pull),

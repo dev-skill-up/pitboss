@@ -4,14 +4,14 @@ import argparse
 import re
 from collections.abc import Iterable
 
-from . import kinds, tickets
+from . import asks, kinds, tickets
 
 GRADES = {
     "approved": kinds.Grade.APPROVED,
     "changes-needed": kinds.Grade.CHANGES_NEEDED,
 }
-VERDICTS = {"ok": kinds.Verdict.OK, "refused": kinds.Verdict.REFUSED}
-RULINGS = {"steps": kinds.Ruling.STEPS, "escalate": kinds.Ruling.ESCALATE}
+VERDICTS = {"ok": asks.Verdict.OK, "refused": asks.Verdict.REFUSED}
+RULINGS = {"steps": asks.Ruling.STEPS, "escalate": asks.Ruling.ESCALATE}
 
 
 UVX = "uvx --from git+https://github.com/dev-skill-up/pitboss pitboss"

@@ -17,9 +17,9 @@ from collections.abc import Sequence
 from hamcrest import assert_that, equal_to
 
 from pitboss import cli, taking
-from pitboss.asks import Ask
+from pitboss.asks import Ask, Ruling, Verdict
 from pitboss.kinds import Action as Verb
-from pitboss.kinds import Grade, Ruling, Verdict
+from pitboss.kinds import Grade
 
 from .cliworld import run
 from .doubles import Answering, Table

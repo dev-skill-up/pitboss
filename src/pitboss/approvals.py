@@ -12,7 +12,7 @@ from collections.abc import Callable, Mapping
 from typing import Protocol, TypeVar
 
 from . import kinds, markup, outcomes
-from .asks import Ask, lowest
+from .asks import Ask, Verdict, lowest
 from .kinds import Action as Verb
 from .states import Subject
 from .writes import Hub
@@ -39,7 +39,7 @@ def passes(ask: Ask) -> bool:
     Returns:
         Whether it does.
     """
-    return ask.verdict is kinds.Verdict.OK
+    return ask.verdict is Verdict.OK
 
 
 APPROVES: Mapping[Verb, Callable[[Ask], bool]] = {

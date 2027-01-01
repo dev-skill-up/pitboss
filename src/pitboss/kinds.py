@@ -168,30 +168,6 @@ class Grade(enum.IntEnum):
     APPROVED = 1
 
 
-class Verdict(enum.Enum):
-    """What a plan check says.
-
-    Attributes:
-        OK: the Plan passed.
-        REFUSED: the Plan was refused.
-    """
-
-    OK = enum.auto()
-    REFUSED = enum.auto()
-
-
-class Ruling(enum.Enum):
-    """What a ruling says.
-
-    Attributes:
-        STEPS: the worker does the steps.
-        ESCALATE: the owner decides.
-    """
-
-    STEPS = enum.auto()
-    ESCALATE = enum.auto()
-
-
 class Form(enum.Enum):
     """A form of review comment a repository reads.
 
@@ -248,6 +224,8 @@ class Tag(enum.Enum):
         QUEUEABLE: mergeable, and the base requires a queue.
         QUEUED: the merge queue has the PR, or auto-merge is on and its base keeps one.
         HELD: a hold withholds the write.
+        PULL_MERGED: the PR merged, whatever it was before (pitboss#711).
+        PULL_CLOSED: the PR was closed unmerged.
         UNPRIORITIZED: the ticket carries no priority label.
         TICKET_LOW_PRIORITY: the ticket is labeled p3: filed, never worked.
         TICKET_NEEDS_PR: the ticket is open and no PR fixes it.
@@ -315,6 +293,8 @@ class Tag(enum.Enum):
     QUEUEABLE = enum.auto()
     QUEUED = enum.auto()
     HELD = enum.auto()
+    PULL_MERGED = enum.auto()
+    PULL_CLOSED = enum.auto()
     UNPRIORITIZED = enum.auto()
     TICKET_LOW_PRIORITY = enum.auto()
     TICKET_NEEDS_PR = enum.auto()
@@ -375,7 +355,17 @@ class Owner:
     name: ClassVar[str] = "OWNER"
 
 
-Do = Action | Wait | Owner
+class Ended(enum.Enum):
+    """The rule of a terminal state.
+
+    Attributes:
+        NONE: no action is due, now or later.
+    """
+
+    NONE = enum.auto()
+
+
+Do = Action | Wait | Owner | Ended
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)

@@ -83,7 +83,10 @@ def brief_stale(state: s.PullState) -> str:
             return brief_crossed(state)
 
 
-RELOCKS = {
+# The states whose brief is one instruction, by their tag.
+SAID = {
+    Tag.PULL_MERGED: "merged, nothing to do",
+    Tag.PULL_CLOSED: "closed unmerged, nothing to do",
     Tag.RELOCK: "a relock PR: run `bats pins-check` on it and merge it when it exits 0",
     Tag.RELOCK_QUEUEABLE: (
         "a relock PR whose base keeps a merge queue: run `bats pins-check` on it and "
@@ -99,7 +102,7 @@ RELOCKS = {
 def brief_crossed(state: s.PullState) -> str:
     """Say what to do about a PR whose check fails on another repository's file.
 
-    The daily relock's PR is said here too: its review is not pitboss's.
+    The daily relock's PR, whose review is not pitboss's, and one that ended are too.
 
     Args:
         state: the state.
@@ -114,8 +117,8 @@ def brief_crossed(state: s.PullState) -> str:
             )
             how = "fix it in the other repository, then run the check again"
             return f"PR #{pr.number}: {how}: {why}"
-        case s.Plain(tag=tag, pr=pr) if tag in RELOCKS:
-            return pr_line(pr, RELOCKS[tag])
+        case s.Plain(tag=tag, pr=pr) if tag in SAID:
+            return pr_line(pr, SAID[tag])
         case _:
             return brief_check(state)
 

@@ -69,6 +69,22 @@ def author_of(pull: Fields) -> str:
     return text_of(src, object_at(src, pull, "user"), "login")
 
 
+def life_of(pull: Fields) -> fc.Life:
+    """Read whether a PR is open, merged or closed unmerged.
+
+    Args:
+        pull: the PR.
+
+    Returns:
+        The facet.
+    """
+    src = kinds.Source.PULL
+    state = one_of(src, "state", text_of(src, pull, "state"), {"open", "closed"})
+    if state == "open":
+        return fc.Life.OPEN
+    return fc.Life.MERGED if truth(src, pull, "merged") else fc.Life.CLOSED
+
+
 def queued_by(rules: str) -> bool:
     """Say whether a rule of the base branch is the merge queue.
 
@@ -253,6 +269,18 @@ def refs_of(text: str, repo: str) -> Sequence[handles.Ref]:
         )
     except Bad:
         return []
+
+
+def body_of(pull: Fields) -> str:
+    """Read the body of a PR.
+
+    Args:
+        pull: the PR.
+
+    Returns:
+        Its body, empty when it has none.
+    """
+    return text_or_empty(kinds.Source.PULL, pull, "body")
 
 
 def head_side(pull: Fields) -> Fields:

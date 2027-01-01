@@ -6,7 +6,7 @@ from pitboss.trust import Commented
 from pitboss import actions, composed, waiting
 from pitboss import states as s
 from pitboss import handles
-from pitboss import kinds
+from pitboss import asks, kinds
 from pitboss.kinds import Action as Verb, Tag
 
 from . import world
@@ -99,7 +99,7 @@ class TestRoundTrip(unittest.TestCase):
 
     def test_ruling_escalated(self) -> None:
         """A ruling that escalates is read as an escalation."""
-        ask = actions.Ask(text="why", ruling=kinds.Ruling.ESCALATE)
+        ask = actions.Ask(text="why", ruling=asks.Ruling.ESCALATE)
         pat.state_is(Tag.RULING_OWNER, thread=[ruling(ask)])
 
     def test_plan_check_ok(self) -> None:
@@ -111,7 +111,7 @@ class TestRoundTrip(unittest.TestCase):
 
     def test_plan_check_refused(self) -> None:
         """A refused plan check is read as refused."""
-        ask = actions.Ask(text="thin", verdict=kinds.Verdict.REFUSED)
+        ask = actions.Ask(text="thin", verdict=asks.Verdict.REFUSED)
         pat.state_is(Tag.PLAN_REFUSED, thread=[plan_check(ask)])
 
     def test_review_approved(self) -> None:

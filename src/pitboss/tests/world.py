@@ -28,6 +28,7 @@ def pull(**over: object) -> str:
     """
     data: dict[str, object] = {
         "number": 3,
+        "state": "open",
         "draft": False,
         "mergeable_state": "clean",
         "body": BODY,
@@ -264,8 +265,6 @@ SELF = """jobs:
 
 
 BEFORE = "2026-11-29T20:00:00Z"
-
-
 AFTER = "2026-11-29T20:16:00Z"
 
 

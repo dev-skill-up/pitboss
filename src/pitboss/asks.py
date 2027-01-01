@@ -1,10 +1,35 @@
 """What the caller gives besides the state."""
 
 import dataclasses
+import enum
 from collections.abc import Sequence
 
 from . import handles
 from . import kinds
+
+
+class Verdict(enum.Enum):
+    """What a plan check says.
+
+    Attributes:
+        OK: the Plan passed.
+        REFUSED: the Plan was refused.
+    """
+
+    OK = enum.auto()
+    REFUSED = enum.auto()
+
+
+class Ruling(enum.Enum):
+    """What a ruling says.
+
+    Attributes:
+        STEPS: the worker does the steps.
+        ESCALATE: the owner decides.
+    """
+
+    STEPS = enum.auto()
+    ESCALATE = enum.auto()
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
@@ -25,11 +50,11 @@ class Ask:
     """
 
     text: str = ""
-    verdict: kinds.Verdict | None = None
+    verdict: Verdict | None = None
     plan: kinds.Grade | None = None
     execution: Sequence[kinds.Grade] = ()
     branch: str = ""
-    ruling: kinds.Ruling | None = None
+    ruling: Ruling | None = None
     on: Sequence[handles.Ref] = ()
     overlap_check: str = ""
     quarantine_check: str = ""
