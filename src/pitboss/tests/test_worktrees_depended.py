@@ -108,7 +108,7 @@ class Depended(unittest.TestCase):
         assert_that(
             out,
             contains_string(
-                f"{root / 'plain'}: worktree_stale, no process runs in it, no file "
+                f"{root / 'clean'}: worktree_stale, no process runs in it, no file "
                 "names it and no linked worktree depends on it; "
             ),
         )

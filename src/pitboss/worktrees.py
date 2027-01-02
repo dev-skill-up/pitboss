@@ -294,6 +294,22 @@ def entries(directory: pathlib.Path) -> collections.abc.Sequence[pathlib.Path]:
     return sorted(entry for entry in directory.iterdir() if entry.is_dir())
 
 
+def is_checkout(path: pathlib.Path) -> bool:
+    """Say whether a directory is a git checkout: a clone or a linked worktree.
+
+    A clone has a ``.git`` directory and a linked worktree (an orphan too, whose
+    repository is gone) a ``.git`` file, the test ``linked_common_dir`` reads.
+
+    Args:
+        path: the directory.
+
+    Returns:
+        Whether it holds a ``.git``; a plain directory, or a dot directory such as
+        ``.ssh``, is no worktree and the sweep has no line for it.
+    """
+    return (path / ".git").exists()
+
+
 def stale_across(
     options: argparse.Namespace, call: hub.Runner, git: hub.Runner
 ) -> collections.abc.Sequence[WorktreeStale]:
@@ -305,7 +321,8 @@ def stale_across(
         git: runs ``git``; not used.
 
     Returns:
-        The state of each, in the order of the names; none without ``--worktrees``.
+        The state of each checkout, in the order of the names; none without
+        ``--worktrees``. A directory that is no git checkout has none.
         An environment file that cannot be read keeps every entry.
     """
     if not options.worktrees:
@@ -317,7 +334,7 @@ def stale_across(
     return [
         stale(options.repo[0], options, str(path))
         for path in entries(pathlib.Path(options.worktrees))
-        if why_kept(path, kept.cwds, kept.named) is None
+        if is_checkout(path) and why_kept(path, kept.cwds, kept.named) is None
     ]
 
 
