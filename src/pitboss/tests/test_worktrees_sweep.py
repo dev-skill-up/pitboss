@@ -81,6 +81,15 @@ class Sweeping(unittest.TestCase):
         assert_that(out, contains_string(f"--keep-env-file {env} removes it"))
         assert_that(f"{root / 'plain'}" in out, equal_to(False))
 
+    def test_next_names_no_directory_that_is_no_git_checkout(self) -> None:
+        """A plain and a dot directory have no line; every checkout keeps its own."""
+        root, _ = world(self)
+        (root / ".dotdir").mkdir()
+        out = sweep(root)
+        names = ("plain", ".dotdir", "clone", "orphan", "clean", "dirty")
+        listed = {n for n in names if f"REMOVE_WORKTREE: {root / n}: " in out}
+        assert_that(listed, equal_to({"clone", "orphan", "clean", "dirty"}))
+
     def test_next_reads_no_worktrees_it_is_not_given_or_a_file_it_cannot(self) -> None:
         """No directory, or an unreadable file, gives no line."""
         root, _ = world(self)
